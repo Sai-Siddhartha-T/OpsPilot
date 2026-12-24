@@ -1,0 +1,156 @@
+
+# ==============================
+# Environment Variables & Secrets
+# ==============================
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+service-account*.json
+
+# GitHub App private key
+opspilot-integration.2026-12-24.private-key.pem
+
+# ==============================
+# Dependencies
+# ==============================
+node_modules/
+**/node_modules/
+venv/
+.venv/
+env/
+ENV/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==============================
+# Build & Distribution
+# ==============================
+dist/
+build/
+out/
+.next/
+coverage/
+htmlcov/
+*.egg-info/
+wheels/
+pip-wheel-metadata/
+
+# ==============================
+# Logs & Runtime
+# ==============================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.pid
+*.seed
+*.pid.lock
+
+# ==============================
+# Frontend & Tool Caches
+# ==============================
+.vite/
+.turbo/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+
+# ==============================
+# Python & ML
+# ==============================
+.ipynb_checkpoints/
+.pyre/
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+*.onnx
+models/
+checkpoints/
+datasets/
+artifacts/
+
+# ==============================
+# IDE & Operating System
+# ==============================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Database & Local Storage
+# ==============================
+*.sqlite
+*.sqlite3
+*.db
+mongodb-data/
+data/
+uploads/
+storage/
+
+# ==============================
+# Docker & Temporary Files
+# ==============================
+docker-compose.override.yml
+tmp/
+temp/
+.cache/
+*.tmp
+*.bak
+
+# ==============================
+# Testing & Reports
+# ==============================
+playwright-report/
+test-results/
+.nyc_output/
+reports/
+
+# ==============================
+# Miscellaneous
+# ==============================
+*.orig
+*.rej
+```
+
+### Important notes
+
+1. Keep `.env.example` committed with placeholder values so other developers can configure the project.
+2. Never commit your GitHub App PEM private key, MongoDB credentials or AI API keys.
+3. Avoid ignoring all of `.vscode/` if you want to share useful workspace settings with collaborators.
+4. The `models/`, `datasets/` and `artifacts/` rules assume large ML files should not be committed. Use Git LFS or external storage if you need to version them.
+5. `uploads/` and `data/` are ignored globally here. If you later need sample datasets or fixtures, put them in explicitly named tracked directories.
+
+After saving the file, run:
+
+```bash
+git status --short
+```
+
+If a secret was already tracked by Git, `.gitignore` will not remove it from tracking. You must untrack it separately:
+
+```bash
+git rm --cached .env
+git rm --cached path/to/private-key.pem
+```
+
+If a real credential has already been pushed publicly, rotate it immediately.
