@@ -41,7 +41,7 @@ class EmbeddingProvider(ABC):
 
 class GeminiProvider(LLMProvider, EmbeddingProvider):
     name = "gemini"
-    default_model = "gemini-3.8-flash"
+    default_model = "gemini-3.5-flash-lite"
     default_embed_model = "text-embedding-004"
 
     def __init__(self, api_key: str):
@@ -81,7 +81,9 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
 
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+        ) as client:
             res = await client.post(url, json=body)
             res.raise_for_status()
             data = res.json()
@@ -130,7 +132,9 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
             {"model": f"models/{selected}", "content": {"parts": [{"text": t}]}}
             for t in texts
         ]
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+        ) as client:
             res = await client.post(url, json={"requests": requests_payload})
             res.raise_for_status()
             data = res.json()
@@ -158,7 +162,9 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+        ) as client:
             res = await client.post(
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {self.api_key}"},
@@ -177,7 +183,9 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
 
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
         selected = model or self.default_embed_model
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+        ) as client:
             res = await client.post(
                 "https://api.openai.com/v1/embeddings",
                 headers={"Authorization": f"Bearer {self.api_key}"},
@@ -212,7 +220,9 @@ class AnthropicProvider(LLMProvider):
         if system:
             body["system"] = system
 
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+        ) as client:
             res = await client.post(
                 "https://api.anthropic.com/v1/messages",
                 headers={

@@ -1,28 +1,59 @@
+import asyncio
 import json
-from typing import Any
+from typing import Any, Awaitable, Callable, TypeVar
 from pydantic import BaseModel
 
 try:
     from google import genai
+    from google.genai import errors as genai_errors
     from google.genai import types
     GENAI_SDK_AVAILABLE = True
 except ImportError:
     genai = None
+    genai_errors = None
     types = None
     GENAI_SDK_AVAILABLE = False
+
+T = TypeVar("T")
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError, ConnectionError)):
+        return True
+    if genai_errors is not None and isinstance(exc, genai_errors.APIError):
+        code = getattr(exc, "code", None)
+        return code == 429 or (isinstance(code, int) and code >= 500)
+    return False
+
+
+async def _with_retries(fn: Callable[[], Awaitable[T]], max_attempts: int = 3) -> T:
+    last_exc: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return await fn()
+        except Exception as exc:
+            last_exc = exc
+            if not _is_transient_error(exc) or attempt >= max_attempts:
+                raise
+            await asyncio.sleep(1.0 * (2 ** (attempt - 1)))
+    assert last_exc is not None
+    raise last_exc
 
 
 class GeminiSDKClient:
     """Thin async-compatible wrapper around the official google-genai SDK."""
 
-    default_model = "gemini-3.8-flash"
+    default_model = "gemini-3.5-flash-lite"
     default_embed_model = "text-embedding-004"
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, timeout_ms: int = 60_000):
         if not GENAI_SDK_AVAILABLE:
             raise RuntimeError("google-genai SDK is not installed")
         self.api_key = api_key
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=timeout_ms),
+        )
 
     async def generate(
         self,
@@ -36,10 +67,12 @@ class GeminiSDKClient:
         if system:
             config.system_instruction = system
 
-        response = await self._client.aio.models.generate_content(
-            model=selected,
-            contents=prompt,
-            config=config,
+        response = await _with_retries(
+            lambda: self._client.aio.models.generate_content(
+                model=selected,
+                contents=prompt,
+                config=config,
+            )
         )
         usage_meta = getattr(response, "usage_metadata", None)
         usage = {}
@@ -74,10 +107,12 @@ class GeminiSDKClient:
         if system:
             config.system_instruction = system
 
-        response = await self._client.aio.models.generate_content(
-            model=selected,
-            contents=prompt,
-            config=config,
+        response = await _with_retries(
+            lambda: self._client.aio.models.generate_content(
+                model=selected,
+                contents=prompt,
+                config=config,
+            )
         )
         raw_text = response.text or "{}"
         parsed = response_schema.model_validate(json.loads(raw_text))
@@ -112,10 +147,12 @@ class GeminiSDKClient:
         if system:
             config.system_instruction = system
 
-        response = await self._client.aio.models.generate_content(
-            model=selected,
-            contents=prompt,
-            config=config,
+        response = await _with_retries(
+            lambda: self._client.aio.models.generate_content(
+                model=selected,
+                contents=prompt,
+                config=config,
+            )
         )
         tool_calls: list[dict[str, Any]] = []
         if getattr(response, "function_calls", None):

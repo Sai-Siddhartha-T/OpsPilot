@@ -1,11 +1,15 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import fs from 'node:fs';
+import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { Redis } from 'ioredis';
+
+dns.setDefaultResultOrder('ipv4first');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -152,47 +156,119 @@ async function checkGitHubApp() {
   }
 }
 
+function postJsonIpv4(url, bodyObj, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(bodyObj);
+    const req = https.request(
+      url,
+      {
+        method: 'POST',
+        family: 4,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          resolve({ status: res.statusCode || 0, text: data });
+        });
+      }
+    );
+    req.on('timeout', () => {
+      const err = new Error(`Request timed out after ${timeoutMs}ms`);
+      err.name = 'TimeoutError';
+      req.destroy(err);
+    });
+    req.on('error', (err) => reject(err));
+    req.write(payload);
+    req.end();
+  });
+}
+
 async function checkGemini() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     record('Gemini API', 'SKIP', 'GEMINI_API_KEY not set');
     return;
   }
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: 'Reply with ONLY valid JSON: {"status":"ok","service":"opspilot"}',
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
 
-    if (!res.ok) {
-      const txt = await res.text();
-      record('Gemini API', 'FAIL', `HTTP ${res.status}: ${txt.slice(0, 180)}`);
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const maxAttempts = 4;
+  const timeoutMs = 60000;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const started = performance.now();
+    try {
+      const res = await postJsonIpv4(
+        url,
+        {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: 'Reply with ONLY valid JSON: {"status":"ok","service":"opspilot"}',
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+          },
+        },
+        timeoutMs
+      );
+
+      const elapsedMs = Math.round(performance.now() - started);
+
+      if (res.status < 200 || res.status >= 300) {
+        const isTransient = res.status === 429 || res.status >= 500;
+        if (isTransient && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 1500 * 2 ** (attempt - 1)));
+          continue;
+        }
+        const category =
+          res.status === 401 || res.status === 403
+            ? 'auth_error'
+            : res.status === 429
+              ? 'quota_error'
+              : res.status >= 500
+                ? 'server_error'
+                : 'client_error';
+        record('Gemini API', 'FAIL', `${category} HTTP ${res.status} (${elapsedMs}ms): ${res.text.slice(0, 180)}`);
+        return;
+      }
+
+      const data = JSON.parse(res.text);
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = JSON.parse(raw);
+      record(
+        'Gemini API',
+        'PASS',
+        `Structured JSON verified in ${elapsedMs}ms (attempt ${attempt}, model=${model}): ${JSON.stringify(parsed)}`
+      );
       return;
+    } catch (err) {
+      const elapsedMs = Math.round(performance.now() - started);
+      const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1500 * 2 ** (attempt - 1)));
+        continue;
+      }
+      record(
+        'Gemini API',
+        'FAIL',
+        `${isTimeout ? 'client_timeout' : 'network_error'} after ${elapsedMs}ms: ${err.message}`
+      );
     }
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(raw);
-    record('Gemini API', 'PASS', `Structured JSON verified: ${JSON.stringify(parsed)}`);
-  } catch (err) {
-    record('Gemini API', 'FAIL', err.message);
   }
 }
 
