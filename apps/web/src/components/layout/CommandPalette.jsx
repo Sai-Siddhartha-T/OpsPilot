@@ -20,6 +20,7 @@ const COMMANDS = [
     { label: 'Incidents & SRE', path: '/incidents', icon: Activity, group: 'Operations' },
     { label: 'Service Map & SLOs', path: '/services', icon: Layers, group: 'Operations' },
     { label: 'Workflow Automation Studio', path: '/workflows', icon: Sparkles, group: 'AI' },
+    { label: 'Enterprise Intelligence (FinOps / Governance)', path: '/enterprise', icon: ShieldCheck, group: 'Governance' },
     { label: 'Releases', path: '/releases', icon: Layers, group: 'Operations' },
     { label: 'Security Center', path: '/security', icon: ShieldCheck, group: 'Governance' },
     { label: 'Engineering Analytics', path: '/analytics', icon: LayoutDashboard, group: 'Insights' },

@@ -22,6 +22,7 @@ import { PredictionsPage } from '@/pages/PredictionsPage.jsx';
 import { GitHubPage } from '@/pages/GitHubPage';
 import { BrainPage } from '@/pages/BrainPage.jsx';
 import { CoderWorkspacePage } from '@/pages/CoderWorkspacePage.jsx';
+import { EnterprisePage } from '@/pages/EnterprisePage.jsx';
 import { AuditPage, StatusPage, TeamPage, } from '@/pages/SecondaryPages';
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -87,6 +88,7 @@ function AppRoutes() {
         <Route path="/incidents" element={<IncidentsPage />}/>
         <Route path="/services" element={<ServiceMapPage />}/>
         <Route path="/workflows" element={<WorkflowStudioPage />}/>
+        <Route path="/enterprise" element={<EnterprisePage />}/>
         <Route path="/releases" element={<ReleasesPage />}/>
         <Route path="/security" element={<SecurityPage />}/>
         <Route path="/analytics" element={<AnalyticsPage />}/>

@@ -14,6 +14,7 @@ import { authRouter } from './routes/auth.js';
 import { brainRouter } from './routes/brain.js';
 import { coderRouter } from './routes/coder.js';
 import { engineeringRouter } from './routes/engineering.js';
+import { enterpriseRouter } from './routes/enterprise.js';
 import { githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
 import { opsRouter } from './routes/ops.js';
@@ -66,6 +67,7 @@ export function createApp() {
     app.use('/api/v1/predictions', predictionsRouter);
     app.use('/api/v1/sre', sreRouter);
     app.use('/api/v1/workflows', workflowsRouter);
+    app.use('/api/v1/enterprise', enterpriseRouter);
     app.use('/api/v1', engineeringRouter);
     app.use((_req, res) => {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });

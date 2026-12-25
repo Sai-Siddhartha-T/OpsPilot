@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { Badge, Button, Select, Textarea } from '@/components/ui/primitives';
+import { VoiceCommandButton } from '@/components/layout/VoiceCommandButton.jsx';
 
 const AGENT_OPTIONS = [
   { id: '', label: 'Auto (Supervisor Router)' },
@@ -240,10 +241,13 @@ export function JarvisDrawer() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
               />
-              <Button type="submit" variant="cyan" className="w-full" disabled={runMutation.isPending}>
-                <Send className="h-3.5 w-3.5" />
-                {runMutation.isPending ? 'Orchestrating agents...' : 'Run Agent'}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="submit" variant="cyan" className="flex-1" disabled={runMutation.isPending}>
+                  <Send className="h-3.5 w-3.5" />
+                  {runMutation.isPending ? 'Orchestrating agents...' : 'Run Agent'}
+                </Button>
+                <VoiceCommandButton onTranscript={(text) => setPrompt((p) => (p ? `${p} ${text}` : text))} />
+              </div>
             </form>
           </motion.aside>
         </div>
