@@ -1,10 +1,10 @@
 import asyncio
 import time
 from typing import Any, TypedDict
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from app.agents.memory import retrieve_memory, store_memory
+from app.agents.mongo_checkpointer import build_checkpointer
 from app.providers.factory import get_llm_provider
 
 # Conservative blended estimate per 1K tokens (USD) for telemetry visibility
@@ -375,7 +375,7 @@ def hitl_gate_node(state: AgentState) -> AgentState:
     }
 
 
-def build_agent_graph(*, with_checkpointer: bool = False):
+def build_agent_graph(*, with_checkpointer: bool = False, checkpointer=None):
     builder = StateGraph(AgentState)
     builder.add_node("supervisor", supervisor_node)
     builder.add_node("specialists", specialists_parallel_node)
@@ -385,7 +385,7 @@ def build_agent_graph(*, with_checkpointer: bool = False):
         builder.add_node("hitl_gate", hitl_gate_node)
         builder.add_edge("specialists", "hitl_gate")
         builder.add_edge("hitl_gate", END)
-        return builder.compile(checkpointer=MemorySaver())
+        return builder.compile(checkpointer=checkpointer or build_checkpointer())
     builder.add_edge("specialists", END)
     return builder.compile()
 

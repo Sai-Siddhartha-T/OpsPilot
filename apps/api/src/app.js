@@ -9,6 +9,7 @@ import { logger } from './config/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { metricsMiddleware, renderPrometheusMetrics } from './middleware/metrics.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
+import { traceContextMiddleware } from './middleware/tracing.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { brainRouter } from './routes/brain.js';
@@ -27,6 +28,7 @@ export function createApp() {
     const app = express();
     app.set('trust proxy', 1);
     app.use(requestIdMiddleware);
+    app.use(traceContextMiddleware);
     app.use(metricsMiddleware);
     app.use(helmet());
     app.use(cors({

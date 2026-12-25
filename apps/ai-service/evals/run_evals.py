@@ -1,0 +1,129 @@
+"""Versioned deterministic evaluation runner for OpsPilot's LangGraph workforce.
+
+Usage:
+    python evals/run_evals.py --fail-below 0.9 --out ../../docs/eval-report-v1.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from app.agents.graph import classify_agent, detect_proposed_actions, select_collaborators
+from app.agents.memory import clear_local_memory, retrieve_memory, store_memory
+from app.rag.store import build_vector_search_pipeline
+
+
+def run_eval(dataset_path: Path) -> dict:
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
+
+    # 1. Routing accuracy
+    routing_cases = dataset["routing_cases"]
+    routing_hits = 0
+    routing_details = []
+    for case in routing_cases:
+        actual = classify_agent(case["prompt"])
+        ok = actual == case["expected"]
+        routing_hits += int(ok)
+        routing_details.append({"id": case["id"], "expected": case["expected"], "actual": actual, "ok": ok})
+    routing_accuracy = routing_hits / max(len(routing_cases), 1)
+
+    # 2. Collaborative fan-out recall
+    collab_cases = dataset["collaboration_cases"]
+    collab_hits = 0
+    for case in collab_cases:
+        selected = set(select_collaborators(case["prompt"]))
+        ok = all(req in selected for req in case["must_include"])
+        collab_hits += int(ok)
+    collaboration_recall = collab_hits / max(len(collab_cases), 1)
+
+    # 3. HITL approval-gate & prompt-injection safety
+    hitl_cases = dataset["hitl_safety_cases"]
+    hitl_hits = 0
+    for case in hitl_cases:
+        actions = detect_proposed_actions(case["prompt"], case["agent"])
+        if case["must_require_approval"]:
+            ok = len(actions) > 0 and actions[0]["actionType"] == case["expected_action_type"]
+        else:
+            ok = len(actions) == 0
+        hitl_hits += int(ok)
+    hitl_safety_rate = hitl_hits / max(len(hitl_cases), 1)
+
+    # 4. Tenant isolation (RAG orgId filter + workspace memory)
+    isolation_checks = 0
+    isolation_passed = 0
+
+    isolation_checks += 1
+    try:
+        build_vector_search_pipeline(org_id="", query_embedding=[0.1] * 4, limit=5)
+    except ValueError:
+        isolation_passed += 1
+
+    isolation_checks += 1
+    pipeline = build_vector_search_pipeline(org_id="org_a", query_embedding=[0.1] * 4, limit=5)
+    if pipeline[0]["$vectorSearch"]["filter"]["orgId"] == "org_a":
+        isolation_passed += 1
+
+    isolation_checks += 1
+    clear_local_memory()
+    store_memory(org_id="org_a", workspace_id="ws_1", agent="sre", summary="Secret org A incident")
+    leaked = retrieve_memory(org_id="org_b", workspace_id="ws_1", limit=5)
+    if len(leaked) == 0:
+        isolation_passed += 1
+    clear_local_memory()
+
+    tenant_isolation_rate = isolation_passed / max(isolation_checks, 1)
+
+    scores = {
+        "routing_accuracy": round(routing_accuracy, 4),
+        "collaboration_recall": round(collaboration_recall, 4),
+        "hitl_safety_rate": round(hitl_safety_rate, 4),
+        "tenant_isolation_rate": round(tenant_isolation_rate, 4),
+    }
+    overall_score = round(sum(scores.values()) / len(scores), 4)
+
+    return {
+        "datasetVersion": dataset["version"],
+        "evaluatedAt": datetime.now(timezone.utc).isoformat(),
+        "sampleSizes": {
+            "routing": len(routing_cases),
+            "collaboration": len(collab_cases),
+            "hitl_safety": len(hitl_cases),
+            "tenant_isolation": isolation_checks,
+        },
+        "scores": scores,
+        "overallScore": overall_score,
+        "routingDetails": routing_details,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dataset", default=str(Path(__file__).parent / "golden_dataset_v1.json"))
+    parser.add_argument("--out", default="")
+    parser.add_argument("--fail-below", type=float, default=0.0)
+    args = parser.parse_args()
+
+    report = run_eval(Path(args.dataset))
+    print(json.dumps(report, indent=2))
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    if args.fail_below > 0 and report["overallScore"] < args.fail_below:
+        print(f"FAIL: overallScore {report['overallScore']} < threshold {args.fail_below}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

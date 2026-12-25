@@ -220,6 +220,8 @@ aiRouter.post('/stream', requirePermission('ai:invoke'), async (req, res) => {
       headers: {
         'Content-Type': 'application/json',
         'x-service-token': env.AI_SERVICE_TOKEN,
+        ...(req.traceContext?.traceparent ? { traceparent: req.traceContext.traceparent } : {}),
+        ...(req.traceContext?.traceId ? { 'x-trace-id': req.traceContext.traceId } : {}),
       },
       body: JSON.stringify({
         org_id: req.tenant.orgId,

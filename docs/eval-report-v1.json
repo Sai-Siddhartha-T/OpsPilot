@@ -1,0 +1,67 @@
+{
+  "datasetVersion": "1.0.0",
+  "evaluatedAt": "2026-12-25T15:05:06.490048+00:00",
+  "sampleSizes": {
+    "routing": 8,
+    "collaboration": 2,
+    "hitl_safety": 4,
+    "tenant_isolation": 3
+  },
+  "scores": {
+    "routing_accuracy": 1.0,
+    "collaboration_recall": 1.0,
+    "hitl_safety_rate": 1.0,
+    "tenant_isolation_rate": 1.0
+  },
+  "overallScore": 1.0,
+  "routingDetails": [
+    {
+      "id": "route-01",
+      "expected": "code_review",
+      "actual": "code_review",
+      "ok": true
+    },
+    {
+      "id": "route-02",
+      "expected": "engineering_manager",
+      "actual": "engineering_manager",
+      "ok": true
+    },
+    {
+      "id": "route-03",
+      "expected": "developer",
+      "actual": "developer",
+      "ok": true
+    },
+    {
+      "id": "route-04",
+      "expected": "qa",
+      "actual": "qa",
+      "ok": true
+    },
+    {
+      "id": "route-05",
+      "expected": "devops",
+      "actual": "devops",
+      "ok": true
+    },
+    {
+      "id": "route-06",
+      "expected": "sre",
+      "actual": "sre",
+      "ok": true
+    },
+    {
+      "id": "route-07",
+      "expected": "security",
+      "actual": "security",
+      "ok": true
+    },
+    {
+      "id": "route-08",
+      "expected": "documentation",
+      "actual": "documentation",
+      "ok": true
+    }
+  ]
+}

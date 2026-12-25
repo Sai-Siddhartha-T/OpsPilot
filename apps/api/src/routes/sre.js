@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import { Router } from 'express';
+import { SOCKET_EVENTS } from '@opspilot/shared';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
+import { emitToRoom } from '../realtime/socket.js';
+import { AIActionRequest, computePayloadHash } from './ai.js';
 import { Incident, Release } from './ops.js';
 import { PullRequest, Repository } from '../models/github.js';
 import { env } from '../config/env.js';
@@ -273,3 +276,77 @@ sreRouter.post(
     }
   }
 );
+
+/**
+ * Proactive Event-Driven JARVIS ingestion (observe-and-recommend mode).
+ * Deduplicates firing alerts by fingerprint and creates a HITL approval proposal
+ * for critical alerts — NEVER executes automatic production rollbacks or deploys.
+ */
+sreRouter.post('/alerts/ingest', requirePermission('incident:manage'), async (req, res, next) => {
+  try {
+    const {
+      fingerprint,
+      serviceName,
+      severity = 'warning',
+      message,
+    } = req.body ?? {};
+    if (!fingerprint || !serviceName || !message) {
+      throw Errors.badRequest('fingerprint, serviceName, and message are required');
+    }
+
+    const orgId = req.tenant.orgId;
+    const alert = await Alert.findOneAndUpdate(
+      { orgId, fingerprint: String(fingerprint).trim() },
+      {
+        $set: {
+          serviceName: String(serviceName).trim(),
+          severity,
+          message: String(message).trim(),
+          status: 'firing',
+          lastSeenAt: new Date(),
+        },
+        $inc: { occurrences: 1 },
+      },
+      { upsert: true, new: true }
+    );
+
+    let proposal = null;
+    if (severity === 'critical' && alert.occurrences === 1) {
+      const service = await Service.findOne({ orgId, name: alert.serviceName }).lean();
+      const payload = {
+        alertFingerprint: alert.fingerprint,
+        serviceName: alert.serviceName,
+        dependencies: service?.dependencies || [],
+        mode: 'observe_and_recommend',
+        recommendedAction: 'Create investigation task and inspect recent deployments',
+      };
+      proposal = await AIActionRequest.create({
+        orgId,
+        requestedByUserId: req.auth.userId,
+        requestedByAgent: 'sre',
+        actionType: 'incident.remediation_proposal',
+        riskLevel: 'high',
+        title: `Investigate critical alert on ${alert.serviceName}`,
+        rationale: `Proactive SRE triage detected critical alert: ${alert.message}. Awaiting human approval before any remediation.`,
+        targetResource: `service:${alert.serviceName}`,
+        payload,
+        payloadVersion: 1,
+        payloadHash: computePayloadHash(payload),
+        status: 'pending_approval',
+      });
+      emitToRoom(`org:${orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, proposal);
+      emitToRoom(`org:${orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, proposal);
+    }
+
+    res.status(201).json({
+      data: {
+        alert,
+        deduplicated: alert.occurrences > 1,
+        proposal,
+        productionChangesApplied: false,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
