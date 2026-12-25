@@ -1,25 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { Commit, GitHubInstallation, Repository, WebhookEvent } from './models/github.js';
 import { processWebhookEvent } from './queues/githubQueue.js';
-
-let mongod;
 let app;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create({
-    binary: { version: process.env.MONGOMS_VERSION || '7.0.24' },
-  });
-  await mongoose.connect(mongod.getUri());
+  await connectIsolatedTestDb('github.multitenant');
   app = createApp();
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongod.stop();
+  await disconnectIsolatedTestDb();
 });
 
 describe('OpsPilot — Multi-Tenant GitHub App Installation & Event Isolation', () => {

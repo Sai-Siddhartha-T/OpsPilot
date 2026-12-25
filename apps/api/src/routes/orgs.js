@@ -95,7 +95,7 @@ orgsRouter.get('/members', requirePermission('org:read'), async (req, res, next)
 });
 orgsRouter.patch('/members/:membershipId/role', requirePermission('member:manage'), validateBody(updateMemberRoleSchema), async (req, res, next) => {
     try {
-        const membership = await Membership.findOneAndUpdate({ _id: req.params.membershipId, orgId: req.tenant.orgId }, { $set: { role: req.body.role } }, { new: true });
+        const membership = await Membership.findOneAndUpdate({ _id: req.params.membershipId, orgId: req.tenant.orgId }, { $set: { role: req.body.role } }, { returnDocument: 'after' });
         if (!membership)
             throw Errors.notFound('Membership');
         await writeAuditLog({

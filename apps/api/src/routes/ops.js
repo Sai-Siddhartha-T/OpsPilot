@@ -140,7 +140,7 @@ opsRouter.patch('/incidents/:id', requirePermission('incident:manage'), async (r
     const incident = await Incident.findOneAndUpdate(
       { _id: req.params.id, orgId: req.tenant.orgId },
       { $set: update },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!incident) throw Errors.notFound('Incident');
     res.json({ data: incident });
@@ -160,7 +160,7 @@ opsRouter.post(
       const incident = await Incident.findOneAndUpdate(
         { _id: req.params.id, orgId: req.tenant.orgId },
         { $push: { timeline: { message: String(message).trim(), authorId: req.auth.userId } } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!incident) throw Errors.notFound('Incident');
       res.json({ data: incident });
@@ -228,7 +228,7 @@ opsRouter.patch('/releases/:id', requirePermission('release:manage'), async (req
     const release = await Release.findOneAndUpdate(
       { _id: req.params.id, orgId: req.tenant.orgId },
       { $set: update },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!release) throw Errors.notFound('Release');
     res.json({ data: release });
@@ -296,7 +296,7 @@ opsRouter.patch(
       const finding = await SecurityFinding.findOneAndUpdate(
         { _id: req.params.id, orgId: req.tenant.orgId },
         { $set: update },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!finding) throw Errors.notFound('Security finding');
       res.json({ data: finding });

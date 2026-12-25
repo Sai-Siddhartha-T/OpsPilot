@@ -153,7 +153,7 @@ sreRouter.post('/alerts', requirePermission('incident:manage'), async (req, res,
         },
         $inc: { occurrences: 1 },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     res.status(201).json({ data: alert, deduplicated: alert.occurrences > 1 });
   } catch (err) {
@@ -308,7 +308,7 @@ sreRouter.post('/alerts/ingest', requirePermission('incident:manage'), async (re
         },
         $inc: { occurrences: 1 },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     let proposal = null;

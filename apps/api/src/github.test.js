@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
 import { GitHubInstallation } from './models/github.js';
 import { AIActionRequest } from './routes/ai.js';
@@ -13,20 +12,15 @@ function sign(raw, secret) {
     return 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
 }
 describe('OpsPilot API — Phase 3 (GitHub Webhooks & Idempotency)', () => {
-    let mongoServer;
     const app = createApp();
     const originalSecret = env.GITHUB_WEBHOOK_SECRET;
     beforeAll(async () => {
-        mongoServer = await MongoMemoryServer.create();
-        await connectDatabase(mongoServer.getUri());
+        await connectIsolatedTestDb('github');
         env.GITHUB_WEBHOOK_SECRET = 'test-webhook-secret-12345';
     });
     afterAll(async () => {
         env.GITHUB_WEBHOOK_SECRET = originalSecret;
-        await disconnectDatabase();
-        if (mongoServer) {
-            await mongoServer.stop();
-        }
+        await disconnectIsolatedTestDb();
     });
     it('rejects invalid or missing HMAC signatures with 401', async () => {
         const res = await request(app)

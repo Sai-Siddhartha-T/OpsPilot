@@ -1,22 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { Membership, User } from './models/identity.js';
-
-let mongod;
 let app;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  await connectIsolatedTestDb('voice');
   app = createApp();
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongod.stop();
+  await disconnectIsolatedTestDb();
 });
 
 describe('OpsPilot Voice API — Auth, RBAC & HITL Tool Authorization', () => {

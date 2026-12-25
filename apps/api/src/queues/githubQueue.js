@@ -43,7 +43,7 @@ export async function processWebhookEvent(jobData) {
                     htmlUrl: String(repo.html_url ?? ''),
                     lastSyncedAt: new Date(),
                 },
-            }, { upsert: true, new: true });
+            }, { upsert: true, returnDocument: 'after' });
             const mergedAt = pr.merged_at ? new Date(String(pr.merged_at)) : null;
             const state = mergedAt ? 'merged' : pr.state === 'closed' ? 'closed' : 'open';
             const savedPr = await PullRequest.findOneAndUpdate({ orgId, repositoryId: savedRepo._id, number: Number(pr.number) }, {
@@ -60,7 +60,7 @@ export async function processWebhookEvent(jobData) {
                     mergedAt,
                     updatedAtRemote: pr.updated_at ? new Date(String(pr.updated_at)) : new Date(),
                 },
-            }, { upsert: true, new: true });
+            }, { upsert: true, returnDocument: 'after' });
             emitToRoom(`org:${orgId}`, SOCKET_EVENTS.GITHUB_PR_UPDATED, savedPr);
         }
         else if (orgId && event === 'push' && payload.repository) {
@@ -255,7 +255,7 @@ export async function syncInstallationForOrg(orgId, installationId) {
                 htmlUrl: r.html_url,
                 lastSyncedAt: new Date(),
             },
-        }, { upsert: true, new: true });
+        }, { upsert: true, returnDocument: 'after' });
         const prs = await fetchRepositoryPullRequests(installationId, r.owner.login, r.name);
         for (const pr of prs) {
             const mergedAt = pr.merged_at ? new Date(pr.merged_at) : null;

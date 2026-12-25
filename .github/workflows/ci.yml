@@ -22,6 +22,7 @@ jobs:
       - run: npm run test:api
         env:
           NODE_ENV: test
+          MONGOMS_VERSION: "7.0.24"
 
   ai-service-tests:
     runs-on: ubuntu-latest

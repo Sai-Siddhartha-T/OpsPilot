@@ -1,22 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { sanitizeSandboxChunk } from './services/sandboxStream.js';
-
-let mongod;
 let app;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  await connectIsolatedTestDb('sre.proactive');
   app = createApp();
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongod.stop();
+  await disconnectIsolatedTestDb();
 });
 
 describe('OpsPilot — Proactive SRE Alert Triage & Sandbox Streaming', () => {

@@ -1,24 +1,18 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { detectCostAnomalies } from './routes/enterprise.js';
 
 describe('OpsPilot API — Phase 14 (FinOps, Meetings, Governance & Scoped Keys)', () => {
-  let mongoServer;
   const app = createApp();
 
   beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
-    await connectDatabase(mongoServer.getUri());
+    await connectIsolatedTestDb('enterprise');
   });
 
   afterAll(async () => {
-    await disconnectDatabase();
-    if (mongoServer) {
-      await mongoServer.stop();
-    }
+    await disconnectIsolatedTestDb();
   });
 
   it('detects FinOps cost anomalies via Z-score', () => {

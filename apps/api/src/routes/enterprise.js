@@ -251,7 +251,7 @@ enterpriseRouter.patch('/governance/policy', requirePermission('member:manage'),
     const policy = await GovernancePolicy.findOneAndUpdate(
       { orgId: req.tenant.orgId },
       { $set: allowed },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     await writeAuditLog({
@@ -321,7 +321,7 @@ enterpriseRouter.delete('/governance/api-keys/:id', requirePermission('member:ma
     const key = await ScopedApiKey.findOneAndUpdate(
       { _id: req.params.id, orgId: req.tenant.orgId },
       { $set: { revokedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!key) throw Errors.notFound('API key');
     res.json({ ok: true });

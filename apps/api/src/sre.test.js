@@ -1,24 +1,18 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { computeErrorBudgetRemainingPct } from './routes/sre.js';
 
 describe('OpsPilot API — Phase 12 (SRE, SLOs, Alerts, Prometheus, Incident Commander)', () => {
-  let mongoServer;
   const app = createApp();
 
   beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
-    await connectDatabase(mongoServer.getUri());
+    await connectIsolatedTestDb('sre');
   });
 
   afterAll(async () => {
-    await disconnectDatabase();
-    if (mongoServer) {
-      await mongoServer.stop();
-    }
+    await disconnectIsolatedTestDb();
   });
 
   it('computes error budget remaining accurately', () => {
