@@ -78,6 +78,8 @@ pnpm-debug.log*
 *.pth
 *.onnx
 models/
+!apps/api/src/models/
+!apps/api/src/models/*.js
 checkpoints/
 datasets/
 artifacts/
