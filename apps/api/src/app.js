@@ -7,6 +7,7 @@ import pinoHttp from 'pino-http';
 import { corsOrigins, env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { metricsMiddleware, renderPrometheusMetrics } from './middleware/metrics.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
@@ -18,10 +19,12 @@ import { healthRouter } from './routes/health.js';
 import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
 import { predictionsRouter } from './routes/predictions.js';
+import { sreRouter } from './routes/sre.js';
 export function createApp() {
     const app = express();
     app.set('trust proxy', 1);
     app.use(requestIdMiddleware);
+    app.use(metricsMiddleware);
     app.use(helmet());
     app.use(cors({
         origin: corsOrigins,
@@ -47,6 +50,10 @@ export function createApp() {
         },
     }));
     app.use('/', healthRouter);
+    app.get('/metrics', (_req, res) => {
+        res.setHeader('Content-Type', 'text/plain; version=0.0.4');
+        res.send(renderPrometheusMetrics());
+    });
     app.use('/api/v1/webhooks', githubWebhookRouter);
     app.use('/api/v1/auth', authRouter);
     app.use('/api/v1/orgs', orgsRouter);
@@ -56,6 +63,7 @@ export function createApp() {
     app.use('/api/v1/coder', coderRouter);
     app.use('/api/v1/ops', opsRouter);
     app.use('/api/v1/predictions', predictionsRouter);
+    app.use('/api/v1/sre', sreRouter);
     app.use('/api/v1', engineeringRouter);
     app.use((_req, res) => {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });

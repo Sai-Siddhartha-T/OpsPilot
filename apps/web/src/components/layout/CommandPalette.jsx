@@ -18,6 +18,7 @@ const COMMANDS = [
     { label: 'Autonomous Developer Workforce', path: '/coder', icon: Sparkles, group: 'AI' },
     { label: 'Multi-Agent Workforce Monitor', path: '/agents', icon: Activity, group: 'AI' },
     { label: 'Incidents & SRE', path: '/incidents', icon: Activity, group: 'Operations' },
+    { label: 'Service Map & SLOs', path: '/services', icon: Layers, group: 'Operations' },
     { label: 'Releases', path: '/releases', icon: Layers, group: 'Operations' },
     { label: 'Security Center', path: '/security', icon: ShieldCheck, group: 'Governance' },
     { label: 'Engineering Analytics', path: '/analytics', icon: LayoutDashboard, group: 'Insights' },

@@ -14,6 +14,7 @@ import { BoardPage } from '@/pages/BoardPage';
 import { IncidentsPage } from '@/pages/IncidentsPage.jsx';
 import { ReleasesPage } from '@/pages/ReleasesPage.jsx';
 import { SecurityPage } from '@/pages/SecurityPage.jsx';
+import { ServiceMapPage } from '@/pages/ServiceMapPage.jsx';
 import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
 import { PredictionsPage } from '@/pages/PredictionsPage.jsx';
@@ -83,6 +84,7 @@ function AppRoutes() {
         <Route path="/coder" element={<CoderWorkspacePage />}/>
         <Route path="/agents" element={<AgentMonitorPage />}/>
         <Route path="/incidents" element={<IncidentsPage />}/>
+        <Route path="/services" element={<ServiceMapPage />}/>
         <Route path="/releases" element={<ReleasesPage />}/>
         <Route path="/security" element={<SecurityPage />}/>
         <Route path="/analytics" element={<AnalyticsPage />}/>
