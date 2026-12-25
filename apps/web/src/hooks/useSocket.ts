@@ -42,12 +42,18 @@ export function useSocketSync() {
     const invalidateComments = () => {
       void queryClient.invalidateQueries({ queryKey: ['comments'] });
     };
+    const invalidateGithub = () => {
+      void queryClient.invalidateQueries({ queryKey: ['github'] });
+    };
 
     socket.on(SOCKET_EVENTS.WORKITEM_CREATED, invalidateItems);
     socket.on(SOCKET_EVENTS.WORKITEM_UPDATED, invalidateItems);
     socket.on(SOCKET_EVENTS.WORKITEM_DELETED, invalidateItems);
     socket.on(SOCKET_EVENTS.SPRINT_UPDATED, invalidateSprints);
     socket.on(SOCKET_EVENTS.COMMENT_CREATED, invalidateComments);
+    socket.on(SOCKET_EVENTS.GITHUB_SYNCED, invalidateGithub);
+    socket.on(SOCKET_EVENTS.GITHUB_PR_UPDATED, invalidateGithub);
+    socket.on(SOCKET_EVENTS.GITHUB_WEBHOOK_RECEIVED, invalidateGithub);
 
     return () => {
       socket.disconnect();

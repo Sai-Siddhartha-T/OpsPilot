@@ -11,9 +11,9 @@ import { ProjectsPage } from '@/pages/ProjectsPage';
 import { BoardPage } from '@/pages/BoardPage';
 import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
+import { GitHubPage } from '@/pages/GitHubPage';
 import {
   AuditPage,
-  GitHubPlaceholderPage,
   StatusPage,
   TeamPage,
 } from '@/pages/SecondaryPages';
@@ -87,7 +87,7 @@ function AppRoutes() {
         <Route path="/team" element={<TeamPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/status" element={<StatusPage />} />
-        <Route path="/github" element={<GitHubPlaceholderPage />} />
+        <Route path="/github" element={<GitHubPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

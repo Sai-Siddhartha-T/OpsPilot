@@ -10,6 +10,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { authRouter } from './routes/auth.js';
 import { engineeringRouter } from './routes/engineering.js';
+import { githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
 import { orgsRouter } from './routes/orgs.js';
 
@@ -45,11 +46,20 @@ export function createApp() {
   );
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '2mb' }));
+  app.use(
+    express.json({
+      limit: '2mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    })
+  );
 
   app.use('/', healthRouter);
+  app.use('/api/v1/webhooks', githubWebhookRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/orgs', orgsRouter);
+  app.use('/api/v1/github', githubRouter);
   app.use('/api/v1', engineeringRouter);
 
   app.use((_req, res) => {

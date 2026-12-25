@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { isDatabaseReady } from '../config/db.js';
 import { env } from '../config/env.js';
+import { isRedisReady } from '../queues/githubQueue.js';
+import { isGitHubAppConfigured } from '../services/github.js';
 
 export const healthRouter = Router();
 
@@ -21,7 +23,8 @@ healthRouter.get('/ready', (_req, res) => {
     service: 'opspilot-api',
     checks: {
       mongodb: dbReady ? 'up' : 'down',
-      githubAppConfigured: Boolean(env.GITHUB_APP_ID && env.GITHUB_PRIVATE_KEY_PATH),
+      redis: isRedisReady() ? 'up' : 'offline-inline-fallback',
+      githubAppConfigured: isGitHubAppConfigured(),
       geminiConfigured: Boolean(env.GEMINI_API_KEY),
       openaiConfigured: Boolean(env.OPENAI_API_KEY),
       anthropicConfigured: Boolean(env.ANTHROPIC_API_KEY),

@@ -1,0 +1,249 @@
+import { Queue, Worker, type Job } from 'bullmq';
+import { Redis } from 'ioredis';
+import { SOCKET_EVENTS } from '@opspilot/shared';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import {
+  GitHubInstallation,
+  PullRequest,
+  Repository,
+  WebhookEvent,
+} from '../models/github.js';
+import { emitToRoom } from '../realtime/socket.js';
+import {
+  fetchInstallationRepositories,
+  fetchRepositoryPullRequests,
+} from '../services/github.js';
+
+export interface GitHubWebhookJob {
+  deliveryId: string;
+  event: string;
+  action?: string;
+  installationId?: number;
+  payload: Record<string, unknown>;
+}
+
+let redisConnection: Redis | null = null;
+let githubQueue: Queue<GitHubWebhookJob> | null = null;
+let githubWorker: Worker<GitHubWebhookJob> | null = null;
+let redisReady = false;
+
+export function isRedisReady(): boolean {
+  return redisReady;
+}
+
+export async function processWebhookEvent(jobData: GitHubWebhookJob): Promise<void> {
+  const { deliveryId, event, action, installationId, payload } = jobData;
+  const installation = installationId
+    ? await GitHubInstallation.findOne({ installationId }).lean()
+    : null;
+  const orgId = installation?.orgId ?? null;
+
+  try {
+    if (orgId && event === 'pull_request' && payload.pull_request && payload.repository) {
+      const repo = payload.repository as Record<string, unknown>;
+      const pr = payload.pull_request as Record<string, unknown>;
+      const head = pr.head as Record<string, unknown>;
+      const base = pr.base as Record<string, unknown>;
+      const user = pr.user as Record<string, unknown>;
+      const ownerObj = repo.owner as Record<string, unknown>;
+
+      const savedRepo = await Repository.findOneAndUpdate(
+        { orgId, githubRepoId: Number(repo.id) },
+        {
+          $set: {
+            fullName: String(repo.full_name),
+            name: String(repo.name),
+            owner: String(ownerObj?.login ?? ''),
+            isPrivate: Boolean(repo.private),
+            defaultBranch: String(repo.default_branch ?? 'main'),
+            htmlUrl: String(repo.html_url ?? ''),
+            lastSyncedAt: new Date(),
+          },
+        },
+        { upsert: true, new: true }
+      );
+
+      const mergedAt = pr.merged_at ? new Date(String(pr.merged_at)) : null;
+      const state = mergedAt ? 'merged' : pr.state === 'closed' ? 'closed' : 'open';
+
+      const savedPr = await PullRequest.findOneAndUpdate(
+        { orgId, repositoryId: savedRepo._id, number: Number(pr.number) },
+        {
+          $set: {
+            repoFullName: savedRepo.fullName,
+            githubPrId: Number(pr.id),
+            title: String(pr.title),
+            state,
+            draft: Boolean(pr.draft),
+            authorLogin: String(user?.login ?? 'unknown'),
+            headBranch: String(head?.ref ?? ''),
+            baseBranch: String(base?.ref ?? ''),
+            htmlUrl: String(pr.html_url ?? ''),
+            mergedAt,
+            updatedAtRemote: pr.updated_at ? new Date(String(pr.updated_at)) : new Date(),
+          },
+        },
+        { upsert: true, new: true }
+      );
+
+      emitToRoom(`org:${orgId}`, SOCKET_EVENTS.GITHUB_PR_UPDATED, savedPr);
+    }
+
+    await WebhookEvent.updateOne(
+      { deliveryId },
+      { $set: { orgId, status: 'processed', processedAt: new Date() } }
+    );
+
+    if (orgId) {
+      emitToRoom(`org:${orgId}`, SOCKET_EVENTS.GITHUB_WEBHOOK_RECEIVED, {
+        deliveryId,
+        event,
+        action,
+        status: 'processed',
+      });
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown processing error';
+    await WebhookEvent.updateOne(
+      { deliveryId },
+      { $set: { orgId, status: 'failed', error: message, processedAt: new Date() } }
+    );
+    logger.error({ err, deliveryId, event }, 'Failed to process GitHub webhook event');
+  }
+}
+
+export async function syncInstallationForOrg(
+  orgId: string,
+  installationId: number
+): Promise<{ reposSynced: number; prsSynced: number }> {
+  const repos = await fetchInstallationRepositories(installationId);
+  let prsSynced = 0;
+
+  for (const r of repos) {
+    const savedRepo = await Repository.findOneAndUpdate(
+      { orgId, githubRepoId: r.id },
+      {
+        $set: {
+          fullName: r.full_name,
+          name: r.name,
+          owner: r.owner.login,
+          isPrivate: r.private,
+          defaultBranch: r.default_branch,
+          language: r.language,
+          description: r.description,
+          openIssuesCount: r.open_issues_count,
+          stars: r.stargazers_count,
+          htmlUrl: r.html_url,
+          lastSyncedAt: new Date(),
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    const prs = await fetchRepositoryPullRequests(installationId, r.owner.login, r.name);
+    for (const pr of prs) {
+      const mergedAt = pr.merged_at ? new Date(pr.merged_at) : null;
+      const state = mergedAt ? 'merged' : pr.state === 'closed' ? 'closed' : 'open';
+      await PullRequest.findOneAndUpdate(
+        { orgId, repositoryId: savedRepo._id, number: pr.number },
+        {
+          $set: {
+            repoFullName: r.full_name,
+            githubPrId: pr.id,
+            title: pr.title,
+            state,
+            draft: pr.draft,
+            authorLogin: pr.user?.login ?? 'unknown',
+            headBranch: pr.head.ref,
+            baseBranch: pr.base.ref,
+            htmlUrl: pr.html_url,
+            mergedAt,
+            updatedAtRemote: new Date(pr.updated_at),
+          },
+        },
+        { upsert: true }
+      );
+      prsSynced += 1;
+    }
+  }
+
+  await GitHubInstallation.findOneAndUpdate(
+    { orgId, installationId },
+    { $set: { status: 'active', lastSyncedAt: new Date() } },
+    { upsert: true }
+  );
+
+  emitToRoom(`org:${orgId}`, SOCKET_EVENTS.GITHUB_SYNCED, {
+    reposSynced: repos.length,
+    prsSynced,
+  });
+
+  return { reposSynced: repos.length, prsSynced };
+}
+
+export async function initGitHubQueue(): Promise<void> {
+  if (env.NODE_ENV === 'test') return;
+
+  try {
+    redisConnection = new Redis(env.REDIS_URL, {
+      maxRetriesPerRequest: null,
+      lazyConnect: true,
+      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
+    });
+
+    redisConnection.on('ready', () => {
+      redisReady = true;
+      logger.info('Redis connected for BullMQ');
+    });
+    redisConnection.on('error', (err) => {
+      redisReady = false;
+      logger.warn({ err: err.message }, 'Redis unavailable — webhook jobs will run inline');
+    });
+
+    await redisConnection.connect();
+
+    githubQueue = new Queue<GitHubWebhookJob>('github-events', {
+      connection: redisConnection,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 2000 },
+        removeOnComplete: 100,
+        removeOnFail: 200,
+      },
+    });
+
+    githubWorker = new Worker<GitHubWebhookJob>(
+      'github-events',
+      async (job: Job<GitHubWebhookJob>) => {
+        await processWebhookEvent(job.data);
+      },
+      { connection: redisConnection, concurrency: 5 }
+    );
+  } catch (err) {
+    redisReady = false;
+    logger.warn(
+      { err: err instanceof Error ? err.message : err },
+      'BullMQ initialization skipped (Redis not running)'
+    );
+  }
+}
+
+export async function enqueueWebhookEvent(job: GitHubWebhookJob): Promise<'queued' | 'inline'> {
+  if (githubQueue && redisReady) {
+    await githubQueue.add(job.event, job);
+    await WebhookEvent.updateOne({ deliveryId: job.deliveryId }, { $set: { status: 'queued' } });
+    return 'queued';
+  }
+  // Resilient fallback when Redis is not running locally
+  setImmediate(() => {
+    void processWebhookEvent(job);
+  });
+  return 'inline';
+}
+
+export async function closeGitHubQueue(): Promise<void> {
+  await githubWorker?.close();
+  await githubQueue?.close();
+  await redisConnection?.quit();
+}
