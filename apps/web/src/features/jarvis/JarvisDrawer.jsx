@@ -6,6 +6,7 @@ import { JarvisHeader } from './JarvisHeader.jsx';
 import { JarvisRuntimeProvider } from './JarvisRuntimeProvider.jsx';
 import { useJarvisStore } from './JarvisStore.js';
 import { JarvisThread } from './JarvisThread.jsx';
+import { JarvisVoicePanel } from './voice/JarvisVoicePanel.jsx';
 
 /**
  * Persistent, non-modal right-side JARVIS Sheet Drawer.
@@ -50,6 +51,7 @@ export function JarvisDrawer() {
         >
           <JarvisRuntimeProvider>
             <JarvisHeader onClose={() => setOpen(false)} />
+            <JarvisVoicePanel />
             <JarvisThread />
             <JarvisComposer />
           </JarvisRuntimeProvider>
