@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
+  AlertTriangle,
+  BarChart3,
   Bot,
   BrainCircuit,
   Bug,
@@ -13,7 +15,9 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Rocket,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Users,
@@ -46,6 +50,10 @@ const NAV_ITEMS: Array<{
   { to: '/github', label: 'GitHub Intel', icon: GitBranch },
   { to: '/brain', label: 'Company Brain', icon: BrainCircuit },
   { to: '/approvals', label: 'AI Approvals', icon: Bot },
+  { to: '/incidents', label: 'Incidents', icon: AlertTriangle },
+  { to: '/releases', label: 'Releases', icon: Rocket },
+  { to: '/security', label: 'Security', icon: ShieldAlert },
+  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
 ];
 
 export function AppShell() {

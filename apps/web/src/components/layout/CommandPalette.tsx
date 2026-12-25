@@ -27,6 +27,11 @@ const COMMANDS = [
   { label: 'System Status & Integrations', path: '/status', icon: Activity, group: 'Operations' },
   { label: 'GitHub Intelligence', path: '/github', icon: GitBranch, group: 'Operations' },
   { label: 'Company Brain (RAG)', path: '/brain', icon: Sparkles, group: 'AI' },
+  { label: 'AI Approvals Queue', path: '/approvals', icon: ShieldCheck, group: 'AI' },
+  { label: 'Incidents & SRE', path: '/incidents', icon: Activity, group: 'Operations' },
+  { label: 'Releases', path: '/releases', icon: Layers, group: 'Operations' },
+  { label: 'Security Center', path: '/security', icon: ShieldCheck, group: 'Governance' },
+  { label: 'Engineering Analytics', path: '/analytics', icon: LayoutDashboard, group: 'Insights' },
 ];
 
 export function CommandPalette() {

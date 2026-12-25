@@ -14,6 +14,7 @@ import { brainRouter } from './routes/brain.js';
 import { engineeringRouter } from './routes/engineering.js';
 import { githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
+import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
 
 export function createApp() {
@@ -64,6 +65,7 @@ export function createApp() {
   app.use('/api/v1/github', githubRouter);
   app.use('/api/v1/brain', brainRouter);
   app.use('/api/v1/ai', aiRouter);
+  app.use('/api/v1/ops', opsRouter);
   app.use('/api/v1', engineeringRouter);
 
   app.use((_req, res) => {

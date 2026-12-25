@@ -8,8 +8,12 @@ import { AppShell } from '@/components/layout/AppShell';
 import { AuthPage } from '@/pages/AuthPage';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
+import { AnalyticsPage } from '@/pages/AnalyticsPage.jsx';
 import { ApprovalsPage } from '@/pages/ApprovalsPage.jsx';
 import { BoardPage } from '@/pages/BoardPage';
+import { IncidentsPage } from '@/pages/IncidentsPage.jsx';
+import { ReleasesPage } from '@/pages/ReleasesPage.jsx';
+import { SecurityPage } from '@/pages/SecurityPage.jsx';
 import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
 import { GitHubPage } from '@/pages/GitHubPage';
@@ -92,6 +96,10 @@ function AppRoutes() {
         <Route path="/github" element={<GitHubPage />} />
         <Route path="/brain" element={<BrainPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/incidents" element={<IncidentsPage />} />
+        <Route path="/releases" element={<ReleasesPage />} />
+        <Route path="/security" element={<SecurityPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
