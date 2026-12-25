@@ -2,6 +2,7 @@
   "name": "opspilot",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "OpsPilot — AI-native Engineering Operations and Autonomous Intelligence Platform",
   "workspaces": [
     "packages/*",
@@ -13,17 +14,12 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "build:shared": "npm run build -w @opspilot/shared",
-    "build:api": "npm run build -w @opspilot/api",
     "build:web": "npm run build -w @opspilot/web",
-    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "build": "npm run build:web",
     "dev:api": "npm run dev -w @opspilot/api",
     "dev:web": "npm run dev -w @opspilot/web",
     "test:api": "npm run test -w @opspilot/api",
-    "typecheck:shared": "npm run typecheck -w @opspilot/shared",
-    "typecheck:api": "npm run typecheck -w @opspilot/api",
-    "typecheck:web": "npm run typecheck -w @opspilot/web",
-    "typecheck": "npm run typecheck:shared && npm run typecheck:api && npm run typecheck:web",
+    "atlas:index": "node scripts/create-atlas-vector-index.js",
     "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker/docker-compose.yml down"
   }
