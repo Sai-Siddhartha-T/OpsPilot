@@ -14,6 +14,55 @@ services:
       timeout: 5s
       retries: 5
 
+  ai-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.ai
+    container_name: opspilot-ai-service
+    restart: unless-stopped
+    profiles: ["full"]
+    env_file:
+      - ../../.env
+    environment:
+      - AI_SERVICE_ENV=production
+      - OLLAMA_BASE_URL=http://ollama:11434
+    ports:
+      - "8000:8000"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    container_name: opspilot-api
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    env_file:
+      - ../../.env
+    environment:
+      - NODE_ENV=production
+      - API_PORT=4000
+      - REDIS_URL=redis://redis:6379
+      - AI_SERVICE_URL=http://ai-service:8000
+    ports:
+      - "4000:4000"
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+    container_name: opspilot-web
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
   ollama:
     image: ollama/ollama:latest
     container_name: opspilot-ollama
