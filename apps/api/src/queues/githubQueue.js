@@ -1,9 +1,10 @@
+import mongoose from 'mongoose';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { SOCKET_EVENTS } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
-import { GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
+import { Commit, GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { AIActionRequest, computePayloadHash } from '../routes/ai.js';
 import { Alert } from '../routes/sre.js';
@@ -17,6 +18,9 @@ export function isRedisReady() {
 }
 export async function processWebhookEvent(jobData) {
     const { deliveryId, event, action, installationId, payload } = jobData;
+    if (mongoose.connection.readyState !== 1) {
+        return;
+    }
     const installation = installationId
         ? await GitHubInstallation.findOne({ installationId }).lean()
         : null;
@@ -61,7 +65,7 @@ export async function processWebhookEvent(jobData) {
         }
         else if (orgId && event === 'push' && payload.repository) {
             const repo = payload.repository;
-            await Repository.findOneAndUpdate(
+            const savedRepo = await Repository.findOneAndUpdate(
                 { orgId, githubRepoId: Number(repo.id) },
                 {
                     $set: {
@@ -76,6 +80,75 @@ export async function processWebhookEvent(jobData) {
                 },
                 { upsert: true, returnDocument: 'after' }
             );
+            const branch = String(payload.ref || '').replace(/^refs\/heads\//, '');
+            const commits = Array.isArray(payload.commits) ? payload.commits : [];
+            for (const c of commits) {
+                const sha = String(c.id || c.sha || '');
+                if (!sha) continue;
+                await Commit.findOneAndUpdate(
+                    { orgId, repositoryId: savedRepo._id, sha },
+                    {
+                        $set: {
+                            repoFullName: savedRepo.fullName,
+                            branch,
+                            message: String(c.message || ''),
+                            authorName: String(c.author?.name || c.author?.username || 'unknown'),
+                            authorEmail: c.author?.email ? String(c.author.email) : null,
+                            compareUrl: payload.compare ? String(payload.compare) : null,
+                            htmlUrl: c.url ? String(c.url) : null,
+                            parentShas: Array.isArray(c.parents) ? c.parents.map(String) : [],
+                            committedAt: c.timestamp ? new Date(String(c.timestamp)) : new Date(),
+                        },
+                    },
+                    { upsert: true }
+                );
+            }
+            // Intentionally NO expensive AI investigation on normal pushes
+        }
+        else if (orgId && event === 'installation' && installationId) {
+            const nextStatus =
+                action === 'deleted'
+                    ? 'disconnected'
+                    : action === 'suspend'
+                        ? 'suspended'
+                        : 'active';
+            await GitHubInstallation.findOneAndUpdate(
+                { orgId, installationId },
+                {
+                    $set: {
+                        status: nextStatus,
+                        repositorySelection: payload.installation?.repository_selection || 'unknown',
+                        accountLogin: payload.installation?.account?.login || undefined,
+                        accountType: payload.installation?.account?.type || undefined,
+                    },
+                }
+            );
+        }
+        else if (orgId && event === 'installation_repositories') {
+            const added = Array.isArray(payload.repositories_added) ? payload.repositories_added : [];
+            const removed = Array.isArray(payload.repositories_removed) ? payload.repositories_removed : [];
+            for (const r of added) {
+                await Repository.findOneAndUpdate(
+                    { orgId, githubRepoId: Number(r.id) },
+                    {
+                        $set: {
+                            fullName: String(r.full_name),
+                            name: String(r.name),
+                            owner: String(String(r.full_name || '').split('/')[0] || ''),
+                            isPrivate: Boolean(r.private),
+                            htmlUrl: `https://github.com/${r.full_name}`,
+                            lastSyncedAt: new Date(),
+                        },
+                    },
+                    { upsert: true }
+                );
+            }
+            if (removed.length > 0) {
+                await Repository.deleteMany({
+                    orgId,
+                    githubRepoId: { $in: removed.map((r) => Number(r.id)) },
+                });
+            }
         }
         else if (
             orgId &&
@@ -92,6 +165,9 @@ export async function processWebhookEvent(jobData) {
                 const headSha = String(record.head_sha || 'unknown').slice(0, 12);
                 const branch = String(record.head_branch || '');
                 const fingerprint = `gh-ci:${repoFullName}:${name}:${headSha}`;
+                const relatedPr = branch
+                    ? await PullRequest.findOne({ orgId, repoFullName, headBranch: branch, state: 'open' }).lean()
+                    : null;
 
                 const alert = await Alert.findOneAndUpdate(
                     { orgId, fingerprint },
@@ -117,6 +193,7 @@ export async function processWebhookEvent(jobData) {
                         branch,
                         headSha,
                         conclusion,
+                        prNumber: relatedPr?.number || null,
                         htmlUrl: record.html_url || null,
                         mode: 'observe_and_recommend',
                     };
@@ -127,7 +204,7 @@ export async function processWebhookEvent(jobData) {
                         actionType: 'incident.remediation_proposal',
                         riskLevel: 'high',
                         title: `Investigate failed ${event}: ${name} (${repoFullName})`,
-                        rationale: `GitHub ${event} concluded with "${conclusion}" at commit ${headSha}. Awaiting human approval before creating any fix branch or PR.`,
+                        rationale: `GitHub ${event} concluded with "${conclusion}" at commit ${headSha}${relatedPr ? ` (PR #${relatedPr.number})` : ''}. Awaiting human approval before creating any fix branch or PR.`,
                         targetResource: `repo:${repoFullName}`,
                         payload: proposalPayload,
                         payloadVersion: 1,
@@ -151,7 +228,12 @@ export async function processWebhookEvent(jobData) {
     }
     catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown processing error';
-        await WebhookEvent.updateOne({ deliveryId }, { $set: { orgId, status: 'failed', error: message, processedAt: new Date() } });
+        if (mongoose.connection.readyState === 1) {
+            await WebhookEvent.updateOne(
+                { deliveryId },
+                { $set: { orgId, status: 'failed', error: message, processedAt: new Date() } }
+            ).catch(() => {});
+        }
         logger.error({ err, deliveryId, event }, 'Failed to process GitHub webhook event');
     }
 }
@@ -247,7 +329,9 @@ export async function enqueueWebhookEvent(job) {
     }
     // Resilient fallback when Redis is not running locally
     setImmediate(() => {
-        void processWebhookEvent(job);
+        void processWebhookEvent(job).catch((err) => {
+            logger.warn({ err: err?.message, deliveryId: job.deliveryId }, 'Inline webhook fallback skipped');
+        });
     });
     return 'inline';
 }

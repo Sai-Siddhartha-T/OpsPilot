@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
-import { GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
+import { Commit, GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
 import { enqueueWebhookEvent, isRedisReady, syncInstallationForOrg } from '../queues/githubQueue.js';
 import { writeAuditLog } from '../services/audit.js';
 import { isGitHubAppConfigured, verifyWebhookSignature } from '../services/github.js';
@@ -145,13 +145,104 @@ githubRouter.get('/pull-requests', requirePermission('github:read'), async (req,
 });
 githubRouter.get('/webhooks', requirePermission('github:read'), async (req, res, next) => {
     try {
-        const events = await WebhookEvent.find({
-            $or: [{ orgId: req.tenant.orgId }, { orgId: null }],
-        })
+        // Strict tenant isolation — never expose unassigned (orgId: null) webhook events across tenants
+        const events = await WebhookEvent.find({ orgId: req.tenant.orgId })
             .sort({ receivedAt: -1 })
             .limit(50)
             .lean();
         res.json({ data: events });
+    }
+    catch (err) {
+        next(err);
+    }
+});
+
+// --- Self-Service Multi-Tenant Installation Onboarding ---
+githubRouter.post('/installations/link', requirePermission('github:manage'), async (req, res, next) => {
+    try {
+        const installationId = Number(req.body?.installationId);
+        if (!Number.isFinite(installationId) || installationId <= 0) {
+            throw Errors.badRequest('Valid installationId is required');
+        }
+        const existingOtherTenant = await GitHubInstallation.findOne({
+            installationId,
+            orgId: { $ne: req.tenant.orgId },
+            status: { $ne: 'disconnected' },
+        }).lean();
+        if (existingOtherTenant) {
+            throw Errors.conflict('This GitHub App installation is already linked to another organization');
+        }
+
+        const installation = await GitHubInstallation.findOneAndUpdate(
+            { orgId: req.tenant.orgId, installationId },
+            {
+                $set: {
+                    workspaceId: req.body?.workspaceId || null,
+                    accountLogin: req.body?.accountLogin || undefined,
+                    accountType: req.body?.accountType || undefined,
+                    repositorySelection: req.body?.repositorySelection || 'unknown',
+                    status: 'active',
+                },
+            },
+            { upsert: true, returnDocument: 'after' }
+        );
+
+        await writeAuditLog({
+            orgId: req.tenant.orgId,
+            actorType: 'user',
+            actorId: req.auth.userId,
+            action: 'github.installation.linked',
+            resourceType: 'github_installation',
+            resourceId: String(installationId),
+            traceId: req.requestId,
+            metadata: { workspaceId: req.body?.workspaceId || null },
+            ip: req.ip,
+        });
+        res.status(201).json({ data: installation });
+    }
+    catch (err) {
+        next(err);
+    }
+});
+
+githubRouter.delete('/installations/:installationId', requirePermission('github:manage'), async (req, res, next) => {
+    try {
+        const installationId = Number(req.params.installationId);
+        const installation = await GitHubInstallation.findOneAndUpdate(
+            { orgId: req.tenant.orgId, installationId },
+            { $set: { status: 'disconnected' } },
+            { returnDocument: 'after' }
+        );
+        if (!installation) {
+            throw Errors.notFound('GitHub installation');
+        }
+        await writeAuditLog({
+            orgId: req.tenant.orgId,
+            actorType: 'user',
+            actorId: req.auth.userId,
+            action: 'github.installation.disconnected',
+            resourceType: 'github_installation',
+            resourceId: String(installationId),
+            traceId: req.requestId,
+            ip: req.ip,
+        });
+        res.json({ data: installation });
+    }
+    catch (err) {
+        next(err);
+    }
+});
+
+githubRouter.get('/commits', requirePermission('github:read'), async (req, res, next) => {
+    try {
+        const filter = { orgId: req.tenant.orgId };
+        if (req.query.repositoryId) filter.repositoryId = req.query.repositoryId;
+        if (req.query.branch) filter.branch = req.query.branch;
+        const commits = await Commit.find(filter)
+            .sort({ committedAt: -1 })
+            .limit(100)
+            .lean();
+        res.json({ data: commits });
     }
     catch (err) {
         next(err);

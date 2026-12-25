@@ -1,13 +1,16 @@
 import mongoose, { Schema } from 'mongoose';
 const installationSchema = new Schema({
     orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', default: null },
     installationId: { type: Number, required: true },
     accountLogin: { type: String },
     accountType: { type: String },
+    repositorySelection: { type: String, enum: ['all', 'selected', 'unknown'], default: 'unknown' },
     status: { type: String, enum: ['active', 'suspended', 'disconnected'], default: 'active' },
     lastSyncedAt: { type: Date },
 }, { timestamps: true });
 installationSchema.index({ orgId: 1, installationId: 1 }, { unique: true });
+installationSchema.index({ installationId: 1 });
 export const GitHubInstallation = mongoose.model('GitHubInstallation', installationSchema);
 const repositorySchema = new Schema({
     orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
@@ -70,3 +73,20 @@ const webhookEventSchema = new Schema({
 }, { timestamps: false });
 webhookEventSchema.index({ orgId: 1, receivedAt: -1 });
 export const WebhookEvent = mongoose.model('WebhookEvent', webhookEventSchema);
+const commitSchema = new Schema({
+    orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
+    repositoryId: { type: Schema.Types.ObjectId, ref: 'Repository', required: true },
+    repoFullName: { type: String, required: true },
+    sha: { type: String, required: true },
+    parentShas: [{ type: String }],
+    branch: { type: String, default: '' },
+    message: { type: String, default: '' },
+    authorName: { type: String, default: 'unknown' },
+    authorEmail: { type: String, default: null },
+    compareUrl: { type: String, default: null },
+    htmlUrl: { type: String, default: null },
+    committedAt: { type: Date, default: Date.now },
+}, { timestamps: true });
+commitSchema.index({ orgId: 1, repositoryId: 1, sha: 1 }, { unique: true });
+commitSchema.index({ orgId: 1, committedAt: -1 });
+export const Commit = mongoose.models.Commit || mongoose.model('Commit', commitSchema);
