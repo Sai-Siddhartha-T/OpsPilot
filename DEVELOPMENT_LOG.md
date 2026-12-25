@@ -24,3 +24,9 @@
   - Added `react-markdown` rendering inside `JarvisDrawer.jsx`
   - Added interactive React Flow 8-agent topology (`AgentFlowGraph.jsx`) in `AgentMonitorPage.jsx`
 - Verified: `npm run build:web` PASS, `npm run test:api` **`10` suites / `19/19` PASS**, `pytest -v` **`20/20` PASS**.
+
+## 2026-12-25 — Stage 4 (Operational Intelligence)
+- Added `apps/api/src/services/githubActions.js` and `GET /api/v1/sre/github-actions` in `apps/api/src/routes/sre.js`.
+- Added partial unique `idempotencyKey` index and `POST /api/v1/workflows/trigger-event` in `apps/api/src/routes/workflows.js` so duplicate event triggers/retries never spawn duplicate executions or side effects.
+- Added `modelVersion: "opspilot-ml-v1.1"` metadata in `apps/ai-service/app/ml/pipeline.py`.
+- Verified: `npm run test:api` **`10` suites / `19/19` PASS**, `pytest -v` **`20/20` PASS**.

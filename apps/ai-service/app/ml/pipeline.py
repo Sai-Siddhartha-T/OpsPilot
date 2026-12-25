@@ -162,6 +162,7 @@ def run_all_forecasts(payload: dict[str, Any]) -> dict[str, Any]:
     sprint_history = payload.get("sprintHistory") or []
     signals = payload.get("releaseSignals") or {}
     return {
+        "modelVersion": "opspilot-ml-v1.1",
         "sprintForecast": forecast_sprint_completion(sprint_history),
         "workloadImbalance": detect_workload_imbalance(work_items),
         "defectPatterns": analyze_defect_patterns(work_items),

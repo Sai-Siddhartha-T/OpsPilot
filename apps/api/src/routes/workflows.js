@@ -46,6 +46,7 @@ const workflowExecSchema = new mongoose.Schema(
     currentStepIndex: { type: Number, default: 0 },
     pausedAtNode: { type: String, default: null },
     approvalActionId: { type: mongoose.Schema.Types.ObjectId, ref: 'AIActionRequest', default: null },
+    idempotencyKey: { type: String, default: null },
     stepLogs: [
       {
         nodeId: String,
@@ -61,6 +62,10 @@ const workflowExecSchema = new mongoose.Schema(
   { timestamps: true }
 );
 workflowExecSchema.index({ orgId: 1, createdAt: -1 });
+workflowExecSchema.index(
+  { orgId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }
+);
 
 export const WorkflowDefinition =
   mongoose.models.WorkflowDefinition || mongoose.model('WorkflowDefinition', workflowDefSchema);
@@ -223,8 +228,65 @@ workflowsRouter.post('/', requirePermission('project:manage'), async (req, res, 
   }
 });
 
+workflowsRouter.post('/trigger-event', requirePermission('ai:invoke'), async (req, res, next) => {
+  try {
+    const { event, idempotencyKey } = req.body ?? {};
+    if (!event || !String(event).trim()) throw Errors.badRequest('event is required');
+
+    if (idempotencyKey) {
+      const existing = await WorkflowExecution.findOne({
+        orgId: req.tenant.orgId,
+        idempotencyKey: String(idempotencyKey),
+      }).lean();
+      if (existing) {
+        res.status(200).json({ data: existing, duplicate: true });
+        return;
+      }
+    }
+
+    const workflows = await WorkflowDefinition.find({
+      orgId: req.tenant.orgId,
+      enabled: true,
+      triggerType: 'event',
+      triggerEvent: String(event).trim(),
+    }).lean();
+
+    const executions = [];
+    for (const wf of workflows) {
+      const execKey = idempotencyKey ? `${idempotencyKey}:${wf._id}` : null;
+      const exec = await WorkflowExecution.create({
+        orgId: req.tenant.orgId,
+        workflowId: wf._id,
+        workflowName: wf.name,
+        status: 'running',
+        currentStepIndex: 0,
+        idempotencyKey: execKey,
+        stepLogs: [],
+        triggeredBy: req.auth.userId,
+      });
+      executions.push(await advanceExecution(exec, wf, 0));
+    }
+
+    res.status(202).json({ data: executions, triggeredCount: executions.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
 workflowsRouter.post('/:id/run', requirePermission('ai:invoke'), async (req, res, next) => {
   try {
+    const idempotencyKey = req.body?.idempotencyKey ? String(req.body.idempotencyKey) : null;
+    if (idempotencyKey) {
+      const existing = await WorkflowExecution.findOne({
+        orgId: req.tenant.orgId,
+        idempotencyKey,
+      }).lean();
+      if (existing) {
+        res.status(200).json({ data: existing, duplicate: true });
+        return;
+      }
+    }
+
     const workflow = await WorkflowDefinition.findOne({
       _id: req.params.id,
       orgId: req.tenant.orgId,
@@ -237,6 +299,7 @@ workflowsRouter.post('/:id/run', requirePermission('ai:invoke'), async (req, res
       workflowName: workflow.name,
       status: 'running',
       currentStepIndex: 0,
+      idempotencyKey,
       stepLogs: [],
       triggeredBy: req.auth.userId,
     });

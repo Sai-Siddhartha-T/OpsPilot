@@ -2,8 +2,11 @@ import mongoose from 'mongoose';
 import { Router } from 'express';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { Incident, Release } from './ops.js';
-import { PullRequest } from '../models/github.js';
+import { PullRequest, Repository } from '../models/github.js';
+import { env } from '../config/env.js';
 import { writeAuditLog } from '../services/audit.js';
+import { isGitHubAppConfigured } from '../services/github.js';
+import { fetchWorkflowRuns } from '../services/githubActions.js';
 import { Errors } from '../utils/errors.js';
 
 const serviceSchema = new mongoose.Schema(
@@ -185,6 +188,26 @@ sreRouter.get('/metrics-summary', requirePermission('project:read'), async (req,
         mttrMinutes,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+sreRouter.get('/github-actions', requirePermission('github:read'), async (req, res, next) => {
+  try {
+    if (!isGitHubAppConfigured() || !env.GITHUB_INSTALLATION_ID) {
+      res.json({ data: { configured: false, runs: [] } });
+      return;
+    }
+    const repo = await Repository.findOne({ orgId: req.tenant.orgId })
+      .sort({ lastSyncedAt: -1 })
+      .lean();
+    if (!repo) {
+      res.json({ data: { configured: true, runs: [], note: 'No repositories synced yet' } });
+      return;
+    }
+    const runs = await fetchWorkflowRuns(Number(env.GITHUB_INSTALLATION_ID), repo.owner, repo.name);
+    res.json({ data: { configured: true, repository: repo.fullName, runs } });
   } catch (err) {
     next(err);
   }
