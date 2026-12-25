@@ -14,10 +14,15 @@ const agentRunSchema = new mongoose.Schema(
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     prompt: { type: String, required: true },
     selectedAgent: { type: String, required: true },
+    targetAgents: { type: Array, default: [] },
     agentTitle: { type: String },
+    agentMessages: { type: Array, default: [] },
     response: { type: String, default: '' },
     provider: { type: String, default: null },
     model: { type: String, default: null },
+    totalLatencyMs: { type: Number, default: 0 },
+    totalTokens: { type: Number, default: 0 },
+    estimatedCostUsd: { type: Number, default: 0 },
     events: { type: Array, default: [] },
     traceId: { type: String },
   },
@@ -84,7 +89,14 @@ aiRouter.get('/actions', requirePermission('ai:invoke'), async (req, res, next) 
 
 aiRouter.post('/run', requirePermission('ai:invoke'), async (req, res, next) => {
   try {
-    const { prompt, requestedAgent = null, llmProvider = null, projectId = null } = req.body ?? {};
+    const {
+      prompt,
+      requestedAgent = null,
+      collaborative = false,
+      workspaceId = null,
+      llmProvider = null,
+      projectId = null,
+    } = req.body ?? {};
     if (!prompt || !String(prompt).trim()) {
       throw Errors.badRequest('prompt is required');
     }
@@ -97,8 +109,10 @@ aiRouter.post('/run', requirePermission('ai:invoke'), async (req, res, next) => 
       },
       body: JSON.stringify({
         org_id: req.tenant.orgId,
+        workspace_id: workspaceId || null,
         prompt: String(prompt).trim(),
         requested_agent: requestedAgent || null,
+        collaborative: Boolean(collaborative),
         llm_provider: llmProvider || null,
       }),
     });
@@ -114,10 +128,15 @@ aiRouter.post('/run', requirePermission('ai:invoke'), async (req, res, next) => 
       userId: req.auth.userId,
       prompt: String(prompt).trim(),
       selectedAgent: result.selectedAgent || 'engineering_manager',
+      targetAgents: result.targetAgents || [result.selectedAgent || 'engineering_manager'],
       agentTitle: result.agentTitle,
+      agentMessages: result.agentMessages || [],
       response: result.response || '',
       provider: result.provider || null,
       model: result.model || null,
+      totalLatencyMs: result.totalLatencyMs || 0,
+      totalTokens: result.totalTokens || 0,
+      estimatedCostUsd: result.estimatedCostUsd || 0,
       events: result.events || [],
       traceId: req.requestId,
     });

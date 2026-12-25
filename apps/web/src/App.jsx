@@ -7,6 +7,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { AuthPage } from '@/pages/AuthPage';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
+import { AgentMonitorPage } from '@/pages/AgentMonitorPage.jsx';
 import { AnalyticsPage } from '@/pages/AnalyticsPage.jsx';
 import { ApprovalsPage } from '@/pages/ApprovalsPage.jsx';
 import { BoardPage } from '@/pages/BoardPage';
@@ -79,6 +80,7 @@ function AppRoutes() {
         <Route path="/brain" element={<BrainPage />}/>
         <Route path="/approvals" element={<ApprovalsPage />}/>
         <Route path="/coder" element={<CoderWorkspacePage />}/>
+        <Route path="/agents" element={<AgentMonitorPage />}/>
         <Route path="/incidents" element={<IncidentsPage />}/>
         <Route path="/releases" element={<ReleasesPage />}/>
         <Route path="/security" element={<SecurityPage />}/>

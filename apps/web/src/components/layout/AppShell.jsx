@@ -21,6 +21,7 @@ const NAV_ITEMS = [
     { to: '/brain', label: 'Company Brain', icon: BrainCircuit },
     { to: '/approvals', label: 'AI Approvals', icon: Bot },
     { to: '/coder', label: 'Dev Workforce', icon: Code2 },
+    { to: '/agents', label: 'Agent Monitor', icon: Activity },
     { to: '/incidents', label: 'Incidents', icon: AlertTriangle },
     { to: '/releases', label: 'Releases', icon: Rocket },
     { to: '/security', label: 'Security', icon: ShieldAlert },

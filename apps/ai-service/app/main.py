@@ -3,6 +3,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from app.agents.coder_graph import CODER_TOOL_DECLARATIONS, coder_graph
 from app.agents.graph import AGENT_SPECS, agent_graph
+from app.agents.memory import retrieve_memory
 from app.config import settings
 from app.providers.factory import get_embedding_provider, get_llm_provider
 from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE
@@ -49,8 +50,10 @@ class SearchRequest(BaseModel):
 
 class AgentRunRequest(BaseModel):
     org_id: str = Field(..., min_length=1)
+    workspace_id: str | None = None
     prompt: str = Field(..., min_length=1, max_length=8000)
     requested_agent: str | None = None
+    collaborative: bool = False
     llm_provider: str | None = None
     context: str | None = None
 
@@ -64,13 +67,21 @@ async def list_agents() -> dict:
     }
 
 
+@app.get("/v1/agents/memory", dependencies=[Depends(verify_internal_token)])
+async def get_agent_memory(org_id: str, workspace_id: str | None = None, limit: int = 10) -> dict:
+    entries = retrieve_memory(org_id=org_id, workspace_id=workspace_id, limit=min(max(limit, 1), 50))
+    return {"entries": entries}
+
+
 @app.post("/v1/agents/run", dependencies=[Depends(verify_internal_token)])
 async def run_agent(req: AgentRunRequest) -> dict:
     final_state = await agent_graph.ainvoke(
         {
             "org_id": req.org_id,
+            "workspace_id": req.workspace_id,
             "prompt": req.prompt,
             "requested_agent": req.requested_agent,
+            "collaborative": req.collaborative,
             "llm_provider": req.llm_provider,
             "context": req.context,
             "events": [],
@@ -78,10 +89,15 @@ async def run_agent(req: AgentRunRequest) -> dict:
     )
     return {
         "selectedAgent": final_state.get("selected_agent"),
+        "targetAgents": final_state.get("target_agents", []),
         "agentTitle": AGENT_SPECS.get(final_state.get("selected_agent", ""), {}).get("title"),
+        "agentMessages": final_state.get("agent_messages", []),
         "response": final_state.get("response", ""),
         "provider": final_state.get("provider"),
         "model": final_state.get("model"),
+        "totalLatencyMs": final_state.get("total_latency_ms", 0),
+        "totalTokens": final_state.get("total_tokens", 0),
+        "estimatedCostUsd": final_state.get("estimated_cost_usd", 0.0),
         "events": final_state.get("events", []),
         "proposedActions": final_state.get("proposed_actions", []),
     }

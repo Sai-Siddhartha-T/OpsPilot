@@ -1,13 +1,24 @@
+import asyncio
+import time
 from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
+from app.agents.memory import retrieve_memory, store_memory
 from app.providers.factory import get_llm_provider
+
+# Conservative blended estimate per 1K tokens (USD) for telemetry visibility
+COST_PER_1K_TOKENS = {
+    "gemini": 0.00035,
+    "openai": 0.00060,
+    "anthropic": 0.00300,
+    "ollama": 0.0,
+}
 
 AGENT_SPECS: dict[str, dict[str, str]] = {
     "engineering_manager": {
         "title": "Engineering Manager Agent",
         "system": (
             "You are OpsPilot's Engineering Manager Agent. Focus on sprint health, delivery risks, "
-            "workload balancing, standup summaries, and prioritization. Be concise and actionable."
+            "workload balancing, standup summaries, and prioritization. Cite evidence from the prompt/context."
         ),
         "keywords": "sprint velocity risk roadmap capacity standup deadline blocker manage team",
     },
@@ -72,15 +83,22 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
 
 class AgentState(TypedDict, total=False):
     org_id: str
+    workspace_id: str | None
     prompt: str
     requested_agent: str | None
+    collaborative: bool
     llm_provider: str | None
     context: str | None
     selected_agent: str
+    target_agents: list[str]
     events: list[dict[str, Any]]
+    agent_messages: list[dict[str, Any]]
     response: str
     provider: str | None
     model: str | None
+    total_latency_ms: int
+    total_tokens: int
+    estimated_cost_usd: float
     proposed_actions: list[dict[str, Any]]
 
 
@@ -99,12 +117,38 @@ def classify_agent(prompt: str, requested_agent: str | None = None) -> str:
     return best_agent
 
 
+def select_collaborators(prompt: str, requested_agent: str | None = None) -> list[str]:
+    """Selects primary specialist plus optional parallel collaborators when intents overlap."""
+    if requested_agent and requested_agent in AGENT_SPECS:
+        return [requested_agent]
+
+    lower = prompt.lower()
+    scored: list[tuple[int, str]] = []
+    for agent_key, spec in AGENT_SPECS.items():
+        score = sum(1 for t in spec["keywords"].split() if t in lower)
+        if score > 0:
+            scored.append((score, agent_key))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    if not scored:
+        return ["engineering_manager"]
+    # Pick primary + up to 2 parallel collaborators with matching domain keywords
+    return [agent for _, agent in scored[:3]]
+
+
+def estimate_cost(provider: str | None, total_tokens: int) -> float:
+    rate = COST_PER_1K_TOKENS.get((provider or "").lower(), 0.0)
+    return round((total_tokens / 1000.0) * rate, 6)
+
+
 def detect_proposed_actions(prompt: str, agent: str) -> list[dict[str, Any]]:
-    """Detect consequential actions that MUST require human approval in apps/api."""
     lower = prompt.lower()
     actions: list[dict[str, Any]] = []
 
-    if any(phrase in lower for phrase in ("create task", "create bug", "create ticket", "create issue", "create work item")):
+    if any(
+        phrase in lower
+        for phrase in ("create task", "create bug", "create ticket", "create issue", "create work item")
+    ):
         item_type = "bug" if "bug" in lower else "task"
         actions.append(
             {
@@ -135,55 +179,160 @@ def detect_proposed_actions(prompt: str, agent: str) -> list[dict[str, Any]]:
     return actions
 
 
+async def _run_single_specialist(
+    agent_key: str,
+    prompt: str,
+    context: str | None,
+    llm_provider: str | None,
+    retries: int = 1,
+) -> dict[str, Any]:
+    spec = AGENT_SPECS[agent_key]
+    full_prompt = f"Relevant Org Context:\n{context}\n\nRequest:\n{prompt}" if context else prompt
+    started = time.perf_counter()
+    last_err = None
+
+    for attempt in range(retries + 1):
+        try:
+            llm = get_llm_provider(llm_provider)
+            res = await llm.generate(prompt=full_prompt, system=spec["system"])
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            usage = res.usage or {}
+            total_tokens = int(
+                usage.get("totalTokenCount")
+                or usage.get("total_tokens")
+                or (len(full_prompt) + len(res.text)) // 4
+            )
+            return {
+                "agent": agent_key,
+                "agentTitle": spec["title"],
+                "status": "completed",
+                "content": res.text,
+                "provider": res.provider,
+                "model": res.model,
+                "latencyMs": latency_ms,
+                "tokens": total_tokens,
+                "estimatedCostUsd": estimate_cost(res.provider, total_tokens),
+                "retries": attempt,
+                "evidence": [f"context_provided={bool(context)}", f"attempt={attempt + 1}"],
+            }
+        except Exception as exc:
+            last_err = exc
+            if attempt < retries:
+                await asyncio.sleep(0.2)
+
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    return {
+        "agent": agent_key,
+        "agentTitle": spec["title"],
+        "status": "degraded",
+        "content": (
+            f"[{spec['title']}] LLM provider unavailable ({last_err}). "
+            "Configure GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or Ollama for live responses."
+        ),
+        "provider": None,
+        "model": None,
+        "latencyMs": latency_ms,
+        "tokens": 0,
+        "estimatedCostUsd": 0.0,
+        "retries": retries,
+        "error": str(last_err)[:180],
+        "evidence": ["fallback=provider_unavailable"],
+    }
+
+
 def supervisor_node(state: AgentState) -> AgentState:
-    selected = classify_agent(state["prompt"], state.get("requested_agent"))
+    if state.get("collaborative", False) or not state.get("requested_agent"):
+        targets = (
+            select_collaborators(state["prompt"], state.get("requested_agent"))
+            if state.get("collaborative", False)
+            else [classify_agent(state["prompt"], state.get("requested_agent"))]
+        )
+    else:
+        targets = [classify_agent(state["prompt"], state.get("requested_agent"))]
+
+    primary = targets[0]
     events = list(state.get("events", []))
     events.append(
         {
             "node": "supervisor",
-            "status": "routed",
-            "selectedAgent": selected,
-            "agentTitle": AGENT_SPECS[selected]["title"],
+            "status": "routed_parallel" if len(targets) > 1 else "routed",
+            "selectedAgent": primary,
+            "targetAgents": targets,
+            "agentTitle": AGENT_SPECS[primary]["title"],
         }
     )
-    return {"selected_agent": selected, "events": events}
+    return {"selected_agent": primary, "target_agents": targets, "events": events}
 
 
-async def specialist_node(state: AgentState) -> AgentState:
-    agent_key = state["selected_agent"]
-    spec = AGENT_SPECS[agent_key]
+async def specialists_parallel_node(state: AgentState) -> AgentState:
+    targets = state.get("target_agents") or [state["selected_agent"]]
     events = list(state.get("events", []))
 
-    full_prompt = state["prompt"]
-    if state.get("context"):
-        full_prompt = f"Relevant Org Context:\n{state['context']}\n\nRequest:\n{state['prompt']}"
+    # Inject workspace-isolated memory into prompt context
+    mem_entries = retrieve_memory(
+        org_id=state["org_id"],
+        workspace_id=state.get("workspace_id"),
+        limit=3,
+    )
+    mem_context = "\n".join(f"- [{m['agent']}] {m['summary']}" for m in mem_entries)
+    combined_context = "\n\n".join(part for part in (state.get("context"), mem_context) if part) or None
 
-    provider_used = None
-    model_used = None
-    response_text = ""
+    messages = await asyncio.gather(
+        *[
+            _run_single_specialist(
+                agent_key=agent_key,
+                prompt=state["prompt"],
+                context=combined_context,
+                llm_provider=state.get("llm_provider"),
+            )
+            for agent_key in targets
+        ]
+    )
 
-    try:
-        llm = get_llm_provider(state.get("llm_provider"))
-        res = await llm.generate(prompt=full_prompt, system=spec["system"])
-        response_text = res.text
-        provider_used = res.provider
-        model_used = res.model
-        events.append({"node": agent_key, "status": "completed", "provider": provider_used, "model": model_used})
-    except Exception as exc:
-        response_text = (
-            f"[{spec['title']}] LLM provider unavailable ({exc}). "
-            "Configure GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or Ollama to generate live responses."
+    total_latency_ms = max((m["latencyMs"] for m in messages), default=0)
+    total_tokens = sum(m["tokens"] for m in messages)
+    total_cost = round(sum(m["estimatedCostUsd"] for m in messages), 6)
+
+    for m in messages:
+        events.append(
+            {
+                "node": m["agent"],
+                "status": m["status"],
+                "latencyMs": m["latencyMs"],
+                "tokens": m["tokens"],
+                "provider": m["provider"],
+                "model": m["model"],
+            }
         )
-        events.append({"node": agent_key, "status": "degraded", "error": str(exc)[:160]})
 
-    proposed = detect_proposed_actions(state["prompt"], agent_key)
+    # Persist concise summary to workspace-isolated memory
+    primary_msg = messages[0]
+    store_memory(
+        org_id=state["org_id"],
+        workspace_id=state.get("workspace_id"),
+        agent=primary_msg["agent"],
+        summary=f"Q: {state['prompt'][:120]} -> {primary_msg['content'][:220]}",
+        tags=targets,
+    )
+
+    if len(messages) == 1:
+        consolidated = primary_msg["content"]
+    else:
+        sections = [f"### {m['agentTitle']}\n{m['content']}" for m in messages]
+        consolidated = "\n\n".join(sections)
+
+    proposed = detect_proposed_actions(state["prompt"], state["selected_agent"])
     if proposed:
         events.append({"node": "hitl_gate", "status": "approval_required", "count": len(proposed)})
 
     return {
-        "response": response_text,
-        "provider": provider_used,
-        "model": model_used,
+        "agent_messages": messages,
+        "response": consolidated,
+        "provider": primary_msg["provider"],
+        "model": primary_msg["model"],
+        "total_latency_ms": total_latency_ms,
+        "total_tokens": total_tokens,
+        "estimated_cost_usd": total_cost,
         "proposed_actions": proposed,
         "events": events,
     }
@@ -192,10 +341,10 @@ async def specialist_node(state: AgentState) -> AgentState:
 def build_agent_graph():
     builder = StateGraph(AgentState)
     builder.add_node("supervisor", supervisor_node)
-    builder.add_node("specialist", specialist_node)
+    builder.add_node("specialists", specialists_parallel_node)
     builder.add_edge(START, "supervisor")
-    builder.add_edge("supervisor", "specialist")
-    builder.add_edge("specialist", END)
+    builder.add_edge("supervisor", "specialists")
+    builder.add_edge("specialists", END)
     return builder.compile()
 
 
