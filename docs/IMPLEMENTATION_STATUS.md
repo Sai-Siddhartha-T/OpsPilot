@@ -6,7 +6,8 @@ Allowed statuses: `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `LI
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Multi-Tenant Auth & RBAC (7 roles, 23 perms) | `packages/shared/src/rbac.js`, `apps/api/src/middleware/auth.js`, `apps/api/src/routes/auth.js` | `TESTED` | `api.test.js` PASS | — | Refresh rotation & org isolation verified |
 | Projects, Sprints, Kanban, Comments | `apps/api/src/routes/engineering.js`, `apps/web/src/pages/BoardPage.jsx` | `TESTED` | `api.test.js` PASS | — | Atomic `KEY-N` numbering |
-| Socket.IO Tenant-Scoped Rooms | `apps/api/src/realtime/socket.js`, `apps/web/src/hooks/useSocket.js` | `IMPLEMENTED` | Build PASS | — | Needs live E2E socket round-trip |
+| Socket.IO Tenant-Scoped Rooms | `apps/api/src/realtime/socket.js`, `apps/web/src/hooks/useSocket.js` | `TESTED` | `npm run test:e2e` dual-browser sync & reconnect PASS | — | Live E2E round-trip verified in Chromium |
+| Playwright Browser E2E Suite | `playwright.config.js`, `e2e/start-e2e-api.js`, `e2e/helpers.js`, `e2e/jarvis-hitl.spec.js` | `TESTED` | `npm run test:e2e` (`5/5` passed in `56.2s`) | — | Isolated MongoDB 7.0.24 + deterministic mock AI service; CI job uploads HTML/screenshots/traces on failure |
 | MongoDB Atlas & Vector Index | `apps/api/src/config/db.js`, `docs/atlas-vector-index.json` | `LIVE_VERIFIED` | `api.test.js` PASS | `ping ok; vector_index status=READY` | 0 real docs indexed |
 | Redis & BullMQ | `apps/api/src/queues/githubQueue.js` | `LIVE_VERIFIED` | `github.test.js` PASS | `PING -> PONG`; live BullMQ job round-trip PASS | `opspilot-redis` healthy |
 | GitHub App Auth & Sync | `apps/api/src/services/github.js`, `apps/api/src/routes/github.js` | `LIVE_VERIFIED` | `github.test.js` PASS | Auth `"OpsPilot Integration"`, `2` repos | — |

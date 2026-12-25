@@ -5,6 +5,8 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
 import { emitToRoom } from '../realtime/socket.js';
+import { AIActionRequest, computePayloadHash } from '../routes/ai.js';
+import { Alert } from '../routes/sre.js';
 import { fetchInstallationRepositories, fetchRepositoryPullRequests, } from '../services/github.js';
 let redisConnection = null;
 let githubQueue = null;
@@ -56,6 +58,86 @@ export async function processWebhookEvent(jobData) {
                 },
             }, { upsert: true, new: true });
             emitToRoom(`org:${orgId}`, SOCKET_EVENTS.GITHUB_PR_UPDATED, savedPr);
+        }
+        else if (orgId && event === 'push' && payload.repository) {
+            const repo = payload.repository;
+            await Repository.findOneAndUpdate(
+                { orgId, githubRepoId: Number(repo.id) },
+                {
+                    $set: {
+                        fullName: String(repo.full_name),
+                        name: String(repo.name),
+                        owner: String(repo.owner?.login ?? repo.owner?.name ?? ''),
+                        isPrivate: Boolean(repo.private),
+                        defaultBranch: String(repo.default_branch ?? 'main'),
+                        htmlUrl: String(repo.html_url ?? ''),
+                        lastSyncedAt: new Date(),
+                    },
+                },
+                { upsert: true, returnDocument: 'after' }
+            );
+        }
+        else if (
+            orgId &&
+            (event === 'workflow_run' || event === 'check_run' || event === 'check_suite') &&
+            payload.repository
+        ) {
+            const repoFullName = String(payload.repository.full_name || 'unknown/repo');
+            const record = payload.workflow_run || payload.check_run || payload.check_suite || {};
+            const conclusion = String(record.conclusion || '').toLowerCase();
+            const isFailure = ['failure', 'timed_out', 'startup_failure', 'action_required'].includes(conclusion);
+
+            if (isFailure) {
+                const name = String(record.name || event);
+                const headSha = String(record.head_sha || 'unknown').slice(0, 12);
+                const branch = String(record.head_branch || '');
+                const fingerprint = `gh-ci:${repoFullName}:${name}:${headSha}`;
+
+                const alert = await Alert.findOneAndUpdate(
+                    { orgId, fingerprint },
+                    {
+                        $set: {
+                            serviceName: repoFullName,
+                            severity: 'critical',
+                            message: `${event} "${name}" ended with ${conclusion}${branch ? ` on ${branch}` : ''} (${headSha})`,
+                            status: 'firing',
+                            lastSeenAt: new Date(),
+                        },
+                        $inc: { occurrences: 1 },
+                    },
+                    { upsert: true, returnDocument: 'after' }
+                );
+
+                // Create HITL remediation proposal ONLY on first occurrence (no duplicate proposals on retry)
+                if (alert.occurrences === 1) {
+                    const proposalPayload = {
+                        source: `github:${event}`,
+                        repoFullName,
+                        workflowName: name,
+                        branch,
+                        headSha,
+                        conclusion,
+                        htmlUrl: record.html_url || null,
+                        mode: 'observe_and_recommend',
+                    };
+                    const proposal = await AIActionRequest.create({
+                        orgId,
+                        requestedByUserId: orgId,
+                        requestedByAgent: 'devops',
+                        actionType: 'incident.remediation_proposal',
+                        riskLevel: 'high',
+                        title: `Investigate failed ${event}: ${name} (${repoFullName})`,
+                        rationale: `GitHub ${event} concluded with "${conclusion}" at commit ${headSha}. Awaiting human approval before creating any fix branch or PR.`,
+                        targetResource: `repo:${repoFullName}`,
+                        payload: proposalPayload,
+                        payloadVersion: 1,
+                        payloadHash: computePayloadHash(proposalPayload),
+                        status: 'pending_approval',
+                    });
+                    emitToRoom(`org:${orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, proposal);
+                    emitToRoom(`org:${orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, proposal);
+                }
+            }
         }
         await WebhookEvent.updateOne({ deliveryId }, { $set: { orgId, status: 'processed', processedAt: new Date() } });
         if (orgId) {
