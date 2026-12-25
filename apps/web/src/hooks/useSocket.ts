@@ -1,0 +1,57 @@
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { io, type Socket } from 'socket.io-client';
+import { SOCKET_EVENTS } from '@opspilot/shared';
+import { useAuthStore } from '@/store/useAuthStore';
+
+export function useSocketSync() {
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const setSocketStatus = useAuthStore((s) => s.setSocketStatus);
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!accessToken) {
+      setSocketStatus('disconnected');
+      return;
+    }
+
+    setSocketStatus('connecting');
+    const socket: Socket = io({
+      path: '/socket.io',
+      auth: { token: accessToken },
+      transports: ['websocket', 'polling'],
+    });
+
+    socket.on('connect', () => {
+      setSocketStatus('connected');
+      if (activeProjectId) {
+        socket.emit(SOCKET_EVENTS.JOIN_ROOM, { scope: 'project', id: activeProjectId });
+      }
+    });
+
+    socket.on('disconnect', () => setSocketStatus('disconnected'));
+    socket.on('connect_error', () => setSocketStatus('disconnected'));
+
+    const invalidateItems = () => {
+      void queryClient.invalidateQueries({ queryKey: ['work-items'] });
+    };
+    const invalidateSprints = () => {
+      void queryClient.invalidateQueries({ queryKey: ['sprints'] });
+    };
+    const invalidateComments = () => {
+      void queryClient.invalidateQueries({ queryKey: ['comments'] });
+    };
+
+    socket.on(SOCKET_EVENTS.WORKITEM_CREATED, invalidateItems);
+    socket.on(SOCKET_EVENTS.WORKITEM_UPDATED, invalidateItems);
+    socket.on(SOCKET_EVENTS.WORKITEM_DELETED, invalidateItems);
+    socket.on(SOCKET_EVENTS.SPRINT_UPDATED, invalidateSprints);
+    socket.on(SOCKET_EVENTS.COMMENT_CREATED, invalidateComments);
+
+    return () => {
+      socket.disconnect();
+      setSocketStatus('disconnected');
+    };
+  }, [accessToken, activeProjectId, queryClient, setSocketStatus]);
+}
