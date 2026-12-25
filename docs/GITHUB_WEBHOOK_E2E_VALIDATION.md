@@ -52,10 +52,27 @@
 
 ---
 
-## 5. Live External Delivery Status
-- **Status:** **BLOCKED** (not executed in this session)
-- **Prerequisite to move to `PASS`:**
-  1. Ensure `opspilot-api` is running with `GITHUB_WEBHOOK_SECRET` set.
-  2. Start the local dev forwarder (`npm run webhook:tunnel`) pointed at `http://localhost:4000/api/v1/webhooks/github` (or deploy staging behind a permanent HTTPS webhook endpoint).
-  3. Trigger 1 real `push`, 1 real `pull_request`, and 1 real `workflow_run` event from GitHub.
-  4. Verify delivery IDs, `WebhookEvent.status === 'processed'`, persisted `Commit`/`PullRequest`, and UI visibility via redacted logs.
+## 5. Preflight Audit & Live External Delivery Status
+- **Status:** **BLOCKED** (awaiting `GitHubInstallation` link for `197098147` → `SidDev` + post-link live event)
+- **Diagnostic tool added:** `npm run webhook:inspect` ([inspect-webhook-events.js](file:///e:/OpsPilot/scripts/inspect-webhook-events.js), read-only).
+- **Queue bugs fixed in [githubQueue.js](file:///e:/OpsPilot/apps/api/src/queues/githubQueue.js):**
+  1. Tenant-scoped events with `orgId: null` now record `status: 'failed'` with a sanitized reason instead of falsely `status: 'processed'`.
+  2. `enqueueWebhookEvent` only transitions `status: 'received'` → `'queued'`, preventing fast worker completions from being overwritten back to `'queued'`.
+  3. Regression test added in [github.test.js](file:///e:/OpsPilot/apps/api/src/github.test.js) (`38/38` API tests passing).
+
+### Historical Real Deliveries Observed Before Linking (All Unmapped)
+| Delivery ID | Event | Installation ID | Repo | Status | `orgAssigned` | Received (UTC) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cda4f24c-00a0-11f2-80a4-7f6102dc020e` | `create` | `197098147` | `Sai-Siddhartha-T/OpsPilot` | `processed` (flagged) | `NO` | `2026-12-25T20:21:45.771Z` |
+| `cd93f7bc-00a0-11f2-9a77-9cacbb34b759` | `push` | `197098147` | `Sai-Siddhartha-T/OpsPilot` | `processed` (flagged) | `NO` | `2026-12-25T20:21:45.640Z` |
+| `d5e5db54-007f-11f2-9e95-495885a343cf` | `push` | `197098147` | `Sai-Siddhartha-T/OpsPilot` | `processed` (flagged) | `NO` | `2026-12-25T16:25:46.287Z` |
+| `55afeba0-007f-11f2-87ca-47c71105ed52` | `installation_repositories:added` | `197098147` | `n/a` | `processed` (flagged) | `NO` | `2026-12-25T16:22:11.218Z` |
+| `da50f71a-007e-11f2-98d9-cf01e1cbe186` | `installation:new_permissions_accepted` | `197098147` | `n/a` | `processed` (flagged) | `NO` | `2026-12-25T16:18:44.274Z` |
+| `c025aa7c-007c-11f2-9089-a534640fad2d` | `ping` | `n/a` | `n/a` | `processed` | `NO` (expected) | `2026-12-25T16:03:41.301Z` |
+
+### Prerequisites to Move Gate to `PASS`
+1. Sign in to `http://localhost:5173` as **`SidDev`** (`6b2ec78395f2da70873f3371`), open **GitHub Intelligence**, and link installation **`197098147`**.
+2. Start `npm run webhook:tunnel` (targets existing Docker API `http://localhost:4000/api/v1/webhooks/github`).
+3. Trigger a genuine `push` / `pull_request` / `workflow_run` event on `Sai-Siddhartha-T/OpsPilot`.
+4. Run `npm run webhook:inspect` and verify `status=processed`, `orgAssigned=YES`, and persisted `commits` / `prs` > 0.
+5. Rebuild `opspilot-api` (`docker compose -f infra/docker/docker-compose.yml --profile full up --build -d api`) when ready so the running container picks up the `githubQueue.js` fix.

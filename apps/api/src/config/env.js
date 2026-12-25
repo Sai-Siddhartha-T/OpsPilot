@@ -32,6 +32,7 @@ const envSchema = z.object({
     AI_SERVICE_TOKEN: z.string().default('dev-internal-ai-token'),
     REDIS_URL: z.string().default('redis://localhost:6379'),
     GITHUB_APP_ID: z.string().optional(),
+    GITHUB_APP_SLUG: z.string().optional(),
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
     GITHUB_PRIVATE_KEY_PATH: z.string().optional(),

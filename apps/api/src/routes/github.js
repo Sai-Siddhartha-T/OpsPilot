@@ -1,12 +1,23 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
-import { Commit, GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
+import { Commit, GitHubInstallation, GitHubOAuthState, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
 import { enqueueWebhookEvent, isRedisReady, syncInstallationForOrg } from '../queues/githubQueue.js';
 import { writeAuditLog } from '../services/audit.js';
-import { isGitHubAppConfigured, verifyWebhookSignature } from '../services/github.js';
+import {
+    exchangeOAuthCode,
+    fetchAppMetadata,
+    fetchAuthenticatedGitHubUser,
+    fetchInstallationDetails,
+    fetchUserInstallations,
+    isGitHubAppConfigured,
+    verifyUserCanAdministerInstallation,
+    verifyWebhookSignature,
+} from '../services/github.js';
 import { AppError, Errors } from '../utils/errors.js';
 export const githubWebhookRouter = Router();
+export const githubCallbackRouter = Router();
 export const githubRouter = Router();
 // --- Public HMAC-Verified GitHub Webhook Endpoint ---
 githubWebhookRouter.post('/github', async (req, res, next) => {
@@ -59,8 +70,216 @@ githubWebhookRouter.post('/github', async (req, res, next) => {
         next(err);
     }
 });
+// --- Public OAuth / Installation Callback Handler (CSRF state + GitHub identity verified) ---
+function redirectToGitHubPage(res, status, extra = {}) {
+    const base = (env.WEB_URL || 'http://localhost:5173').replace(/\/$/, '');
+    const params = new URLSearchParams({ github_status: status, ...extra });
+    res.redirect(302, `${base}/github?${params.toString()}`);
+}
+
+githubCallbackRouter.get('/callback', async (req, res) => {
+    try {
+        const state = typeof req.query.state === 'string' ? req.query.state : '';
+        const setupAction = typeof req.query.setup_action === 'string' ? req.query.setup_action : '';
+        const code = typeof req.query.code === 'string' ? req.query.code : '';
+        const rawInstallationId = req.query.installation_id;
+
+        if (!state || state.length < 32) {
+            redirectToGitHubPage(res, 'error', { reason: 'invalid_state' });
+            return;
+        }
+
+        // Atomic single-use state consumption prevents CSRF & replay attacks
+        const stateDoc = await GitHubOAuthState.findOneAndUpdate(
+            { state, usedAt: null, expiresAt: { $gt: new Date() } },
+            { $set: { usedAt: new Date() } },
+            { returnDocument: 'after' }
+        ).lean();
+
+        if (!stateDoc) {
+            redirectToGitHubPage(res, 'error', { reason: 'state_invalid_or_expired' });
+            return;
+        }
+
+        // Organization admin approval pending flow
+        if (setupAction === 'request') {
+            const pendingId = Number(rawInstallationId);
+            if (Number.isFinite(pendingId) && pendingId > 0) {
+                const conflict = await GitHubInstallation.findOne({
+                    installationId: pendingId,
+                    orgId: { $ne: stateDoc.orgId },
+                    status: { $ne: 'disconnected' },
+                }).lean();
+                if (!conflict) {
+                    await GitHubInstallation.findOneAndUpdate(
+                        { orgId: stateDoc.orgId, installationId: pendingId },
+                        {
+                            $set: {
+                                workspaceId: stateDoc.workspaceId || null,
+                                status: 'pending_approval',
+                            },
+                        },
+                        { upsert: true }
+                    );
+                }
+            }
+            await writeAuditLog({
+                orgId: stateDoc.orgId,
+                actorType: 'user',
+                actorId: stateDoc.userId,
+                action: 'github.installation.pending_approval',
+                resourceType: 'github_installation',
+                resourceId: String(rawInstallationId || 'pending'),
+                traceId: req.requestId,
+                ip: req.ip,
+            });
+            redirectToGitHubPage(res, 'pending_approval');
+            return;
+        }
+
+        const installationId = Number(rawInstallationId);
+        if (!Number.isFinite(installationId) || installationId <= 0 || !Number.isInteger(installationId)) {
+            redirectToGitHubPage(res, 'error', { reason: 'invalid_installation_id' });
+            return;
+        }
+        if (!code) {
+            redirectToGitHubPage(res, 'error', { reason: 'missing_oauth_code' });
+            return;
+        }
+
+        // Verify installing user identity & relationship via GitHub OAuth + App JWT
+        const userAccessToken = await exchangeOAuthCode(code);
+        const [ghUser, userInstallations, installationDetails] = await Promise.all([
+            fetchAuthenticatedGitHubUser(userAccessToken),
+            fetchUserInstallations(userAccessToken),
+            fetchInstallationDetails(installationId),
+        ]);
+
+        const userHasAccess = userInstallations.some((inst) => Number(inst.id) === installationId);
+        if (!userHasAccess) {
+            redirectToGitHubPage(res, 'error', { reason: 'installation_not_authorized_for_user' });
+            return;
+        }
+
+        const canAdminister = await verifyUserCanAdministerInstallation(userAccessToken, installationDetails);
+        if (!canAdminister) {
+            redirectToGitHubPage(res, 'error', { reason: 'insufficient_github_privileges' });
+            return;
+        }
+
+        // Strict cross-tenant conflict protection — never silently transfer installations
+        const existingOtherTenant = await GitHubInstallation.findOne({
+            installationId,
+            orgId: { $ne: stateDoc.orgId },
+            status: { $ne: 'disconnected' },
+        }).lean();
+        if (existingOtherTenant) {
+            redirectToGitHubPage(res, 'error', { reason: 'installation_already_linked' });
+            return;
+        }
+
+        const nextStatus = installationDetails.suspended_at ? 'suspended' : 'active';
+        await GitHubInstallation.findOneAndUpdate(
+            { orgId: stateDoc.orgId, installationId },
+            {
+                $set: {
+                    workspaceId: stateDoc.workspaceId || null,
+                    accountLogin: installationDetails.account?.login,
+                    accountType: installationDetails.account?.type,
+                    githubAccountId: installationDetails.account?.id,
+                    installedByGithubUserId: ghUser?.id,
+                    installedByGithubLogin: ghUser?.login,
+                    repositorySelection: installationDetails.repository_selection || 'unknown',
+                    status: nextStatus,
+                },
+            },
+            { upsert: true, returnDocument: 'after' }
+        );
+
+        await writeAuditLog({
+            orgId: stateDoc.orgId,
+            actorType: 'user',
+            actorId: stateDoc.userId,
+            action: 'github.installation.connected',
+            resourceType: 'github_installation',
+            resourceId: String(installationId),
+            traceId: req.requestId,
+            metadata: {
+                accountLogin: installationDetails.account?.login,
+                accountType: installationDetails.account?.type,
+                installedBy: ghUser?.login,
+                status: nextStatus,
+            },
+            ip: req.ip,
+        });
+
+        // Automatic repository synchronization (handles partial sync failure gracefully)
+        if (nextStatus === 'active') {
+            try {
+                await syncInstallationForOrg(stateDoc.orgId, installationId);
+            }
+            catch {
+                redirectToGitHubPage(res, 'sync_partial', { installation_id: String(installationId) });
+                return;
+            }
+        }
+
+        redirectToGitHubPage(res, nextStatus === 'suspended' ? 'suspended' : 'connected', {
+            installation_id: String(installationId),
+        });
+    }
+    catch {
+        redirectToGitHubPage(res, 'error', { reason: 'verification_failed' });
+    }
+});
+
 // --- Authenticated, Tenant-Scoped GitHub Intelligence APIs ---
 githubRouter.use(requireAuth, requireTenant);
+
+githubRouter.post('/connect', requirePermission('github:manage'), async (req, res, next) => {
+    try {
+        if (!isGitHubAppConfigured()) {
+            throw new AppError(503, 'GITHUB_NOT_CONFIGURED', 'GitHub App ID or private key PEM file is not configured');
+        }
+        let slug = (env.GITHUB_APP_SLUG || '').trim();
+        if (!slug) {
+            const appMeta = await fetchAppMetadata();
+            slug = String(appMeta?.slug || '').trim();
+        }
+        if (!slug) {
+            throw new AppError(503, 'GITHUB_APP_SLUG_MISSING', 'Unable to determine GitHub App slug');
+        }
+
+        const state = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+        await GitHubOAuthState.create({
+            state,
+            orgId: req.tenant.orgId,
+            userId: req.auth.userId,
+            workspaceId: req.body?.workspaceId || null,
+            expiresAt,
+            usedAt: null,
+        });
+
+        const installUrl = `https://github.com/apps/${encodeURIComponent(slug)}/installations/new?state=${encodeURIComponent(state)}`;
+        res.status(201).json({ data: { installUrl, stateExpiresAt: expiresAt.toISOString() } });
+    }
+    catch (err) {
+        next(err);
+    }
+});
+
+githubRouter.get('/installations', requirePermission('github:read'), async (req, res, next) => {
+    try {
+        const installations = await GitHubInstallation.find({ orgId: req.tenant.orgId })
+            .sort({ updatedAt: -1 })
+            .lean();
+        res.json({ data: installations });
+    }
+    catch (err) {
+        next(err);
+    }
+});
 githubRouter.get('/status', requirePermission('github:read'), async (req, res, next) => {
     try {
         const installations = await GitHubInstallation.find({ orgId: req.tenant.orgId }).lean();
@@ -93,20 +312,34 @@ githubRouter.post('/sync', requirePermission('github:manage'), async (req, res, 
             throw new AppError(503, 'GITHUB_NOT_CONFIGURED', 'GitHub App ID or private key PEM file is not configured');
         }
         const bodyInstallationId = Number(req.body?.installationId);
-        const installationId = Number.isFinite(bodyInstallationId) && bodyInstallationId > 0
-            ? bodyInstallationId
-            : Number(env.GITHUB_INSTALLATION_ID);
-        if (!installationId || !Number.isFinite(installationId)) {
-            throw Errors.badRequest('Valid installationId is required to sync GitHub repositories');
+        let installationIds = [];
+        if (Number.isFinite(bodyInstallationId) && bodyInstallationId > 0) {
+            installationIds = [bodyInstallationId];
+        } else {
+            const activeInsts = await GitHubInstallation.find({ orgId: req.tenant.orgId, status: 'active' }).lean();
+            installationIds = activeInsts.map((i) => i.installationId);
+            if (installationIds.length === 0 && env.GITHUB_INSTALLATION_ID) {
+                installationIds = [Number(env.GITHUB_INSTALLATION_ID)];
+            }
         }
-        const result = await syncInstallationForOrg(req.tenant.orgId, installationId);
+        if (installationIds.length === 0) {
+            throw Errors.badRequest('No active GitHub App installation found. Click Connect GitHub first.');
+        }
+        let reposSynced = 0;
+        let prsSynced = 0;
+        for (const id of installationIds) {
+            const r = await syncInstallationForOrg(req.tenant.orgId, id);
+            reposSynced += r.reposSynced;
+            prsSynced += r.prsSynced;
+        }
+        const result = { reposSynced, prsSynced, installationsSynced: installationIds.length };
         await writeAuditLog({
             orgId: req.tenant.orgId,
             actorType: 'user',
             actorId: req.auth.userId,
             action: 'github.sync',
             resourceType: 'github_installation',
-            resourceId: String(installationId),
+            resourceId: installationIds.join(','),
             traceId: req.requestId,
             metadata: result,
             ip: req.ip,

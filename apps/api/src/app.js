@@ -17,7 +17,7 @@ import { brainRouter } from './routes/brain.js';
 import { coderRouter } from './routes/coder.js';
 import { engineeringRouter } from './routes/engineering.js';
 import { enterpriseRouter } from './routes/enterprise.js';
-import { githubRouter, githubWebhookRouter } from './routes/github.js';
+import { githubCallbackRouter, githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
 import { mcpRouter } from './routes/mcp.js';
 import { opsRouter } from './routes/ops.js';
@@ -65,6 +65,7 @@ export function createApp() {
     app.use('/api/v1/webhooks', githubWebhookRouter);
     app.use('/api/v1/auth', authRouter);
     app.use('/api/v1/orgs', orgsRouter);
+    app.use('/api/v1/github', githubCallbackRouter);
     app.use('/api/v1/github', githubRouter);
     app.use('/api/v1/brain', brainRouter);
     app.use('/api/v1/ai', aiRouter);

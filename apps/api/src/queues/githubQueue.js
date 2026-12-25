@@ -216,6 +216,18 @@ export async function processWebhookEvent(jobData) {
                 }
             }
         }
+        const isTenantScopedEvent = event !== 'ping';
+        if (isTenantScopedEvent && !orgId) {
+            const reason = installationId
+                ? `No active organization linked for GitHub installation ${installationId}`
+                : `Missing installationId for tenant-scoped GitHub event "${event}"`;
+            await WebhookEvent.updateOne(
+                { deliveryId },
+                { $set: { orgId: null, status: 'failed', error: reason, processedAt: new Date() } }
+            );
+            logger.warn({ deliveryId, event, installationId }, reason);
+            return;
+        }
         await WebhookEvent.updateOne({ deliveryId }, { $set: { orgId, status: 'processed', processedAt: new Date() } });
         if (orgId) {
             emitToRoom(`org:${orgId}`, SOCKET_EVENTS.GITHUB_WEBHOOK_RECEIVED, {
@@ -324,7 +336,11 @@ export async function initGitHubQueue() {
 export async function enqueueWebhookEvent(job) {
     if (githubQueue && redisReady) {
         await githubQueue.add(job.event, job);
-        await WebhookEvent.updateOne({ deliveryId: job.deliveryId }, { $set: { status: 'queued' } });
+        // Only transition received -> queued so fast workers are never clobbered back to queued
+        await WebhookEvent.updateOne(
+            { deliveryId: job.deliveryId, status: 'received' },
+            { $set: { status: 'queued' } }
+        );
         return 'queued';
     }
     // Resilient fallback when Redis is not running locally
