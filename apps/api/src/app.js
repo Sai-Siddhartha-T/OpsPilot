@@ -20,6 +20,7 @@ import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
 import { predictionsRouter } from './routes/predictions.js';
 import { sreRouter } from './routes/sre.js';
+import { workflowsRouter } from './routes/workflows.js';
 export function createApp() {
     const app = express();
     app.set('trust proxy', 1);
@@ -64,6 +65,7 @@ export function createApp() {
     app.use('/api/v1/ops', opsRouter);
     app.use('/api/v1/predictions', predictionsRouter);
     app.use('/api/v1/sre', sreRouter);
+    app.use('/api/v1/workflows', workflowsRouter);
     app.use('/api/v1', engineeringRouter);
     app.use((_req, res) => {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });

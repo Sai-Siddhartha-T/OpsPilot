@@ -24,6 +24,7 @@ const NAV_ITEMS = [
     { to: '/agents', label: 'Agent Monitor', icon: Activity },
     { to: '/incidents', label: 'Incidents', icon: AlertTriangle },
     { to: '/services', label: 'Services & SLOs', icon: Layers },
+    { to: '/workflows', label: 'Workflows', icon: Sparkles },
     { to: '/releases', label: 'Releases', icon: Rocket },
     { to: '/security', label: 'Security', icon: ShieldAlert },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
