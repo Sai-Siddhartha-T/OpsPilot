@@ -16,7 +16,9 @@ describe('OpsPilot API — Phase 1 (Auth, Tenancy, RBAC, Engineering)', () => {
 
   afterAll(async () => {
     await disconnectDatabase();
-    await mongoServer.stop();
+    if (mongoServer) {
+      await mongoServer.stop();
+    }
   });
 
   it('responds ok on GET /health', async () => {
