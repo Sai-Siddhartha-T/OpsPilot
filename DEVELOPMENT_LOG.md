@@ -36,3 +36,8 @@
 - Added `apps/api/src/utils/security.js` (`isSafeExternalUrl`) blocking loopback, link-local metadata, private RFC1918, and non-HTTP(S) SSRF targets.
 - Added `apps/api/src/security.stage5.test.js` testing all 7 RBAC role invariants, SSRF blocking, and API-key scope/revocation enforcement.
 - Verified: `security-audit.js` **`138` tracked files clean**, `npm run test:api` **`11` suites / `22/22` PASS**.
+
+## 2026-12-25 — Stage 6 (Phase 15: Final Production Validation)
+- Added `.github/workflows/ci.yml` automating secret audit, web build, API tests, Python `pytest`, and Docker Compose validation.
+- Reconciled `docs/FINAL_COMPLETION_ROADMAP.md` and `docs/PRODUCTION_READINESS.md`.
+- Verified complete final sweep across all builds, tests, security audit, and Compose config.
