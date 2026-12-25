@@ -35,6 +35,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - run: pip check
       - run: python -m pytest -v
       - run: python evals/run_evals.py --fail-below 0.9
 
