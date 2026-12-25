@@ -3,8 +3,8 @@ import { Server as SocketServer } from 'socket.io';
 import { SOCKET_EVENTS, type TenantRoomPayload } from '@opspilot/shared';
 import { corsOrigins } from '../config/env.js';
 import { logger } from '../config/logger.js';
-import { Membership } from '../models/identity.js';
-import { Project, Workspace } from '../models/engineering.js';
+import { Membership, Workspace } from '../models/identity.js';
+import { Project } from '../models/engineering.js';
 import { verifyAccessToken } from '../utils/jwt.js';
 
 let ioInstance: SocketServer | null = null;
