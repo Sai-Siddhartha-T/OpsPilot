@@ -31,7 +31,7 @@ External-credential gates that require live external triggers or account-enabled
 | **Autonomous Coder (Scenario B)** | Local automated | **PASS** | `coder.test.js`, `coder.e2e.test.js` (multi-file edit, self-repair, `.env`/`.pem`/`.key` block, HITL PR gate) |
 | **Tenant Isolation (Scenario D)** | Local automated | **PASS** | `api.test.js`, `github.multitenant.test.js`, `test_phase10.py`, `test_security_phase15.py` |
 | **GitHub Webhooks (Automated)** | Local automated | **PASS** | `github.test.js`, `github.multitenant.test.js` (HMAC, dedup, CI failure alert/proposal) |
-| **GitHub Webhooks (Live External)** | External integration | **BLOCKED** | Requires active tunnel (`npm run webhook:tunnel`) or staging HTTPS endpoint + real GitHub `push`/`pull_request`/`workflow_run` events |
+| **GitHub Webhooks (Live External — Local Smee)** | External integration | **PASS** | Genuine `push` (`3b0284d8…`, SHA `847f96cad47e73602496cfcfdebb2064b9718bf5`, 657 ms), `pull_request` PR #3 (`opened` `b59d4852…` 161 ms, `closed`/`merged` `fbab3cd2…` 133 ms), and 15 recent `workflow_run`/`workflow_job` events all `processed` under `orgId: 6b2ec78395f2da70873f3371` (`installationId: 197098147`). *(Production permanent HTTPS webhook remains a separate requirement.)* |
 | **Voice Auth & HITL (Scenario C backend)** | Local automated | **PASS** | `voice.test.js` (auth `401`, viewer `403`, write tool `202 approval_required`) |
 | **Gemini Live Voice (Live Browser Audio)** | External integration | **BLOCKED** | `GEMINI_LIVE_MODEL` not set in `.env`; `useJarvisVoice.js` lacks live WebSocket audio stream transport |
 | **Hosted GitHub Actions CI** | External CI | **NOT VERIFIED** | Local workflows hardened (`permissions: contents: read`, `pip check`); must push feature branch to execute on GitHub Actions |
@@ -62,10 +62,11 @@ External-credential gates that require live external triggers or account-enabled
 ---
 
 ## 4. Remaining External Actions Before Full Production Cutover
-1. **Live GitHub webhook verification:** Run `npm run webhook:tunnel` (dev) or configure a permanent staging HTTPS URL, send real `push`/`pull_request`/`workflow_run` events, and capture redacted delivery evidence.
-2. **Gemini Live Voice completion:** Set `GEMINI_LIVE_MODEL` to a Live-capable model enabled on your Google AI account, wire WebSocket PCM16 streaming/playback in `useJarvisVoice.js`, and test a live browser audio session.
-3. **Hosted CI run:** Commit changes on a feature branch (not `main`), push, open a draft PR, and verify all 4 jobs in `.github/workflows/ci.yml` pass against the exact commit SHA.
-4. **Staging deployment:** Complete every unchecked item in `docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md` (TLS, `COOKIE_SECURE=true`, Atlas PrivateLink/allowlist, Redis auth/private network, secret rotation).
+OpsPilot is **not** yet fully production-ready solely because live GitHub webhook delivery passed — the following gates remain open:
+1. **Production permanent HTTPS webhook URL:** Replace local Smee tunnel with a permanent HTTPS endpoint (`https://<YOUR_API_HOST>/api/v1/webhooks/github`) behind TLS termination.
+2. **Gemini Live Voice (`BLOCKED` / `NOT VERIFIED`):** Set `GEMINI_LIVE_MODEL` to a Live-capable model enabled on your Google AI account, wire WebSocket PCM16 streaming/playback in `useJarvisVoice.js`, and verify a genuine browser audio session.
+3. **Hosted CI run (`NOT VERIFIED`):** Commit changes on a feature branch (not `main`), push, open a draft PR, and verify all 4 jobs in `.github/workflows/ci.yml` pass against the exact commit SHA.
+4. **Staging deployment & checklist:** Complete every unchecked item in `docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md` (TLS, `COOKIE_SECURE=true`, Atlas PrivateLink/allowlist, Redis auth/private network, secret rotation).
 
 ---
 

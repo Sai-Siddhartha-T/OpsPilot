@@ -6,7 +6,7 @@
 - [ ] `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `AI_SERVICE_TOKEN` rotated to strong 32+ char CSPRNG secrets.
 - [ ] `GITHUB_PRIVATE_KEY_PATH` mounted read-only (`:ro`) from secret manager (never baked into images or committed).
 - [ ] `GEMINI_API_KEY` restricted to server-side `ai-service` only; never exposed in `apps/web`.
-- [ ] Permanent HTTPS webhook URL configured on GitHub App (do **not** use Smee in production).
+- [ ] Permanent HTTPS webhook URL configured on GitHub App (do **not** use Smee in production). *(Local Smee E2E delivery verified 2026-12-26 for `push` SHA `847f96cad47e73602496cfcfdebb2064b9718bf5`, PR #3 `opened`/`closed`/`merged`, and 15 `workflow_run`/`workflow_job` events — production HTTPS cutover still required.)*
 - [ ] MongoDB Atlas IP access list / PrivateLink configured (do not leave `0.0.0.0/0` open in production).
 - [ ] Redis deployed on private network only (never publicly exposed); auth/TLS enabled.
 - [ ] `node scripts/security-audit.js` and `node scripts/validate-env.js` pass in CI.

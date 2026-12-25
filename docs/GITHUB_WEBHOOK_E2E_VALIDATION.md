@@ -1,7 +1,7 @@
 # OpsPilot — End-to-End GitHub App & Webhook Validation (Phase 2)
 
 **Date:** 2026-12-26  
-**Overall Gate Status:** **PARTIAL** (Automated & multi-tenant isolation **PASS**; live external GitHub delivery **BLOCKED** pending active public event trigger)
+**Overall Gate Status:** **PASS (Local Smee E2E)** — Automated, multi-tenant isolation, **and genuine live GitHub `push`, `pull_request`, `workflow_run`, and `workflow_job` deliveries** verified end-to-end against MongoDB Atlas. *(Production permanent HTTPS webhook endpoint remains a separate operational requirement before cutover — do not use Smee in production.)*
 
 ---
 
@@ -52,27 +52,41 @@
 
 ---
 
-## 5. Preflight Audit & Live External Delivery Status
-- **Status:** **BLOCKED** (awaiting `GitHubInstallation` link for `197098147` → `SidDev` + post-link live event)
+## 5. Live External Delivery Verification: **PASS (Local Smee Tunnel)**
+
+### A. Genuine `push` Webhook & Commit Persistence
+- **Delivery ID:** `3b0284d8-00a3-11f2-9e42-3dd3e0ffac05`
+- **Installation ID:** `197098147` (`status: "active"`) → **`orgId`:** `6b2ec78395f2da70873f3371` (`SidDev`)
+- **Repository:** `Sai-Siddhartha-T/OpsPilot` (`repositoryId: 6b2ed12902e95fddd5efb261`, `githubRepoId: 1510615750`)
+- **Branch:** `test/live-webhook-verify-20261226-020902`
+- **Exact Commit SHA:** `847f96cad47e73602496cfcfdebb2064b9718bf5`
+- **Message:** `chore: verify live GitHub webhook delivery`
+- **Timestamps:** `committedAt: 2026-12-25T20:39:02.000Z` | `receivedAt: 2026-12-25T20:39:08.504Z` | Commit persisted `2026-12-25T20:39:09.133Z` | `processedAt: 2026-12-25T20:39:09.161Z` (**657 ms** end-to-end)
+- **Matching `create` event:** `3aedca70-00a3-11f2-9634-732fa2caffd1` (`status: "processed"`, same `orgId`)
+
+### B. Genuine `pull_request` Lifecycle (PR #3)
+| Delivery ID | Action | Status | `receivedAt` (UTC) | `processedAt` (UTC) | Latency |
+| --- | --- | --- | --- | --- | --- |
+| `b59d4852-00a5-11f2-9a18-bc76f9a96bff` | `opened` | `processed` | `2026-12-25T20:56:53.161Z` | `2026-12-25T20:56:53.322Z` | **161 ms** |
+| `fbab3cd2-00a5-11f2-8b15-60a4ffeb5ab3` | `closed` | `processed` | `2026-12-25T20:58:50.752Z` | `2026-12-25T20:58:50.885Z` | **133 ms** |
+
+- **Persisted `PullRequest #3`:** `githubPrId: 6053707559`, `orgId: 6b2ec78395f2da70873f3371`, `repositoryId: 6b2ed12902e95fddd5efb261`, `state: "merged"`, `headBranch: "test/live-webhook-verify-20261226-020902"`, `baseBranch: "main"`, `mergedAt: 2026-12-25T20:58:49.000Z`, `updatedAtRemote: 2026-12-25T20:58:49.000Z`.
+- **Proven webhook-driven (not manual sync):** Installation `lastSyncedAt` was `20:40:35.992Z` (16 min earlier). `PullRequest #3.createdAt` (`20:56:53.272Z`) landed **+111 ms** after `opened` receipt, and `PullRequest #3.updatedAt` (`20:58:50.854Z`) / `Repository.lastSyncedAt` (`20:58:50.847Z`) landed **+95–102 ms** after `closed` receipt.
+
+### C. GitHub Actions Events (Distinct from `pull_request`)
+- `workflow_run` (`requested`, `in_progress`, `completed`) and `workflow_job` (`queued`, `in_progress`, `completed`) arrived separately from `2026-12-25T20:58:52.361Z` through `2026-12-25T21:00:20.991Z`.
+- All **15 inspected recent CI events** completed with `status: "processed"` and `orgId: "6b2ec78395f2da70873f3371"`.
+
+### D. Local Smee vs. Production Permanent HTTPS Requirement
+- **Verified above:** Genuine GitHub → Smee local tunnel → Docker `opspilot-api` (`:4000`) → BullMQ → MongoDB Atlas.
+- **Still required for production:** Replace Smee with a permanent public HTTPS webhook URL (`https://<YOUR_API_HOST>/api/v1/webhooks/github`) behind TLS termination. Do **not** use Smee in production.
+
+---
+
+## 6. Historical Audit Note (Pre-Link Deliveries & Fixes)
 - **Diagnostic tool added:** `npm run webhook:inspect` ([inspect-webhook-events.js](file:///e:/OpsPilot/scripts/inspect-webhook-events.js), read-only).
 - **Queue bugs fixed in [githubQueue.js](file:///e:/OpsPilot/apps/api/src/queues/githubQueue.js):**
   1. Tenant-scoped events with `orgId: null` now record `status: 'failed'` with a sanitized reason instead of falsely `status: 'processed'`.
   2. `enqueueWebhookEvent` only transitions `status: 'received'` → `'queued'`, preventing fast worker completions from being overwritten back to `'queued'`.
-  3. Regression test added in [github.test.js](file:///e:/OpsPilot/apps/api/src/github.test.js) (`38/38` API tests passing).
-
-### Historical Real Deliveries Observed Before Linking (All Unmapped)
-| Delivery ID | Event | Installation ID | Repo | Status | `orgAssigned` | Received (UTC) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `cda4f24c-00a0-11f2-80a4-7f6102dc020e` | `create` | `197098147` | `Sai-Siddhartha-T/OpsPilot` | `processed` (flagged) | `NO` | `2026-12-25T20:21:45.771Z` |
-| `cd93f7bc-00a0-11f2-9a77-9cacbb34b759` | `push` | `197098147` | `Sai-Siddhartha-T/OpsPilot` | `processed` (flagged) | `NO` | `2026-12-25T20:21:45.640Z` |
-| `d5e5db54-007f-11f2-9e95-495885a343cf` | `push` | `197098147` | `Sai-Siddhartha-T/OpsPilot` | `processed` (flagged) | `NO` | `2026-12-25T16:25:46.287Z` |
-| `55afeba0-007f-11f2-87ca-47c71105ed52` | `installation_repositories:added` | `197098147` | `n/a` | `processed` (flagged) | `NO` | `2026-12-25T16:22:11.218Z` |
-| `da50f71a-007e-11f2-98d9-cf01e1cbe186` | `installation:new_permissions_accepted` | `197098147` | `n/a` | `processed` (flagged) | `NO` | `2026-12-25T16:18:44.274Z` |
-| `c025aa7c-007c-11f2-9089-a534640fad2d` | `ping` | `n/a` | `n/a` | `processed` | `NO` (expected) | `2026-12-25T16:03:41.301Z` |
-
-### Prerequisites to Move Gate to `PASS`
-1. Sign in to `http://localhost:5173` as **`SidDev`** (`6b2ec78395f2da70873f3371`), open **GitHub Intelligence**, and link installation **`197098147`**.
-2. Start `npm run webhook:tunnel` (targets existing Docker API `http://localhost:4000/api/v1/webhooks/github`).
-3. Trigger a genuine `push` / `pull_request` / `workflow_run` event on `Sai-Siddhartha-T/OpsPilot`.
-4. Run `npm run webhook:inspect` and verify `status=processed`, `orgAssigned=YES`, and persisted `commits` / `prs` > 0.
-5. Rebuild `opspilot-api` (`docker compose -f infra/docker/docker-compose.yml --profile full up --build -d api`) when ready so the running container picks up the `githubQueue.js` fix.
+  3. Regression test added in [github.test.js](file:///e:/OpsPilot/apps/api/src/github.test.js).
+- Earlier deliveries prior to linking `197098147` (`cda4f24c…`, `cd93f7bc…`, `d5e5db54…`, `55afeba0…`, `da50f71a…`) remain preserved in Atlas as historical unmapped audit rows (`orgId: null`).
