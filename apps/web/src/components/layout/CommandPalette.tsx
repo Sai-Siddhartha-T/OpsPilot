@@ -25,7 +25,8 @@ const COMMANDS = [
   { label: 'Team & RBAC', path: '/team', icon: Users, group: 'Navigate' },
   { label: 'Audit Logs', path: '/audit', icon: ShieldCheck, group: 'Governance' },
   { label: 'System Status & Integrations', path: '/status', icon: Activity, group: 'Operations' },
-  { label: 'GitHub Intelligence (Phase 3)', path: '/github', icon: GitBranch, group: 'Roadmap' },
+  { label: 'GitHub Intelligence', path: '/github', icon: GitBranch, group: 'Operations' },
+  { label: 'Company Brain (RAG)', path: '/brain', icon: Sparkles, group: 'AI' },
 ];
 
 export function CommandPalette() {

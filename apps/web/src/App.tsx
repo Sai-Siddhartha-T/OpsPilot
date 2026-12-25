@@ -12,6 +12,7 @@ import { BoardPage } from '@/pages/BoardPage';
 import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
 import { GitHubPage } from '@/pages/GitHubPage';
+import { BrainPage } from '@/pages/BrainPage.jsx';
 import {
   AuditPage,
   StatusPage,
@@ -88,6 +89,7 @@ function AppRoutes() {
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/status" element={<StatusPage />} />
         <Route path="/github" element={<GitHubPage />} />
+        <Route path="/brain" element={<BrainPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

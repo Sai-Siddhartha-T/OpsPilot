@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
+  BrainCircuit,
   Bug,
   ChevronLeft,
   ChevronRight,
@@ -26,7 +27,13 @@ import { Button } from '@/components/ui/primitives';
 import { CommandPalette } from '@/components/layout/CommandPalette';
 import { JarvisDrawer } from '@/components/layout/JarvisDrawer';
 
-const NAV_ITEMS = [
+const NAV_ITEMS: Array<{
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+  tag?: string;
+}> = [
   { to: '/', label: 'Command Center', icon: LayoutDashboard, end: true },
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/board', label: 'Kanban Board', icon: KanbanSquare },
@@ -35,7 +42,8 @@ const NAV_ITEMS = [
   { to: '/team', label: 'Team & RBAC', icon: Users },
   { to: '/audit', label: 'Audit Logs', icon: ShieldCheck },
   { to: '/status', label: 'System Status', icon: Activity },
-  { to: '/github', label: 'GitHub Intel', icon: GitBranch, tag: 'P3' },
+  { to: '/github', label: 'GitHub Intel', icon: GitBranch },
+  { to: '/brain', label: 'Company Brain', icon: BrainCircuit },
 ];
 
 export function AppShell() {

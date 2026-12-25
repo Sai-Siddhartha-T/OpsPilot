@@ -9,6 +9,7 @@ import { logger } from './config/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { authRouter } from './routes/auth.js';
+import { brainRouter } from './routes/brain.js';
 import { engineeringRouter } from './routes/engineering.js';
 import { githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
@@ -60,6 +61,7 @@ export function createApp() {
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/orgs', orgsRouter);
   app.use('/api/v1/github', githubRouter);
+  app.use('/api/v1/brain', brainRouter);
   app.use('/api/v1', engineeringRouter);
 
   app.use((_req, res) => {

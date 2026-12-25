@@ -1,0 +1,27 @@
+{
+  "name": "vector_index",
+  "collectionName": "knowledge_chunks",
+  "type": "vectorSearch",
+  "definition": {
+    "fields": [
+      {
+        "type": "vector",
+        "path": "embedding",
+        "numDimensions": 768,
+        "similarity": "cosine"
+      },
+      {
+        "type": "filter",
+        "path": "orgId"
+      },
+      {
+        "type": "filter",
+        "path": "workspaceId"
+      },
+      {
+        "type": "filter",
+        "path": "sourceType"
+      }
+    ]
+  }
+}
