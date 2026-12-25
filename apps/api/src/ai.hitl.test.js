@@ -1,23 +1,19 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { AIActionRequest, computePayloadHash } from './routes/ai.js';
 import { Project } from './models/engineering.js';
-
-let mongod;
 let app;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  await connectIsolatedTestDb('ai.hitl');
   app = createApp();
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongod.stop();
+  await disconnectIsolatedTestDb();
 });
 
 async function registerOwner() {

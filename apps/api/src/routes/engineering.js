@@ -51,7 +51,7 @@ engineeringRouter.post('/projects', requirePermission('project:manage'), validat
 });
 engineeringRouter.patch('/projects/:projectId', requirePermission('project:manage'), validateBody(updateProjectSchema), async (req, res, next) => {
     try {
-        const project = await Project.findOneAndUpdate({ _id: req.params.projectId, orgId: req.tenant.orgId }, { $set: req.body }, { new: true });
+        const project = await Project.findOneAndUpdate({ _id: req.params.projectId, orgId: req.tenant.orgId }, { $set: req.body }, { returnDocument: 'after' });
         if (!project)
             throw Errors.notFound('Project');
         res.json({ data: project });
@@ -96,7 +96,7 @@ engineeringRouter.post('/sprints', requirePermission('sprint:manage'), validateB
 });
 engineeringRouter.patch('/sprints/:sprintId', requirePermission('sprint:manage'), validateBody(updateSprintSchema), async (req, res, next) => {
     try {
-        const sprint = await Sprint.findOneAndUpdate({ _id: req.params.sprintId, orgId: req.tenant.orgId }, { $set: req.body }, { new: true });
+        const sprint = await Sprint.findOneAndUpdate({ _id: req.params.sprintId, orgId: req.tenant.orgId }, { $set: req.body }, { returnDocument: 'after' });
         if (!sprint)
             throw Errors.notFound('Sprint');
         emitToRoom(`project:${sprint.projectId}`, SOCKET_EVENTS.SPRINT_UPDATED, sprint);
@@ -131,7 +131,7 @@ engineeringRouter.get('/work-items', requirePermission('project:read'), async (r
 });
 engineeringRouter.post('/work-items', requirePermission('workitem:create'), validateBody(createWorkItemSchema), async (req, res, next) => {
     try {
-        const project = await Project.findOneAndUpdate({ _id: req.body.projectId, orgId: req.tenant.orgId }, { $inc: { nextIssueNumber: 1 } }, { new: false });
+        const project = await Project.findOneAndUpdate({ _id: req.body.projectId, orgId: req.tenant.orgId }, { $inc: { nextIssueNumber: 1 } }, { returnDocument: 'before' });
         if (!project)
             throw Errors.notFound('Project');
         if (req.body.sprintId) {
@@ -171,7 +171,7 @@ engineeringRouter.post('/work-items', requirePermission('workitem:create'), vali
 });
 engineeringRouter.patch('/work-items/:itemId', requirePermission('workitem:update'), validateBody(updateWorkItemSchema), async (req, res, next) => {
     try {
-        const item = await WorkItem.findOneAndUpdate({ _id: req.params.itemId, orgId: req.tenant.orgId }, { $set: req.body }, { new: true });
+        const item = await WorkItem.findOneAndUpdate({ _id: req.params.itemId, orgId: req.tenant.orgId }, { $set: req.body }, { returnDocument: 'after' });
         if (!item)
             throw Errors.notFound('Work item');
         emitToRoom(`project:${item.projectId}`, SOCKET_EVENTS.WORKITEM_UPDATED, item);
@@ -265,7 +265,7 @@ engineeringRouter.get('/notifications', async (req, res, next) => {
 });
 engineeringRouter.patch('/notifications/:id/read', async (req, res, next) => {
     try {
-        const notification = await Notification.findOneAndUpdate({ _id: req.params.id, orgId: req.tenant.orgId, userId: req.auth.userId }, { $set: { readAt: new Date() } }, { new: true });
+        const notification = await Notification.findOneAndUpdate({ _id: req.params.id, orgId: req.tenant.orgId, userId: req.auth.userId }, { $set: { readAt: new Date() } }, { returnDocument: 'after' });
         if (!notification)
             throw Errors.notFound('Notification');
         res.json({ data: notification });

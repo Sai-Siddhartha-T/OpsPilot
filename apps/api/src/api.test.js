@@ -1,21 +1,15 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { Membership } from './models/identity.js';
 describe('OpsPilot API — Phase 1 (Auth, Tenancy, RBAC, Engineering)', () => {
-    let mongoServer;
     const app = createApp();
     beforeAll(async () => {
-        mongoServer = await MongoMemoryServer.create();
-        await connectDatabase(mongoServer.getUri());
+        await connectIsolatedTestDb('api');
     });
     afterAll(async () => {
-        await disconnectDatabase();
-        if (mongoServer) {
-            await mongoServer.stop();
-        }
+        await disconnectIsolatedTestDb();
     });
     it('responds ok on GET /health', async () => {
         const res = await request(app).get('/health');

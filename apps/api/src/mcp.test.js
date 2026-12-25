@@ -1,24 +1,18 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { Membership } from './models/identity.js';
 
 describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () => {
-  let mongoServer;
   const app = createApp();
 
   beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
-    await connectDatabase(mongoServer.getUri());
+    await connectIsolatedTestDb('mcp');
   });
 
   afterAll(async () => {
-    await disconnectDatabase();
-    if (mongoServer) {
-      await mongoServer.stop();
-    }
+    await disconnectIsolatedTestDb();
   });
 
   it('supports initialize, RBAC-filtered tools/list, read tools, and HITL-gated proposal tool', async () => {

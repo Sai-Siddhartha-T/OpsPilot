@@ -498,7 +498,7 @@ aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
       const expired = await AIActionRequest.findOneAndUpdate(
         { _id: existing._id, orgId: req.tenant.orgId, status: 'pending_approval' },
         { $set: { status: 'expired' }, $inc: { version: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (expired) {
         emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_UPDATED, expired);
@@ -538,7 +538,7 @@ aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
         },
         $inc: { version: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!action) {
       const latest = await AIActionRequest.findOne({
@@ -562,12 +562,12 @@ aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
           ? await Project.findOneAndUpdate(
               { _id: targetProjectId, orgId: req.tenant.orgId },
               { $inc: { nextIssueNumber: 1 } },
-              { new: false }
+              { returnDocument: 'before' }
             )
           : await Project.findOneAndUpdate(
               { orgId: req.tenant.orgId },
               { $inc: { nextIssueNumber: 1 } },
-              { new: false }
+              { returnDocument: 'before' }
             );
 
         if (!project) {
@@ -656,7 +656,7 @@ aiRouter.post('/actions/:actionId/reject', requirePermission('ai:approve_standar
         },
         $inc: { version: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!action) throw Errors.notFound('Pending AI action request');
 
@@ -731,7 +731,7 @@ aiRouter.post('/policies/:policyId/confirm', requirePermission('ai:approve_high_
         },
         $inc: { version: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!policy) throw Errors.notFound('Candidate procedural policy');
 

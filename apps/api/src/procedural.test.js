@@ -1,23 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { AIActionRequest } from './routes/ai.js';
 import { isReusablePolicyNote } from './models/proceduralPolicy.js';
-
-let mongod;
 let app;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
-  await mongoose.connect(mongod.getUri());
+  await connectIsolatedTestDb('procedural');
   app = createApp();
 });
 
 afterAll(async () => {
-  await mongoose.disconnect();
-  await mongod.stop();
+  await disconnectIsolatedTestDb();
 });
 
 describe('OpsPilot — Closed-Loop Procedural Learning & Trace Explorer API', () => {

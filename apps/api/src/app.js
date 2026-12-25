@@ -7,6 +7,7 @@ import pinoHttp from 'pino-http';
 import { corsOrigins, env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { safeRateLimitKeyGenerator } from './middleware/clientIp.js';
 import { metricsMiddleware, renderPrometheusMetrics } from './middleware/metrics.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { traceContextMiddleware } from './middleware/tracing.js';
@@ -23,6 +24,7 @@ import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
 import { predictionsRouter } from './routes/predictions.js';
 import { sreRouter } from './routes/sre.js';
+import { voiceRouter } from './routes/voice.js';
 import { workflowsRouter } from './routes/workflows.js';
 export function createApp() {
     const app = express();
@@ -46,6 +48,7 @@ export function createApp() {
         max: env.NODE_ENV === 'production' ? 300 : 1000,
         standardHeaders: true,
         legacyHeaders: false,
+        keyGenerator: safeRateLimitKeyGenerator,
     }));
     app.use(cookieParser());
     app.use(express.json({
@@ -69,6 +72,7 @@ export function createApp() {
     app.use('/api/v1/ops', opsRouter);
     app.use('/api/v1/predictions', predictionsRouter);
     app.use('/api/v1/sre', sreRouter);
+    app.use('/api/v1/voice', voiceRouter);
     app.use('/api/v1/workflows', workflowsRouter);
     app.use('/api/v1/enterprise', enterpriseRouter);
     app.use('/api/v1/mcp', mcpRouter);

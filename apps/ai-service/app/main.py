@@ -81,6 +81,59 @@ class AgentResumeRequest(BaseModel):
     note: str | None = None
 
 
+class VoiceTokenRequest(BaseModel):
+    org_id: str = Field(..., min_length=1)
+    workspace_id: str | None = None
+    user_id: str | None = None
+
+
+@app.post("/v1/voice/token", dependencies=[Depends(verify_internal_token)])
+async def create_voice_token(req: VoiceTokenRequest) -> dict:
+    """Issues a short-lived constrained ephemeral Gemini Live token via google-genai auth_tokens."""
+    import os
+    from datetime import timedelta
+
+    live_model = os.getenv("GEMINI_LIVE_MODEL", "").strip()
+    if not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured")
+    if not live_model:
+        raise HTTPException(
+            status_code=503,
+            detail="GEMINI_LIVE_MODEL is not configured. Set a Live-capable model in .env.",
+        )
+
+    session_id = f"voice_{uuid.uuid4().hex[:12]}"
+    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+
+    try:
+        from google import genai
+
+        client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options={"api_version": "v1alpha"},
+        )
+        tok = client.auth_tokens.create(
+            config={
+                "uses": 1,
+                "expire_time": expires_at,
+                "live_connect_constraints": {"model": live_model},
+            }
+        )
+        token_name = getattr(tok, "name", None) or str(tok)
+        return {
+            "sessionId": session_id,
+            "token": token_name,
+            "model": live_model,
+            "expiresAt": expires_at,
+            "audioFormat": {"sampleRate": 16000, "channels": 1, "encoding": "pcm16"},
+        }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to issue Gemini Live ephemeral token: {str(exc)[:180]}",
+        ) from exc
+
+
 @app.get("/v1/agents")
 async def list_agents() -> dict:
     return {

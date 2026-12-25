@@ -13,7 +13,15 @@ const targetUrl = `http://localhost:${port}/api/v1/webhooks/github`;
 const smeeUrl = process.env.SMEE_URL || '';
 
 function run(cmd, args) {
-  const child = spawn(cmd, args, { stdio: 'inherit', shell: true });
+  // Avoid `shell: true` (Node DEP0190 deprecation & injection risk).
+  // On Windows, invoke cmd.exe explicitly with /d /s /c so `npx` resolves cleanly.
+  const child =
+    process.platform === 'win32'
+      ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmd, ...args], {
+          stdio: 'inherit',
+          windowsHide: true,
+        })
+      : spawn(cmd, args, { stdio: 'inherit' });
   child.on('exit', (code) => process.exit(code ?? 0));
   process.on('SIGINT', () => child.kill('SIGINT'));
   process.on('SIGTERM', () => child.kill('SIGTERM'));
@@ -24,6 +32,10 @@ async function main() {
   console.log(`Target local endpoint: ${targetUrl}\n`);
 
   if (smeeUrl) {
+    if (!/^https:\/\/[a-zA-Z0-9.-]+(\/[^\s]*)?$/.test(smeeUrl)) {
+      console.error('Invalid SMEE_URL in .env: must be a valid https:// URL.');
+      process.exit(1);
+    }
     console.log(`Forwarding GitHub webhooks from Smee channel: ${smeeUrl}`);
     console.log('Set your GitHub App Webhook URL to the SMEE_URL above.\n');
     run('npx', ['--yes', 'smee-client', '-u', smeeUrl, '-t', targetUrl]);

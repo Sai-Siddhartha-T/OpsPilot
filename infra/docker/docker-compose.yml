@@ -28,6 +28,12 @@ services:
       - OLLAMA_BASE_URL=http://ollama:11434
     ports:
       - "8010:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   api:
     build:
@@ -40,7 +46,7 @@ services:
       redis:
         condition: service_healthy
       ai-service:
-        condition: service_started
+        condition: service_healthy
     env_file:
       - ../../.env
     environment:
@@ -53,6 +59,12 @@ services:
       - ../../opspilot-integration.2026-12-24.private-key.pem:/app/secrets/github-app.pem:ro
     ports:
       - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
 
   web:
     build:
@@ -62,9 +74,16 @@ services:
     restart: unless-stopped
     profiles: ["full"]
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "5173:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   ollama:
     image: ollama/ollama:latest
@@ -87,6 +106,22 @@ services:
       - "16686:16686"
       - "4317:4317"
       - "4318:4318"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: opspilot-prometheus
+    profiles: ["full", "observability"]
+    restart: unless-stopped
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9091:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   redis_data:

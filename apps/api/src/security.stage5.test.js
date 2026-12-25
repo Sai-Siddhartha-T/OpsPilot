@@ -1,8 +1,7 @@
 import crypto from 'node:crypto';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLE_PERMISSIONS, ROLES, hasPermission } from '@opspilot/shared';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { requireApiKeyScope } from './middleware/apiKeyAuth.js';
 import { ScopedApiKey } from './routes/enterprise.js';
 import { isSafeExternalUrl } from './utils/security.js';
@@ -15,18 +14,13 @@ function invokeMiddleware(mw, headers = {}) {
 }
 
 describe('OpsPilot Stage 5 — Enterprise Hardening (RBAC Matrix, API Keys, SSRF)', () => {
-  let mongoServer;
 
   beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
-    await connectDatabase(mongoServer.getUri());
+    await connectIsolatedTestDb('security.stage5');
   });
 
   afterAll(async () => {
-    await disconnectDatabase();
-    if (mongoServer) {
-      await mongoServer.stop();
-    }
+    await disconnectIsolatedTestDb();
   });
 
   it('enforces RBAC invariants across all 7 roles', () => {
