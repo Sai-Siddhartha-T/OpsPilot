@@ -4,6 +4,7 @@ import { Activity, Bot, Cpu, DollarSign, Play, ShieldAlert, Zap } from 'lucide-r
 import { api, ApiError } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
 import { Badge, Button, Card, EmptyState, Select, Textarea } from '@/components/ui/primitives';
+import { AgentFlowGraph } from '@/components/agents/AgentFlowGraph.jsx';
 
 const ROSTER = [
   { id: 'engineering_manager', label: 'Engineering Manager', role: 'Sprint health, risk, capacity' },
@@ -77,6 +78,13 @@ export function AgentMonitorPage() {
       </div>
 
       {/* 8-Agent Roster */}
+      <Card className="space-y-3">
+        <h2 className="text-sm font-semibold text-white">
+          Live LangGraph Orchestration Topology (React Flow)
+        </h2>
+        <AgentFlowGraph />
+      </Card>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {ROSTER.map((agent) => {
           const hitCount = runs.filter((r) => (r.targetAgents || [r.selectedAgent]).includes(agent.id)).length;

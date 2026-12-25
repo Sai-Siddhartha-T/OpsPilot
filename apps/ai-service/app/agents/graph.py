@@ -132,8 +132,8 @@ def select_collaborators(prompt: str, requested_agent: str | None = None) -> lis
     scored.sort(key=lambda x: x[0], reverse=True)
     if not scored:
         return ["engineering_manager"]
-    # Pick primary + up to 2 parallel collaborators with matching domain keywords
-    return [agent for _, agent in scored[:3]]
+    # Pick primary + up to 3 parallel collaborators with matching domain keywords
+    return [agent for _, agent in scored[:4]]
 
 
 def estimate_cost(provider: str | None, total_tokens: int) -> float:

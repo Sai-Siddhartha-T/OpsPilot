@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { io } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@opspilot/shared';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -49,9 +50,15 @@ export function useSocketSync() {
         socket.on(SOCKET_EVENTS.COMMENT_CREATED, invalidateComments);
         socket.on(SOCKET_EVENTS.GITHUB_SYNCED, invalidateGithub);
         socket.on(SOCKET_EVENTS.GITHUB_PR_UPDATED, invalidateGithub);
-        socket.on(SOCKET_EVENTS.GITHUB_WEBHOOK_RECEIVED, invalidateGithub);
+        socket.on(SOCKET_EVENTS.GITHUB_WEBHOOK_RECEIVED, (evt) => {
+            invalidateGithub();
+            toast.info(`GitHub webhook: ${evt?.event || 'event'}`);
+        });
         socket.on(SOCKET_EVENTS.AI_RUN_EVENT, invalidateAi);
-        socket.on(SOCKET_EVENTS.AI_ACTION_REQUESTED, invalidateAi);
+        socket.on(SOCKET_EVENTS.AI_ACTION_REQUESTED, (act) => {
+            invalidateAi();
+            toast.warning(`HITL Approval Required: ${act?.title || 'AI Action'}`);
+        });
         socket.on(SOCKET_EVENTS.AI_ACTION_UPDATED, invalidateAi);
         return () => {
             socket.disconnect();

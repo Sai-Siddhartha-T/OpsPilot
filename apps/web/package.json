@@ -9,17 +9,23 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@opspilot/shared": "*",
     "@tanstack/react-query": "^5.62.11",
+    "@tanstack/react-table": "^9.3.8",
+    "@xyflow/react": "^13.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
     "framer-motion": "^11.15.0",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.1.1",
     "recharts": "^2.15.0",
     "socket.io-client": "^4.8.1",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^2.6.0",
     "zustand": "^5.0.2"
   },

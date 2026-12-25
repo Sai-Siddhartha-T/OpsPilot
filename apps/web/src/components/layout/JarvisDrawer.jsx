@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
 import {
   Bot,
   Check,
@@ -141,8 +142,8 @@ export function JarvisDrawer() {
                     ))}
                   </div>
 
-                  <div className="rounded-xl border border-border-subtle bg-surface/90 p-4 text-xs leading-relaxed text-slate-100 whitespace-pre-wrap">
-                    {latestResult.run.response}
+                  <div className="rounded-xl border border-border-subtle bg-surface/90 p-4 text-xs leading-relaxed text-slate-100 prose prose-invert prose-xs max-w-none">
+                    <ReactMarkdown>{latestResult.run.response}</ReactMarkdown>
                   </div>
 
                   {/* Inline HITL Approval Cards */}

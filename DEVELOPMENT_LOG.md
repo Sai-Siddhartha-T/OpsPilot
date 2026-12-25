@@ -14,3 +14,13 @@
 - Created `apps/api/src/services/coderRunner.js` implementing the bounded autonomous coding loop (`list_files → create_branch → edits → run_tests + inspect_errors + bounded repair → git_status → create_commit → HITL create_pull_request`).
 - Added `apps/api/src/coder.e2e.test.js` covering all 6 Master Brief scenarios on a disposable temp git repo.
 - Verified `npm run test:api`: **`9` suites, `18/18` passed** (`19.13s`).
+
+## 2026-12-25 — Stage 3 (Multi-Agent Reliability, MCP Server & UI Tech Stack Upgrades)
+- Implemented **Model Context Protocol (MCP)** JSON-RPC 2.0 server at `POST /api/v1/mcp` (`apps/api/src/routes/mcp.js`) supporting `initialize`, RBAC-filtered `tools/list`, and `tools/call` (`opspilot_list_projects`, `opspilot_list_work_items`, `opspilot_get_sre_summary`, and HITL-gated `opspilot_propose_work_item`).
+- Added least-privilege per-agent tool permission matrix (`apps/ai-service/app/agents/permissions.py`) and expanded parallel fan-out cap to 4 collaborators in `graph.py`.
+- Upgraded frontend UI (pure JavaScript/JSX — no TypeScript reintroduced): installed `cmdk`, `sonner`, `@xyflow/react`, `react-markdown`, `@tanstack/react-table`, and `@dnd-kit/core`.
+  - Upgraded `CommandPalette.jsx` to `cmdk`
+  - Added live Socket.IO `sonner` toasts in `App.jsx` & `useSocket.js`
+  - Added `react-markdown` rendering inside `JarvisDrawer.jsx`
+  - Added interactive React Flow 8-agent topology (`AgentFlowGraph.jsx`) in `AgentMonitorPage.jsx`
+- Verified: `npm run build:web` PASS, `npm run test:api` **`10` suites / `19/19` PASS**, `pytest -v` **`20/20` PASS**.

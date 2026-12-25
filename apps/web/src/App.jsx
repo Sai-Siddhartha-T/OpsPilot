@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { AppShell } from '@/components/layout/AppShell';
@@ -101,6 +102,7 @@ export default function App() {
     return (<QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AppRoutes />
+        <Toaster theme="dark" position="bottom-right" richColors />
       </BrowserRouter>
     </QueryClientProvider>);
 }
