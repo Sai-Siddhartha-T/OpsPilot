@@ -21,6 +21,7 @@ const COMMANDS = [
     { label: 'Releases', path: '/releases', icon: Layers, group: 'Operations' },
     { label: 'Security Center', path: '/security', icon: ShieldCheck, group: 'Governance' },
     { label: 'Engineering Analytics', path: '/analytics', icon: LayoutDashboard, group: 'Insights' },
+    { label: 'Predictive Forecasts (ML)', path: '/predictions', icon: Activity, group: 'Insights' },
 ];
 export function CommandPalette() {
     const open = useAuthStore((s) => s.commandOpen);

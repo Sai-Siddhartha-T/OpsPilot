@@ -16,6 +16,7 @@ import { ReleasesPage } from '@/pages/ReleasesPage.jsx';
 import { SecurityPage } from '@/pages/SecurityPage.jsx';
 import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
+import { PredictionsPage } from '@/pages/PredictionsPage.jsx';
 import { GitHubPage } from '@/pages/GitHubPage';
 import { BrainPage } from '@/pages/BrainPage.jsx';
 import { CoderWorkspacePage } from '@/pages/CoderWorkspacePage.jsx';
@@ -85,6 +86,7 @@ function AppRoutes() {
         <Route path="/releases" element={<ReleasesPage />}/>
         <Route path="/security" element={<SecurityPage />}/>
         <Route path="/analytics" element={<AnalyticsPage />}/>
+        <Route path="/predictions" element={<PredictionsPage />}/>
         <Route path="*" element={<Navigate to="/" replace/>}/>
       </Route>
     </Routes>);

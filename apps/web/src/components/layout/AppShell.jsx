@@ -26,6 +26,7 @@ const NAV_ITEMS = [
     { to: '/releases', label: 'Releases', icon: Rocket },
     { to: '/security', label: 'Security', icon: ShieldAlert },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+    { to: '/predictions', label: 'Forecasts (ML)', icon: Activity },
 ];
 export function AppShell() {
     const [collapsed, setCollapsed] = useState(false);

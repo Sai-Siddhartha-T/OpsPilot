@@ -17,6 +17,7 @@ import { githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
 import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
+import { predictionsRouter } from './routes/predictions.js';
 export function createApp() {
     const app = express();
     app.set('trust proxy', 1);
@@ -54,6 +55,7 @@ export function createApp() {
     app.use('/api/v1/ai', aiRouter);
     app.use('/api/v1/coder', coderRouter);
     app.use('/api/v1/ops', opsRouter);
+    app.use('/api/v1/predictions', predictionsRouter);
     app.use('/api/v1', engineeringRouter);
     app.use((_req, res) => {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });

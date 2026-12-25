@@ -5,6 +5,7 @@ from app.agents.coder_graph import CODER_TOOL_DECLARATIONS, coder_graph
 from app.agents.graph import AGENT_SPECS, agent_graph
 from app.agents.memory import retrieve_memory
 from app.config import settings
+from app.ml.pipeline import run_all_forecasts
 from app.providers.factory import get_embedding_provider, get_llm_provider
 from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE
 from app.rag.chunker import chunk_text
@@ -136,6 +137,24 @@ async def plan_coding_session(req: CoderPlanRequest) -> dict:
         "provider": final_state.get("provider"),
         "model": final_state.get("model"),
     }
+
+
+class ForecastRequest(BaseModel):
+    org_id: str = Field(..., min_length=1)
+    workItems: list[dict] = Field(default_factory=list)
+    sprintHistory: list[dict] = Field(default_factory=list)
+    releaseSignals: dict = Field(default_factory=dict)
+
+
+@app.post("/v1/ml/forecast", dependencies=[Depends(verify_internal_token)])
+async def ml_forecast(req: ForecastRequest) -> dict:
+    return run_all_forecasts(
+        {
+            "workItems": req.workItems,
+            "sprintHistory": req.sprintHistory,
+            "releaseSignals": req.releaseSignals,
+        }
+    )
 
 
 @app.get("/health")
