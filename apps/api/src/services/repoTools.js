@@ -7,9 +7,23 @@ import { runInSandbox } from './sandbox.js';
 const execFileAsync = promisify(execFile);
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.venv', 'dist', 'build', '__pycache__']);
+const SENSITIVE_FILE_PATTERNS = [
+  /(^|\/)\.env(\..+)?$/i,
+  /\.pem$/i,
+  /\.key$/i,
+  /\.p12$/i,
+  /\.pfx$/i,
+  /(^|\/)id_rsa$/i,
+  /(^|\/)id_ed25519$/i,
+];
 const MAX_READ_BYTES = 200_000;
 const MAX_LIST_FILES = 300;
 const MAX_SEARCH_HITS = 50;
+
+export function isSensitivePath(relativePath = '') {
+  const normalized = String(relativePath).replace(/\\/g, '/');
+  return SENSITIVE_FILE_PATTERNS.some((rx) => rx.test(normalized));
+}
 
 export const ALLOWED_TOOL_NAMES = [
   'list_files',
@@ -42,6 +56,9 @@ export function resolveSafePath(workspaceDir, relativePath = '.') {
   const rel = path.relative(base, resolved);
   if (rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error(`Path traversal blocked: ${relativePath}`);
+  }
+  if (relativePath !== '.' && isSensitivePath(rel)) {
+    throw new Error(`Access to sensitive file blocked: ${relativePath}`);
   }
   return resolved;
 }
