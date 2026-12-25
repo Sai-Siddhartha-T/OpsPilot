@@ -3,7 +3,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import bcrypt from 'bcryptjs';
 import { GitHubInstallation, GitHubOAuthState } from './models/github.js';
+import { Membership, User } from './models/identity.js';
 import { processWebhookEvent } from './queues/githubQueue.js';
 import * as ghService from './services/github.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
@@ -55,20 +57,15 @@ describe('OpsPilot — GitHub App Self-Service Installation & OAuth Security', (
     otherOrgId = regB.body.organization.id;
 
     const viewerEmail = `install-viewer-${Date.now()}@opspilot.dev`;
-    await request(app).post('/api/v1/auth/register').send({
+    const viewerUser = await User.create({
       email: viewerEmail,
-      password: 'Password123!',
       name: 'Viewer User',
-      orgName: `Temp Viewer Org ${Date.now()}`,
+      passwordHash: await bcrypt.hash('Password123!', 8),
     });
-    await request(app)
-      .post('/api/v1/orgs/members')
-      .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ email: viewerEmail, role: 'viewer' });
+    await Membership.create({ orgId: ownerOrgId, userId: viewerUser._id, role: 'viewer', status: 'active' });
     const viewerLogin = await request(app).post('/api/v1/auth/login').send({
       email: viewerEmail,
       password: 'Password123!',
-      orgId: ownerOrgId,
     });
     viewerToken = viewerLogin.body.accessToken;
   });
@@ -108,6 +105,7 @@ describe('OpsPilot — GitHub App Self-Service Installation & OAuth Security', (
     const viewer = await request(app)
       .post('/api/v1/github/connect')
       .set('Authorization', `Bearer ${viewerToken}`)
+      .set('x-org-id', ownerOrgId)
       .send({});
     expect(viewer.status).toBe(403);
   });
