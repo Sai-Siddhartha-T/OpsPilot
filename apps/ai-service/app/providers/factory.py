@@ -2,7 +2,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 import httpx
+from pydantic import BaseModel
 from app.config import settings
+from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE, GeminiSDKClient
 
 
 @dataclass
@@ -39,11 +41,12 @@ class EmbeddingProvider(ABC):
 
 class GeminiProvider(LLMProvider, EmbeddingProvider):
     name = "gemini"
-    default_model = "gemini-2.0-flash"
+    default_model = "gemini-3.8-flash"
     default_embed_model = "text-embedding-004"
 
     def __init__(self, api_key: str):
         self.api_key = api_key
+        self._sdk = GeminiSDKClient(api_key) if GENAI_SDK_AVAILABLE else None
 
     async def generate(
         self,
@@ -52,6 +55,20 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
         model: str | None = None,
         temperature: float = 0.2,
     ) -> LLMResponse:
+        if self._sdk is not None:
+            res = await self._sdk.generate(
+                prompt=prompt,
+                system=system,
+                model=model,
+                temperature=temperature,
+            )
+            return LLMResponse(
+                text=res["text"],
+                provider=res["provider"],
+                model=res["model"],
+                usage=res.get("usage") or {},
+            )
+
         selected = model or self.default_model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -82,7 +99,28 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
             usage=data.get("usageMetadata") or {},
         )
 
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        if self._sdk is not None:
+            return await self._sdk.generate_structured(
+                prompt=prompt,
+                response_schema=response_schema,
+                system=system,
+                model=model,
+                temperature=temperature,
+            )
+        raise RuntimeError("Structured outputs require the google-genai SDK")
+
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        if self._sdk is not None:
+            return await self._sdk.embed(texts=texts, model=model)
+
         selected = model or self.default_embed_model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"

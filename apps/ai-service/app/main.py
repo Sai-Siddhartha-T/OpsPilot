@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from app.agents.graph import AGENT_SPECS, agent_graph
 from app.config import settings
 from app.providers.factory import get_embedding_provider, get_llm_provider
+from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE
 from app.rag.chunker import chunk_text
 from app.rag.store import (
     build_chunk_documents,
@@ -107,6 +108,7 @@ async def ready() -> dict:
         "service": "opspilot-ai-service",
         "defaultLlmProvider": settings.default_llm_provider,
         "defaultEmbeddingProvider": settings.default_embedding_provider,
+        "geminiSdkAvailable": GENAI_SDK_AVAILABLE,
         "providersConfigured": providers,
         "mongodbConfigured": bool(settings.mongodb_uri),
         "timestamp": datetime.now(timezone.utc).isoformat(),

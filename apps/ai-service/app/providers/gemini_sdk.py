@@ -1,0 +1,148 @@
+import json
+from typing import Any
+from pydantic import BaseModel
+
+try:
+    from google import genai
+    from google.genai import types
+    GENAI_SDK_AVAILABLE = True
+except ImportError:
+    genai = None
+    types = None
+    GENAI_SDK_AVAILABLE = False
+
+
+class GeminiSDKClient:
+    """Thin async-compatible wrapper around the official google-genai SDK."""
+
+    default_model = "gemini-3.8-flash"
+    default_embed_model = "text-embedding-004"
+
+    def __init__(self, api_key: str):
+        if not GENAI_SDK_AVAILABLE:
+            raise RuntimeError("google-genai SDK is not installed")
+        self.api_key = api_key
+        self._client = genai.Client(api_key=api_key)
+
+    async def generate(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> dict[str, Any]:
+        selected = model or self.default_model
+        config = types.GenerateContentConfig(temperature=temperature)
+        if system:
+            config.system_instruction = system
+
+        response = await self._client.aio.models.generate_content(
+            model=selected,
+            contents=prompt,
+            config=config,
+        )
+        usage_meta = getattr(response, "usage_metadata", None)
+        usage = {}
+        if usage_meta is not None:
+            usage = {
+                "promptTokenCount": getattr(usage_meta, "prompt_token_count", None),
+                "candidatesTokenCount": getattr(usage_meta, "candidates_token_count", None),
+                "totalTokenCount": getattr(usage_meta, "total_token_count", None),
+            }
+        return {
+            "text": response.text or "",
+            "provider": "gemini",
+            "model": selected,
+            "usage": usage,
+            "sdk": "google-genai",
+        }
+
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        selected = model or self.default_model
+        config = types.GenerateContentConfig(
+            temperature=temperature,
+            response_mime_type="application/json",
+            response_schema=response_schema,
+        )
+        if system:
+            config.system_instruction = system
+
+        response = await self._client.aio.models.generate_content(
+            model=selected,
+            contents=prompt,
+            config=config,
+        )
+        raw_text = response.text or "{}"
+        parsed = response_schema.model_validate(json.loads(raw_text))
+        return {
+            "data": parsed.model_dump(),
+            "provider": "gemini",
+            "model": selected,
+            "sdk": "google-genai",
+        }
+
+    async def generate_with_tools(
+        self,
+        prompt: str,
+        function_declarations: list[dict[str, Any]],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        selected = model or self.default_model
+        declarations = [
+            types.FunctionDeclaration(
+                name=d["name"],
+                description=d.get("description", ""),
+                parameters=d.get("parameters"),
+            )
+            for d in function_declarations
+        ]
+        config = types.GenerateContentConfig(
+            temperature=temperature,
+            tools=[types.Tool(function_declarations=declarations)],
+        )
+        if system:
+            config.system_instruction = system
+
+        response = await self._client.aio.models.generate_content(
+            model=selected,
+            contents=prompt,
+            config=config,
+        )
+        tool_calls: list[dict[str, Any]] = []
+        if getattr(response, "function_calls", None):
+            for fc in response.function_calls:
+                tool_calls.append(
+                    {
+                        "name": fc.name,
+                        "args": dict(fc.args) if fc.args else {},
+                    }
+                )
+        return {
+            "text": response.text or "",
+            "toolCalls": tool_calls,
+            "provider": "gemini",
+            "model": selected,
+            "sdk": "google-genai",
+        }
+
+    async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        selected = model or self.default_embed_model
+        vectors: list[list[float]] = []
+        for text in texts:
+            res = await self._client.aio.models.embed_content(
+                model=selected,
+                contents=text,
+            )
+            embeddings = getattr(res, "embeddings", None) or []
+            if embeddings:
+                vectors.append(list(embeddings[0].values))
+        return vectors
