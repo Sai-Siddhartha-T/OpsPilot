@@ -64,13 +64,35 @@ describe('OpsPilot API — Phase 5 (HITL AI Approval Engine)', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(denied.status).toBe(403);
 
-    // Promote back to owner -> approve & verify real WorkItem was created
+    // Stale payloadVersion must be rejected with 409
     await Membership.updateOne({ orgId }, { $set: { role: 'owner' } });
+    const stale = await request(app)
+      .post(`/api/v1/ai/actions/${action._id}/approve`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ payloadVersion: 99 });
+    expect(stale.status).toBe(409);
+
+    // Single-record fetch works
+    const single = await request(app)
+      .get(`/api/v1/ai/actions/${action._id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(single.status).toBe(200);
+    expect(single.body.data.status).toBe('pending_approval');
+
+    // Owner approves -> executed
     const approved = await request(app)
       .post(`/api/v1/ai/actions/${action._id}/approve`)
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send({ payloadVersion: 1 });
     expect(approved.status).toBe(200);
     expect(approved.body.data.status).toBe('executed');
     expect(approved.body.data.executionResult.issueKey).toBe('AIO-1');
+
+    // Double-approval must be rejected with 409
+    const doubleApprove = await request(app)
+      .post(`/api/v1/ai/actions/${action._id}/approve`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ payloadVersion: 1 });
+    expect(doubleApprove.status).toBe(409);
   });
 });

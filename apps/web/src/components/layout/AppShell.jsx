@@ -4,10 +4,10 @@ import { Activity, AlertTriangle, BarChart3, Bot, BrainCircuit, Bug, ChevronLeft
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
-import { useSocketSync } from '@/hooks/useSocket';
+import { useRealtimeEvents } from '@/features/shared/useRealtimeEvents.js';
 import { Button } from '@/components/ui/primitives';
 import { CommandPalette } from '@/components/layout/CommandPalette';
-import { JarvisDrawer } from '@/components/layout/JarvisDrawer.jsx';
+import { JarvisDrawer } from '@/features/jarvis/JarvisDrawer.jsx';
 const NAV_ITEMS = [
     { to: '/', label: 'Command Center', icon: LayoutDashboard, end: true },
     { to: '/projects', label: 'Projects', icon: FolderKanban },
@@ -40,7 +40,7 @@ export function AppShell() {
     const clearSession = useAuthStore((s) => s.clearSession);
     const setJarvisOpen = useAuthStore((s) => s.setJarvisOpen);
     const setCommandOpen = useAuthStore((s) => s.setCommandOpen);
-    useSocketSync();
+    useRealtimeEvents();
     const handleLogout = async () => {
         try {
             await api.post('/api/v1/auth/logout');
