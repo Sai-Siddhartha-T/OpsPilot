@@ -41,3 +41,13 @@
 - Added `.github/workflows/ci.yml` automating secret audit, web build, API tests, Python `pytest`, and Docker Compose validation.
 - Reconciled `docs/FINAL_COMPLETION_ROADMAP.md` and `docs/PRODUCTION_READINESS.md`.
 - Verified complete final sweep across all builds, tests, security audit, and Compose config.
+
+## 2026-12-25 — Modular JARVIS AI Drawer & HITL Approval System
+- Extended `packages/shared/src/events.js` with `ai:approval_requested`, `ai:approval_updated`, `ai:execution_started`, `ai:execution_completed`, `ai:execution_failed`.
+- Extended `apps/api/src/routes/ai.js` with `payloadVersion`, `version`, `expiresAt`, `targetResource`, `previousPayload`, `GET /api/v1/ai/actions/:actionId`, stale-version & double-approval `409` guards, distinct approval vs. execution events, and `POST /api/v1/ai/stream` SSE streaming.
+- Built pure JS/JSX feature modules:
+  - `apps/web/src/features/shared/` (`RealtimeProvider.jsx`, `useRealtimeEvents.js`)
+  - `apps/web/src/features/approvals/` (`approvalApi.js`, `useApprovals.js`, `useApprovalActions.js`, `RiskBadge.jsx`, `ApprovalStatus.jsx`, `ApprovalSummary.jsx`, `ApprovalDiffDialog.jsx` using Radix Dialog + `react-diff-viewer-continued`, `ApprovalDecisionDialog.jsx` using Radix AlertDialog, `ApprovalCard.jsx`, `ApprovalQueue.jsx`)
+  - `apps/web/src/features/jarvis/` (`JarvisStore.js`, `JarvisDrawer.jsx` non-modal with `Cmd/Ctrl+J`, `JarvisHeader.jsx`, `JarvisThread.jsx`, `JarvisComposer.jsx` with slash commands & stop button, `JarvisContextPill.jsx`, `JarvisAgentStatus.jsx`, `JarvisToolActivity.jsx`, `JarvisProvider.jsx`, `hooks/useJarvisContext.js`, `hooks/useJarvisStream.js`, `tools/ApprovalToolUI.jsx`, `tools/AgentStatusToolUI.jsx`)
+- Rewired `AppShell.jsx` and `ApprovalsPage.jsx` to share the single TanStack Query approval source of truth.
+- Verified: `npm run build:web` PASS, `npm run test:api` **`11` suites / `22/22` PASS**.
