@@ -30,3 +30,9 @@
 - Added partial unique `idempotencyKey` index and `POST /api/v1/workflows/trigger-event` in `apps/api/src/routes/workflows.js` so duplicate event triggers/retries never spawn duplicate executions or side effects.
 - Added `modelVersion: "opspilot-ml-v1.1"` metadata in `apps/ai-service/app/ml/pipeline.py`.
 - Verified: `npm run test:api` **`10` suites / `19/19` PASS**, `pytest -v` **`20/20` PASS**.
+
+## 2026-12-25 — Stage 5 (Enterprise Hardening)
+- Added `apps/api/src/middleware/apiKeyAuth.js` (`requireApiKeyScope`) validating SHA-256 hashed `opsp_...` keys, blocking revoked keys (`401`) and missing scopes (`403`).
+- Added `apps/api/src/utils/security.js` (`isSafeExternalUrl`) blocking loopback, link-local metadata, private RFC1918, and non-HTTP(S) SSRF targets.
+- Added `apps/api/src/security.stage5.test.js` testing all 7 RBAC role invariants, SSRF blocking, and API-key scope/revocation enforcement.
+- Verified: `security-audit.js` **`138` tracked files clean**, `npm run test:api` **`11` suites / `22/22` PASS**.
