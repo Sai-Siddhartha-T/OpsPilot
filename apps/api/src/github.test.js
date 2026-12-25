@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
-import { GitHubInstallation } from './models/github.js';
+import { GitHubInstallation, WebhookEvent } from './models/github.js';
 import { AIActionRequest } from './routes/ai.js';
 import { Alert } from './routes/sre.js';
 import { processWebhookEvent } from './queues/githubQueue.js';
@@ -92,5 +92,25 @@ describe('OpsPilot API — Phase 3 (GitHub Webhooks & Idempotency)', () => {
         const proposals = await AIActionRequest.find({ orgId, actionType: 'incident.remediation_proposal' }).lean();
         expect(proposals).toHaveLength(1);
         expect(proposals[0].status).toBe('pending_approval');
+    });
+
+    it('marks unmapped tenant-scoped webhook events as failed instead of falsely processed', async () => {
+        await WebhookEvent.create({
+            deliveryId: 'del-unmapped-001',
+            event: 'push',
+            installationId: 111222333,
+            repositoryFullName: 'unknown/repo',
+            status: 'received',
+        });
+        await processWebhookEvent({
+            deliveryId: 'del-unmapped-001',
+            event: 'push',
+            installationId: 111222333,
+            payload: { repository: { full_name: 'unknown/repo', id: 99 }, commits: [] },
+        });
+        const evt = await WebhookEvent.findOne({ deliveryId: 'del-unmapped-001' }).lean();
+        expect(evt.status).toBe('failed');
+        expect(evt.orgId).toBeNull();
+        expect(evt.error).toMatch(/No active organization linked/i);
     });
 });

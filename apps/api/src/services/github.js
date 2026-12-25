@@ -106,3 +106,111 @@ export async function fetchRepositoryPullRequests(installationId, owner, repo) {
     }
     return (await res.json());
 }
+
+export async function fetchAppMetadata() {
+    const appJwt = createAppJwt();
+    const res = await fetch(`${GITHUB_API}/app`, {
+        headers: {
+            Authorization: `Bearer ${appJwt}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        throw new Error(`Failed to fetch GitHub App metadata (${res.status})`);
+    }
+    return res.json();
+}
+
+export async function fetchInstallationDetails(installationId) {
+    const appJwt = createAppJwt();
+    const res = await fetch(`${GITHUB_API}/app/installations/${installationId}`, {
+        headers: {
+            Authorization: `Bearer ${appJwt}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        throw new Error(`GitHub installation lookup failed (${res.status})`);
+    }
+    return res.json();
+}
+
+export async function exchangeOAuthCode(code) {
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
+        throw new Error('GITHUB_CLIENT_ID or GITHUB_CLIENT_SECRET is not configured');
+    }
+    const res = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            client_id: env.GITHUB_CLIENT_ID,
+            client_secret: env.GITHUB_CLIENT_SECRET,
+            code,
+        }),
+    });
+    if (!res.ok) {
+        throw new Error(`GitHub OAuth code exchange failed (${res.status})`);
+    }
+    const data = await res.json();
+    if (!data.access_token) {
+        throw new Error(data.error_description || data.error || 'Missing GitHub OAuth access token');
+    }
+    return data.access_token;
+}
+
+export async function fetchAuthenticatedGitHubUser(userAccessToken) {
+    const res = await fetch(`${GITHUB_API}/user`, {
+        headers: {
+            Authorization: `Bearer ${userAccessToken}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        throw new Error(`Failed to fetch authenticated GitHub user (${res.status})`);
+    }
+    return res.json();
+}
+
+export async function fetchUserInstallations(userAccessToken) {
+    const res = await fetch(`${GITHUB_API}/user/installations?per_page=100`, {
+        headers: {
+            Authorization: `Bearer ${userAccessToken}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        throw new Error(`Failed to verify user GitHub installations (${res.status})`);
+    }
+    const data = await res.json();
+    return data.installations ?? [];
+}
+
+export async function verifyUserCanAdministerInstallation(userAccessToken, installation) {
+    const accountType = String(installation?.account?.type || '');
+    const accountLogin = String(installation?.account?.login || '');
+    if (accountType !== 'Organization') {
+        return true;
+    }
+    if (!accountLogin) {
+        return false;
+    }
+    const res = await fetch(`${GITHUB_API}/user/memberships/orgs/${encodeURIComponent(accountLogin)}`, {
+        headers: {
+            Authorization: `Bearer ${userAccessToken}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        return false;
+    }
+    const membership = await res.json();
+    return membership?.state === 'active' && membership?.role === 'admin';
+}

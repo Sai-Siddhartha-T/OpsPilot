@@ -5,8 +5,11 @@ const installationSchema = new Schema({
     installationId: { type: Number, required: true },
     accountLogin: { type: String },
     accountType: { type: String },
+    githubAccountId: { type: Number },
+    installedByGithubUserId: { type: Number },
+    installedByGithubLogin: { type: String },
     repositorySelection: { type: String, enum: ['all', 'selected', 'unknown'], default: 'unknown' },
-    status: { type: String, enum: ['active', 'suspended', 'disconnected'], default: 'active' },
+    status: { type: String, enum: ['active', 'pending_approval', 'suspended', 'disconnected'], default: 'active' },
     lastSyncedAt: { type: Date },
 }, { timestamps: true });
 installationSchema.index({ orgId: 1, installationId: 1 }, { unique: true });
@@ -90,3 +93,14 @@ const commitSchema = new Schema({
 commitSchema.index({ orgId: 1, repositoryId: 1, sha: 1 }, { unique: true });
 commitSchema.index({ orgId: 1, committedAt: -1 });
 export const Commit = mongoose.models.Commit || mongoose.model('Commit', commitSchema);
+
+const oauthStateSchema = new Schema({
+    state: { type: String, required: true, unique: true, index: true },
+    orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', default: null },
+    expiresAt: { type: Date, required: true },
+    usedAt: { type: Date, default: null },
+}, { timestamps: true });
+oauthStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const GitHubOAuthState = mongoose.models.GitHubOAuthState || mongoose.model('GitHubOAuthState', oauthStateSchema);
