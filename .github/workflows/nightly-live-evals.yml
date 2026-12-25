@@ -1,0 +1,28 @@
+name: OpsPilot Nightly Live Gemini Evals
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  live-gemini-eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/ai-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run live Gemini semantic evaluation
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+        run: python evals/run_live_evals.py --out ../../docs/live-eval-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-eval-report
+          path: docs/live-eval-report.json

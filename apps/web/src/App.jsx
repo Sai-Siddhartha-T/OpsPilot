@@ -16,6 +16,7 @@ import { IncidentsPage } from '@/pages/IncidentsPage.jsx';
 import { ReleasesPage } from '@/pages/ReleasesPage.jsx';
 import { SecurityPage } from '@/pages/SecurityPage.jsx';
 import { ServiceMapPage } from '@/pages/ServiceMapPage.jsx';
+import { TraceExplorerPage } from '@/pages/TraceExplorerPage.jsx';
 import { WorkflowStudioPage } from '@/pages/WorkflowStudioPage.jsx';
 import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
@@ -88,6 +89,7 @@ function AppRoutes() {
         <Route path="/agents" element={<AgentMonitorPage />}/>
         <Route path="/incidents" element={<IncidentsPage />}/>
         <Route path="/services" element={<ServiceMapPage />}/>
+        <Route path="/traces" element={<TraceExplorerPage />}/>
         <Route path="/workflows" element={<WorkflowStudioPage />}/>
         <Route path="/enterprise" element={<EnterprisePage />}/>
         <Route path="/releases" element={<ReleasesPage />}/>

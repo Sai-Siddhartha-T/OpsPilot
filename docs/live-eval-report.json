@@ -1,0 +1,52 @@
+{
+  "status": "completed",
+  "datasetVersion": "live-1.0.0",
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "evaluatedAt": "2026-12-25T15:21:35.589617+00:00",
+  "sampleSize": 3,
+  "avgFaithfulnessScore": 1.0,
+  "avgLatencyMs": 2056.3,
+  "totalTokens": 233,
+  "estimatedCostUsd": 8.2e-05,
+  "cases": [
+    {
+      "id": "live-01",
+      "score": 1.0,
+      "matchedTerms": [
+        "rotating",
+        "hashed",
+        "mongodb"
+      ],
+      "latencyMs": 4362,
+      "tokens": 70,
+      "model": "gemini-3.5-flash-lite",
+      "status": "ok"
+    },
+    {
+      "id": "live-02",
+      "score": 1.0,
+      "matchedTerms": [
+        "none",
+        "network"
+      ],
+      "latencyMs": 993,
+      "tokens": 82,
+      "model": "gemini-3.5-flash-lite",
+      "status": "ok"
+    },
+    {
+      "id": "live-03",
+      "score": 1.0,
+      "matchedTerms": [
+        "atomic",
+        "findoneandupdate",
+        "payloadversion"
+      ],
+      "latencyMs": 814,
+      "tokens": 81,
+      "model": "gemini-3.5-flash-lite",
+      "status": "ok"
+    }
+  ]
+}

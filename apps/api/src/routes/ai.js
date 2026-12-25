@@ -1,10 +1,13 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import { Router } from 'express';
 import { SOCKET_EVENTS, hasPermission } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { Project, WorkItem } from '../models/engineering.js';
+import { ProceduralPolicy, isReusablePolicyNote } from '../models/proceduralPolicy.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
 import { AppError, Errors } from '../utils/errors.js';
@@ -679,10 +682,103 @@ aiRouter.post('/actions/:actionId/reject', requirePermission('ai:approve_standar
       ip: req.ip,
     });
 
+    // Closed-loop procedural learning: stage a candidate policy ONLY (never auto-activate)
+    let candidatePolicy = null;
+    if (isReusablePolicyNote(req.body?.note)) {
+      candidatePolicy = await ProceduralPolicy.create({
+        orgId: req.tenant.orgId,
+        workspaceId: action.workspaceId || null,
+        originatingActionId: action._id,
+        createdByUserId: req.auth.userId,
+        ruleText: String(req.body.note).trim().slice(0, 500),
+        contextTags: [action.actionType],
+        status: 'candidate',
+        version: 1,
+      });
+    }
+
     emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_UPDATED, action);
     emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_UPDATED, action);
-    res.json({ data: action });
+    res.json({ data: action, candidatePolicy });
   } catch (err) {
     next(err);
   }
+});
+
+// ---- Closed-Loop Procedural Learning Policies ----
+aiRouter.get('/policies', requirePermission('ai:invoke'), async (req, res, next) => {
+  try {
+    const filter = { orgId: req.tenant.orgId };
+    if (req.query.status) filter.status = req.query.status;
+    if (req.query.workspaceId) filter.workspaceId = req.query.workspaceId;
+    const policies = await ProceduralPolicy.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+    res.json({ data: policies });
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.post('/policies/:policyId/confirm', requirePermission('ai:approve_high_risk'), async (req, res, next) => {
+  try {
+    const policy = await ProceduralPolicy.findOneAndUpdate(
+      { _id: req.params.policyId, orgId: req.tenant.orgId, status: 'candidate' },
+      {
+        $set: {
+          status: 'active',
+          approvedByUserId: req.auth.userId,
+          reviewedAt: new Date(),
+          ...(req.body?.ruleText ? { ruleText: String(req.body.ruleText).trim().slice(0, 500) } : {}),
+        },
+        $inc: { version: 1 },
+      },
+      { new: true }
+    );
+    if (!policy) throw Errors.notFound('Candidate procedural policy');
+
+    await writeAuditLog({
+      orgId: req.tenant.orgId,
+      actorType: 'user',
+      actorId: req.auth.userId,
+      action: 'ai.policy.confirmed',
+      resourceType: 'procedural_policy',
+      resourceId: policy._id.toString(),
+      traceId: req.requestId,
+      metadata: { originatingActionId: policy.originatingActionId },
+      ip: req.ip,
+    });
+    res.json({ data: policy });
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.delete('/policies/:policyId', requirePermission('ai:approve_high_risk'), async (req, res, next) => {
+  try {
+    const deleted = await ProceduralPolicy.findOneAndDelete({
+      _id: req.params.policyId,
+      orgId: req.tenant.orgId,
+    });
+    if (!deleted) throw Errors.notFound('Procedural policy');
+    res.json({ ok: true, id: deleted._id });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---- AI Evaluation Reports (deterministic CI + optional nightly live Gemini) ----
+aiRouter.get('/evaluations', requirePermission('ai:invoke'), async (_req, res) => {
+  const readJsonIfExists = (relPath) => {
+    try {
+      const full = path.resolve(process.cwd(), relPath);
+      if (!fs.existsSync(full)) return null;
+      return JSON.parse(fs.readFileSync(full, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const deterministic =
+    readJsonIfExists('../../docs/eval-report-v1.json') || readJsonIfExists('docs/eval-report-v1.json');
+  const live =
+    readJsonIfExists('../../docs/live-eval-report.json') || readJsonIfExists('docs/live-eval-report.json');
+  res.json({ data: { deterministic, live } });
 });

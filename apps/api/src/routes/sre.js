@@ -4,6 +4,7 @@ import { SOCKET_EVENTS } from '@opspilot/shared';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { AIActionRequest, computePayloadHash } from './ai.js';
+import { TraceSpan } from '../models/traceSpan.js';
 import { Incident, Release } from './ops.js';
 import { PullRequest, Repository } from '../models/github.js';
 import { env } from '../config/env.js';
@@ -346,6 +347,32 @@ sreRouter.post('/alerts/ingest', requirePermission('incident:manage'), async (re
         productionChangesApplied: false,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---- Visual Trace Explorer API ----
+sreRouter.get('/traces', requirePermission('project:read'), async (req, res, next) => {
+  try {
+    const orgId = String(req.tenant.orgId);
+    const spans = await TraceSpan.find({ orgId })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    res.json({ data: spans });
+  } catch (err) {
+    next(err);
+  }
+});
+
+sreRouter.get('/traces/:traceId', requirePermission('project:read'), async (req, res, next) => {
+  try {
+    const orgId = String(req.tenant.orgId);
+    const spans = await TraceSpan.find({ orgId, traceId: req.params.traceId })
+      .sort({ createdAt: 1 })
+      .lean();
+    res.json({ data: { traceId: req.params.traceId, spans } });
   } catch (err) {
     next(err);
   }
