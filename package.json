@@ -1,0 +1,27 @@
+{
+  "name": "opspilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpsPilot — AI-native Engineering Operations and Autonomous Intelligence Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @opspilot/shared",
+    "build:api": "npm run build -w @opspilot/api",
+    "build": "npm run build:shared && npm run build:api",
+    "dev:api": "npm run dev -w @opspilot/api",
+    "test:api": "npm run test -w @opspilot/api",
+    "typecheck:shared": "npm run typecheck -w @opspilot/shared",
+    "typecheck:api": "npm run typecheck -w @opspilot/api",
+    "typecheck": "npm run typecheck:shared && npm run typecheck:api",
+    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker/docker-compose.yml down"
+  }
+}
