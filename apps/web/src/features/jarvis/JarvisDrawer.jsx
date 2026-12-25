@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useAuthStore } from '@/store/useAuthStore';
 import { JarvisComposer } from './JarvisComposer.jsx';
 import { JarvisHeader } from './JarvisHeader.jsx';
+import { JarvisRuntimeProvider } from './JarvisRuntimeProvider.jsx';
 import { useJarvisStore } from './JarvisStore.js';
 import { JarvisThread } from './JarvisThread.jsx';
 
@@ -13,7 +14,14 @@ import { JarvisThread } from './JarvisThread.jsx';
 export function JarvisDrawer() {
   const open = useAuthStore((s) => s.jarvisOpen);
   const setOpen = useAuthStore((s) => s.setJarvisOpen);
+  const orgId = useAuthStore((s) => s.orgId);
+  const activeProjectId = useAuthStore((s) => s.activeProjectId);
   const width = useJarvisStore((s) => s.width);
+  const resetForTenant = useJarvisStore((s) => s.resetForTenant);
+
+  useEffect(() => {
+    resetForTenant(`${orgId || 'none'}:${activeProjectId || 'all'}`);
+  }, [orgId, activeProjectId, resetForTenant]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -40,9 +48,11 @@ export function JarvisDrawer() {
           style={{ width: `min(100vw, ${width}px)` }}
           className="fixed bottom-0 right-0 top-0 z-50 flex flex-col border-l border-accent-cyan/20 bg-surface/95 backdrop-blur-xl shadow-2xl"
         >
-          <JarvisHeader onClose={() => setOpen(false)} />
-          <JarvisThread />
-          <JarvisComposer />
+          <JarvisRuntimeProvider>
+            <JarvisHeader onClose={() => setOpen(false)} />
+            <JarvisThread />
+            <JarvisComposer />
+          </JarvisRuntimeProvider>
         </motion.aside>
       )}
     </AnimatePresence>

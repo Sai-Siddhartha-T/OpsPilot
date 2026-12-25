@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { io } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@opspilot/shared';
+import { useJarvisStore } from '@/features/jarvis/JarvisStore.js';
 import { useAuthStore } from '@/store/useAuthStore';
 
 /**
@@ -41,6 +42,20 @@ export function useRealtimeEvents() {
         }
         return { data: record };
       });
+      // Synchronize correlated chat toolCall status without conflating approved with executed
+      if (record.status) {
+        const resultPayload =
+          record.status === 'executed' || record.status === 'failed'
+            ? {
+                decisionStatus: 'approved',
+                executionStatus: record.status,
+                executionResult: record.executionResult || null,
+              }
+            : undefined;
+        useJarvisStore
+          .getState()
+          .syncToolCallStatusByRequestId(record._id, record.status, resultPayload);
+      }
       void queryClient.invalidateQueries({ queryKey: ['approvals', orgId] });
       void queryClient.invalidateQueries({ queryKey: ['ai'] });
     };

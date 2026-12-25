@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/useAuthStore';
 import { approvalApi } from './approvalApi.js';
 
-export function useApprovals(status) {
+export function useApprovals(status, workspaceId = null) {
   const orgId = useAuthStore((s) => s.orgId);
   return useQuery({
-    queryKey: ['approvals', orgId, status || 'all'],
-    queryFn: () => approvalApi.list(status),
+    queryKey: workspaceId
+      ? ['approvals', orgId, workspaceId, status || 'all']
+      : ['approvals', orgId, status || 'all'],
+    queryFn: () => approvalApi.list(status, workspaceId),
     enabled: Boolean(orgId),
     staleTime: 10_000,
   });

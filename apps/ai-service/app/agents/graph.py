@@ -1,7 +1,9 @@
 import asyncio
 import time
 from typing import Any, TypedDict
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 from app.agents.memory import retrieve_memory, store_memory
 from app.providers.factory import get_llm_provider
 
@@ -84,6 +86,9 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
 class AgentState(TypedDict, total=False):
     org_id: str
     workspace_id: str | None
+    thread_id: str | None
+    run_id: str | None
+    message_id: str | None
     prompt: str
     requested_agent: str | None
     collaborative: bool
@@ -100,6 +105,8 @@ class AgentState(TypedDict, total=False):
     total_tokens: int
     estimated_cost_usd: float
     proposed_actions: list[dict[str, Any]]
+    human_decision: dict[str, Any] | None
+    execution_status: str | None
 
 
 def classify_agent(prompt: str, requested_agent: str | None = None) -> str:
@@ -338,14 +345,60 @@ async def specialists_parallel_node(state: AgentState) -> AgentState:
     }
 
 
-def build_agent_graph():
+def hitl_gate_node(state: AgentState) -> AgentState:
+    """Pauses the checkpointed LangGraph run via interrupt() when actions require human approval."""
+    proposed = state.get("proposed_actions") or []
+    if not proposed:
+        return {"execution_status": "completed"}
+
+    decision = interrupt(
+        {
+            "threadId": state.get("thread_id"),
+            "runId": state.get("run_id"),
+            "messageId": state.get("message_id"),
+            "proposedActions": proposed,
+        }
+    )
+    decision_dict = decision if isinstance(decision, dict) else {"status": str(decision)}
+    events = list(state.get("events", []))
+    events.append(
+        {
+            "node": "hitl_gate",
+            "status": f"resumed_{decision_dict.get('status', 'decided')}",
+            "actorId": decision_dict.get("actorId"),
+        }
+    )
+    return {
+        "human_decision": decision_dict,
+        "execution_status": decision_dict.get("status", "decided"),
+        "events": events,
+    }
+
+
+def build_agent_graph(*, with_checkpointer: bool = False):
     builder = StateGraph(AgentState)
     builder.add_node("supervisor", supervisor_node)
     builder.add_node("specialists", specialists_parallel_node)
     builder.add_edge(START, "supervisor")
     builder.add_edge("supervisor", "specialists")
+    if with_checkpointer:
+        builder.add_node("hitl_gate", hitl_gate_node)
+        builder.add_edge("specialists", "hitl_gate")
+        builder.add_edge("hitl_gate", END)
+        return builder.compile(checkpointer=MemorySaver())
     builder.add_edge("specialists", END)
     return builder.compile()
 
 
-agent_graph = build_agent_graph()
+agent_graph = build_agent_graph(with_checkpointer=False)
+agent_checkpoint_graph = build_agent_graph(with_checkpointer=True)
+
+
+async def resume_agent_graph(
+    *,
+    thread_id: str,
+    decision: dict[str, Any],
+) -> dict[str, Any]:
+    """Resumes an interrupted LangGraph thread using Command(resume=decision)."""
+    config = {"configurable": {"thread_id": thread_id}}
+    return await agent_checkpoint_graph.ainvoke(Command(resume=decision), config=config)

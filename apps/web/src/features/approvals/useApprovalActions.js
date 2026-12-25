@@ -17,8 +17,8 @@ export function useApprovalActions() {
   };
 
   const approveMutation = useMutation({
-    mutationFn: ({ id, payloadVersion, note }) =>
-      approvalApi.approve({ id, payloadVersion, note }),
+    mutationFn: ({ id, payloadVersion, payloadHash, note }) =>
+      approvalApi.approve({ id, payloadVersion, payloadHash, note }),
     onSuccess: (res) => {
       syncRecord(res.data);
       if (res.data?.status === 'executed') {

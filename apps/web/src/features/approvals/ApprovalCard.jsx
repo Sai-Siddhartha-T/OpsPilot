@@ -35,6 +35,7 @@ export function ApprovalCard({ action: initialAction, compact = false }) {
       approveMutation.mutate({
         id: action._id,
         payloadVersion: action.payloadVersion ?? 1,
+        payloadHash: action.payloadHash,
       });
     }
   };
@@ -138,6 +139,7 @@ export function ApprovalCard({ action: initialAction, compact = false }) {
             approveMutation.mutate({
               id: action._id,
               payloadVersion: action.payloadVersion ?? 1,
+              payloadHash: action.payloadHash,
               note,
             });
           }

@@ -1,8 +1,17 @@
+import asyncio
+import uuid
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from app.agents.coder_graph import CODER_TOOL_DECLARATIONS, coder_graph
-from app.agents.graph import AGENT_SPECS, agent_graph
+from app.agents.graph import (
+    AGENT_SPECS,
+    agent_checkpoint_graph,
+    agent_graph,
+    resume_agent_graph,
+)
+from app.agents.sse_normalizer import format_heartbeat, format_sse_frame, make_event
 from app.agents.memory import retrieve_memory
 from app.config import settings
 from app.ml.pipeline import run_all_forecasts
@@ -52,11 +61,24 @@ class SearchRequest(BaseModel):
 class AgentRunRequest(BaseModel):
     org_id: str = Field(..., min_length=1)
     workspace_id: str | None = None
+    thread_id: str | None = None
+    run_id: str | None = None
+    message_id: str | None = None
     prompt: str = Field(..., min_length=1, max_length=8000)
     requested_agent: str | None = None
     collaborative: bool = False
     llm_provider: str | None = None
     context: str | None = None
+
+
+class AgentResumeRequest(BaseModel):
+    org_id: str = Field(..., min_length=1)
+    thread_id: str = Field(..., min_length=1)
+    run_id: str | None = None
+    message_id: str | None = None
+    decision: str = Field(..., min_length=1)  # approved | rejected
+    actor_id: str | None = None
+    note: str | None = None
 
 
 @app.get("/v1/agents")
@@ -102,6 +124,232 @@ async def run_agent(req: AgentRunRequest) -> dict:
         "events": final_state.get("events", []),
         "proposedActions": final_state.get("proposed_actions", []),
     }
+
+
+@app.post("/v1/agents/stream", dependencies=[Depends(verify_internal_token)])
+async def stream_agent(req: AgentRunRequest):
+    thread_id = req.thread_id or f"thread_{uuid.uuid4().hex[:12]}"
+    run_id = req.run_id or f"run_{uuid.uuid4().hex[:12]}"
+    message_id = req.message_id or f"msg_{uuid.uuid4().hex[:12]}"
+
+    async def event_generator():
+        yield format_sse_frame(
+            make_event(
+                "run.started",
+                thread_id=thread_id,
+                run_id=run_id,
+                message_id=message_id,
+                data={"prompt": req.prompt[:120]},
+            )
+        )
+        yield format_sse_frame(
+            make_event(
+                "agent.status",
+                thread_id=thread_id,
+                run_id=run_id,
+                message_id=message_id,
+                data={"node": "supervisor", "status": "routing", "message": "Routing request to specialized agent(s)..."},
+            )
+        )
+
+        try:
+            config = {"configurable": {"thread_id": thread_id}}
+            initial_input = {
+                "org_id": req.org_id,
+                "workspace_id": req.workspace_id,
+                "thread_id": thread_id,
+                "run_id": run_id,
+                "message_id": message_id,
+                "prompt": req.prompt,
+                "requested_agent": req.requested_agent,
+                "collaborative": req.collaborative,
+                "llm_provider": req.llm_provider,
+                "context": req.context,
+                "events": [],
+            }
+
+            interrupted_payload = None
+            last_state: dict = {}
+
+            async for chunk in agent_checkpoint_graph.astream(
+                initial_input,
+                config=config,
+                stream_mode="updates",
+            ):
+                if isinstance(chunk, dict) and "__interrupt__" in chunk:
+                    raw_interrupts = chunk.get("__interrupt__") or []
+                    if raw_interrupts:
+                        first = raw_interrupts[0]
+                        interrupted_payload = getattr(first, "value", first)
+                    continue
+
+                if not isinstance(chunk, dict):
+                    continue
+
+                for node_name, update in chunk.items():
+                    if not isinstance(update, dict):
+                        continue
+                    last_state.update(update)
+
+                    if node_name == "supervisor":
+                        selected = update.get("selected_agent")
+                        yield format_sse_frame(
+                            make_event(
+                                "agent.status",
+                                thread_id=thread_id,
+                                run_id=run_id,
+                                message_id=message_id,
+                                data={
+                                    "node": "supervisor",
+                                    "status": "routed",
+                                    "selectedAgent": selected,
+                                    "targetAgents": update.get("target_agents", []),
+                                    "agentTitle": AGENT_SPECS.get(selected or "", {}).get("title"),
+                                    "events": update.get("events", []),
+                                },
+                            )
+                        )
+                    elif node_name == "specialists":
+                        yield format_sse_frame(
+                            make_event(
+                                "agent.status",
+                                thread_id=thread_id,
+                                run_id=run_id,
+                                message_id=message_id,
+                                data={
+                                    "node": "specialists",
+                                    "status": "completed",
+                                    "events": update.get("events", []),
+                                    "selectedAgent": last_state.get("selected_agent"),
+                                    "agentTitle": AGENT_SPECS.get(
+                                        last_state.get("selected_agent") or "", {}
+                                    ).get("title"),
+                                },
+                            )
+                        )
+                        full_text = update.get("response") or ""
+                        chunk_size = 80
+                        for i in range(0, len(full_text), chunk_size):
+                            yield format_sse_frame(
+                                make_event(
+                                    "message.delta",
+                                    thread_id=thread_id,
+                                    run_id=run_id,
+                                    message_id=message_id,
+                                    data={"delta": full_text[i : i + chunk_size]},
+                                )
+                            )
+                            await asyncio.sleep(0)
+
+            yield format_heartbeat()
+
+            if interrupted_payload:
+                proposed = (
+                    interrupted_payload.get("proposedActions", [])
+                    if isinstance(interrupted_payload, dict)
+                    else []
+                )
+                for idx, action in enumerate(proposed):
+                    tool_call_id = f"tc_{uuid.uuid4().hex[:10]}"
+                    yield format_sse_frame(
+                        make_event(
+                            "tool.started",
+                            thread_id=thread_id,
+                            run_id=run_id,
+                            message_id=message_id,
+                            data={
+                                "toolCallId": tool_call_id,
+                                "toolName": "request_human_approval",
+                                "index": idx,
+                            },
+                        )
+                    )
+                    yield format_sse_frame(
+                        make_event(
+                            "approval.required",
+                            thread_id=thread_id,
+                            run_id=run_id,
+                            message_id=message_id,
+                            data={
+                                "toolCallId": tool_call_id,
+                                "proposal": action,
+                            },
+                        )
+                    )
+                yield format_sse_frame(
+                    make_event(
+                        "run.interrupted",
+                        thread_id=thread_id,
+                        run_id=run_id,
+                        message_id=message_id,
+                        data={"reason": "human_approval_required", "count": len(proposed)},
+                    )
+                )
+
+            yield format_sse_frame(
+                make_event(
+                    "run.completed",
+                    thread_id=thread_id,
+                    run_id=run_id,
+                    message_id=message_id,
+                    data={
+                        "selectedAgent": last_state.get("selected_agent"),
+                        "targetAgents": last_state.get("target_agents", []),
+                        "agentTitle": AGENT_SPECS.get(
+                            last_state.get("selected_agent") or "", {}
+                        ).get("title"),
+                        "agentMessages": last_state.get("agent_messages", []),
+                        "response": last_state.get("response", ""),
+                        "provider": last_state.get("provider"),
+                        "model": last_state.get("model"),
+                        "totalLatencyMs": last_state.get("total_latency_ms", 0),
+                        "totalTokens": last_state.get("total_tokens", 0),
+                        "estimatedCostUsd": last_state.get("estimated_cost_usd", 0.0),
+                        "events": last_state.get("events", []),
+                        "interrupted": bool(interrupted_payload),
+                    },
+                )
+            )
+        except Exception as exc:
+            yield format_sse_frame(
+                make_event(
+                    "run.failed",
+                    thread_id=thread_id,
+                    run_id=run_id,
+                    message_id=message_id,
+                    data={"message": str(exc)[:240]},
+                )
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@app.post("/v1/agents/resume", dependencies=[Depends(verify_internal_token)])
+async def resume_agent(req: AgentResumeRequest) -> dict:
+    try:
+        final_state = await resume_agent_graph(
+            thread_id=req.thread_id,
+            decision={
+                "status": req.decision,
+                "actorId": req.actor_id,
+                "note": req.note,
+            },
+        )
+        return {
+            "ok": True,
+            "threadId": req.thread_id,
+            "executionStatus": final_state.get("execution_status", req.decision),
+            "events": final_state.get("events", []),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail=f"Unable to resume thread: {exc}") from exc
 
 
 class CoderPlanRequest(BaseModel):

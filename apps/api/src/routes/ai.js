@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { Router } from 'express';
 import { SOCKET_EVENTS, hasPermission } from '@opspilot/shared';
@@ -7,6 +8,41 @@ import { Project, WorkItem } from '../models/engineering.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
 import { AppError, Errors } from '../utils/errors.js';
+
+function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+}
+
+export function computePayloadHash(payload) {
+  return crypto.createHash('sha256').update(canonicalJson(payload ?? {})).digest('hex');
+}
+
+async function notifyLangGraphResume({ orgId, threadId, decision, actorId, note }) {
+  if (!threadId) return null;
+  try {
+    const res = await fetch(`${env.AI_SERVICE_URL}/v1/agents/resume`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-service-token': env.AI_SERVICE_TOKEN,
+      },
+      body: JSON.stringify({
+        org_id: String(orgId),
+        thread_id: threadId,
+        decision,
+        actor_id: actorId ? String(actorId) : null,
+        note: note || null,
+      }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
 
 const agentRunSchema = new mongoose.Schema(
   {
@@ -33,8 +69,14 @@ agentRunSchema.index({ orgId: 1, createdAt: -1 });
 const aiActionSchema = new mongoose.Schema(
   {
     orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
+    workspaceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Workspace', default: null },
     runId: { type: mongoose.Schema.Types.ObjectId, ref: 'AgentRun', default: null },
+    threadId: { type: String, default: null },
+    streamRunId: { type: String, default: null },
+    messageId: { type: String, default: null },
+    toolCallId: { type: String, default: null },
     requestedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    requestedByAgent: { type: String, default: null },
     actionType: { type: String, required: true },
     riskLevel: {
       type: String,
@@ -47,6 +89,7 @@ const aiActionSchema = new mongoose.Schema(
     previousPayload: { type: mongoose.Schema.Types.Mixed, default: null },
     payload: { type: mongoose.Schema.Types.Mixed, default: {} },
     payloadVersion: { type: Number, default: 1 },
+    payloadHash: { type: String, default: null },
     version: { type: Number, default: 1 },
     expiresAt: { type: Date, default: null },
     status: {
@@ -95,6 +138,7 @@ aiRouter.get('/actions', requirePermission('ai:invoke'), async (req, res, next) 
   try {
     const filter = { orgId: req.tenant.orgId };
     if (req.query.status) filter.status = req.query.status;
+    if (req.query.workspaceId) filter.workspaceId = req.query.workspaceId;
     const actions = await AIActionRequest.find(filter)
       .sort({ createdAt: -1 })
       .limit(50)
@@ -124,9 +168,28 @@ aiRouter.post('/stream', requirePermission('ai:invoke'), async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
 
-  const sendEvent = (event, data) => {
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const upstreamController = new AbortController();
+  let clientClosed = false;
+  req.on('close', () => {
+    clientClosed = true;
+    upstreamController.abort();
+  });
+
+  const writeNormalized = (envelope) => {
+    if (clientClosed) return;
+    if (envelope.eventId) {
+      res.write(`id: ${envelope.eventId}\n`);
+    }
+    res.write(`event: ${envelope.type}\ndata: ${JSON.stringify(envelope)}\n\n`);
   };
+
+  const heartbeat = setInterval(() => {
+    if (!clientClosed) res.write(': ping\n\n');
+  }, 15000);
+
+  const threadId = req.body?.threadId || `thread_${crypto.randomBytes(6).toString('hex')}`;
+  const runId = req.body?.runId || `run_${crypto.randomBytes(6).toString('hex')}`;
+  const messageId = req.body?.messageId || `msg_${crypto.randomBytes(6).toString('hex')}`;
 
   try {
     const {
@@ -136,16 +199,23 @@ aiRouter.post('/stream', requirePermission('ai:invoke'), async (req, res) => {
       workspaceId = null,
       llmProvider = null,
       projectId = null,
+      context = null,
     } = req.body ?? {};
     if (!prompt || !String(prompt).trim()) {
-      sendEvent('error', { message: 'prompt is required' });
+      writeNormalized({
+        version: 1,
+        eventId: `evt_${crypto.randomBytes(6).toString('hex')}`,
+        type: 'run.failed',
+        threadId,
+        runId,
+        messageId,
+        data: { message: 'prompt is required' },
+      });
       res.end();
       return;
     }
 
-    sendEvent('status', { node: 'supervisor', status: 'routing', message: 'Routing request to specialized agent(s)...' });
-
-    const aiRes = await fetch(`${env.AI_SERVICE_URL}/v1/agents/run`, {
+    const aiRes = await fetch(`${env.AI_SERVICE_URL}/v1/agents/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -154,74 +224,164 @@ aiRouter.post('/stream', requirePermission('ai:invoke'), async (req, res) => {
       body: JSON.stringify({
         org_id: req.tenant.orgId,
         workspace_id: workspaceId || null,
+        thread_id: threadId,
+        run_id: runId,
+        message_id: messageId,
         prompt: String(prompt).trim(),
         requested_agent: requestedAgent || null,
         collaborative: Boolean(collaborative),
         llm_provider: llmProvider || null,
+        context: context || null,
       }),
+      signal: upstreamController.signal,
     });
 
-    if (!aiRes.ok) {
-      const detail = await aiRes.text();
-      sendEvent('error', { message: `AI Service error: ${detail.slice(0, 180)}` });
+    if (!aiRes.ok || !aiRes.body) {
+      const detail = await aiRes.text().catch(() => '');
+      writeNormalized({
+        version: 1,
+        eventId: `evt_${crypto.randomBytes(6).toString('hex')}`,
+        type: 'run.failed',
+        threadId,
+        runId,
+        messageId,
+        data: { message: `AI Service error: ${detail.slice(0, 180) || aiRes.status}` },
+      });
       res.end();
       return;
     }
 
-    const result = await aiRes.json();
-    const run = await AgentRun.create({
-      orgId: req.tenant.orgId,
-      userId: req.auth.userId,
-      prompt: String(prompt).trim(),
-      selectedAgent: result.selectedAgent || 'engineering_manager',
-      targetAgents: result.targetAgents || [result.selectedAgent || 'engineering_manager'],
-      agentTitle: result.agentTitle,
-      agentMessages: result.agentMessages || [],
-      response: result.response || '',
-      provider: result.provider || null,
-      model: result.model || null,
-      totalLatencyMs: result.totalLatencyMs || 0,
-      totalTokens: result.totalTokens || 0,
-      estimatedCostUsd: result.estimatedCostUsd || 0,
-      events: result.events || [],
-      traceId: req.requestId,
-    });
-
-    sendEvent('trace', { events: run.events, selectedAgent: run.selectedAgent, agentTitle: run.agentTitle });
-
-    const fullText = run.response || '';
-    const chunkSize = 80;
-    for (let i = 0; i < fullText.length; i += chunkSize) {
-      sendEvent('token', { delta: fullText.slice(i, i + chunkSize) });
-    }
-
+    const reader = aiRes.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
     const createdActions = [];
-    for (const proposed of result.proposedActions || []) {
-      const actionDoc = await AIActionRequest.create({
-        orgId: req.tenant.orgId,
-        runId: run._id,
-        requestedByUserId: req.auth.userId,
-        actionType: proposed.actionType,
-        riskLevel: proposed.riskLevel || 'standard',
-        title: proposed.title,
-        rationale: proposed.rationale || '',
-        targetResource: proposed.targetResource || (projectId ? `project:${projectId}` : null),
-        payload: { ...(proposed.payload || {}), projectId },
-        payloadVersion: 1,
-        version: 1,
-        status: 'pending_approval',
-      });
-      createdActions.push(actionDoc);
-      emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, actionDoc);
-      emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, actionDoc);
-      sendEvent('approval', actionDoc);
-    }
 
-    sendEvent('done', { run, proposedActions: createdActions });
+    const processFrame = async (rawFrame) => {
+      const lines = rawFrame.split(/\r?\n/);
+      let eventType = '';
+      const dataLines = [];
+      for (const line of lines) {
+        if (!line || line.startsWith(':')) continue;
+        if (line.startsWith('event:')) eventType = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+      }
+      if (dataLines.length === 0) return;
+
+      let envelope;
+      try {
+        envelope = JSON.parse(dataLines.join('\n'));
+      } catch {
+        return;
+      }
+      envelope.version = envelope.version || 1;
+      envelope.type = envelope.type || eventType || 'message';
+      envelope.threadId = envelope.threadId || threadId;
+      envelope.runId = envelope.runId || runId;
+      envelope.messageId = envelope.messageId || messageId;
+
+      if (envelope.type === 'approval.required') {
+        const proposed = envelope.data?.proposal || {};
+        const mergedPayload = { ...(proposed.payload || {}), projectId };
+        const actionDoc = await AIActionRequest.create({
+          orgId: req.tenant.orgId,
+          workspaceId: workspaceId || null,
+          threadId: envelope.threadId,
+          streamRunId: envelope.runId,
+          messageId: envelope.messageId,
+          toolCallId: envelope.data?.toolCallId || null,
+          requestedByUserId: req.auth.userId,
+          requestedByAgent: proposed.agent || requestedAgent || null,
+          actionType: proposed.actionType || 'workitem.create',
+          riskLevel: proposed.riskLevel || 'standard',
+          title: proposed.title || 'AI Action Approval Required',
+          rationale: proposed.rationale || '',
+          targetResource: proposed.targetResource || (projectId ? `project:${projectId}` : null),
+          payload: mergedPayload,
+          payloadVersion: 1,
+          payloadHash: computePayloadHash(mergedPayload),
+          version: 1,
+          status: 'pending_approval',
+        });
+        createdActions.push(actionDoc);
+
+        // Persist BEFORE broadcasting so every client can immediately fetch it
+        emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, actionDoc);
+        emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, actionDoc);
+
+        writeNormalized({
+          ...envelope,
+          data: {
+            requestId: String(actionDoc._id),
+            toolCallId: envelope.data?.toolCallId || null,
+            actionType: actionDoc.actionType,
+            riskLevel: actionDoc.riskLevel,
+            summary: actionDoc.title,
+            targetResource: actionDoc.targetResource,
+            payloadVersion: actionDoc.payloadVersion,
+            action: actionDoc,
+          },
+        });
+        return;
+      }
+
+      if (envelope.type === 'run.completed') {
+        const runData = envelope.data || {};
+        const run = await AgentRun.create({
+          orgId: req.tenant.orgId,
+          userId: req.auth.userId,
+          prompt: String(prompt).trim(),
+          selectedAgent: runData.selectedAgent || 'engineering_manager',
+          targetAgents: runData.targetAgents || [runData.selectedAgent || 'engineering_manager'],
+          agentTitle: runData.agentTitle,
+          agentMessages: runData.agentMessages || [],
+          response: runData.response || '',
+          provider: runData.provider || null,
+          model: runData.model || null,
+          totalLatencyMs: runData.totalLatencyMs || 0,
+          totalTokens: runData.totalTokens || 0,
+          estimatedCostUsd: runData.estimatedCostUsd || 0,
+          events: runData.events || [],
+          traceId: req.requestId,
+        });
+        writeNormalized({
+          ...envelope,
+          data: { ...runData, persistedRunId: String(run._id), proposedCount: createdActions.length },
+        });
+        return;
+      }
+
+      writeNormalized(envelope);
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() || '';
+      for (const frame of parts) {
+        await processFrame(frame);
+      }
+    }
+    if (buffer.trim()) {
+      await processFrame(buffer);
+    }
   } catch (err) {
-    sendEvent('error', { message: err.message || 'Streaming failed' });
+    if (!clientClosed && err.name !== 'AbortError') {
+      writeNormalized({
+        version: 1,
+        eventId: `evt_${crypto.randomBytes(6).toString('hex')}`,
+        type: 'run.failed',
+        threadId,
+        runId,
+        messageId,
+        data: { message: err.message || 'Streaming failed' },
+      });
+    }
   } finally {
-    res.end();
+    clearInterval(heartbeat);
+    if (!clientClosed) res.end();
   }
 });
 
@@ -317,43 +477,74 @@ aiRouter.post('/run', requirePermission('ai:invoke'), async (req, res, next) => 
 
 aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
   try {
-    const action = await AIActionRequest.findOne({
+    const existing = await AIActionRequest.findOne({
       _id: req.params.actionId,
       orgId: req.tenant.orgId,
     });
-    if (!action) throw Errors.notFound('AI action request');
-    if (action.status !== 'pending_approval') {
-      throw Errors.conflict(`Action is already ${action.status}`);
-    }
-    if (action.expiresAt && action.expiresAt.getTime() < Date.now()) {
-      action.status = 'expired';
-      action.version = (action.version || 1) + 1;
-      await action.save();
-      emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_UPDATED, action);
-      throw Errors.conflict('Approval request has expired');
-    }
-    if (
-      req.body?.payloadVersion !== undefined &&
-      Number(req.body.payloadVersion) !== Number(action.payloadVersion || 1)
-    ) {
-      throw Errors.conflict(
-        `Stale payloadVersion (${req.body.payloadVersion} != ${action.payloadVersion || 1}); refresh before approving`
-      );
-    }
+    if (!existing) throw Errors.notFound('AI action request');
 
-    const isHighRisk = ['high_risk', 'high', 'critical'].includes(action.riskLevel);
+    const isHighRisk = ['high_risk', 'high', 'critical'].includes(existing.riskLevel);
     const requiredPerm = isHighRisk ? 'ai:approve_high_risk' : 'ai:approve_standard';
     if (!hasPermission(req.tenant.role, requiredPerm)) {
       throw Errors.forbidden(`Missing required permission: ${requiredPerm}`);
     }
 
-    // Mark approval decision separately before execution
-    action.reviewedByUserId = req.auth.userId;
-    action.reviewedAt = new Date();
-    action.reviewNote = req.body?.note || null;
-    action.status = 'executing';
-    action.version = (action.version || 1) + 1;
-    await action.save();
+    if (existing.expiresAt && existing.expiresAt.getTime() < Date.now()) {
+      const expired = await AIActionRequest.findOneAndUpdate(
+        { _id: existing._id, orgId: req.tenant.orgId, status: 'pending_approval' },
+        { $set: { status: 'expired' }, $inc: { version: 1 } },
+        { new: true }
+      );
+      if (expired) {
+        emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_UPDATED, expired);
+      }
+      throw Errors.conflict('Approval request has expired');
+    }
+
+    const expectedVersion =
+      req.body?.payloadVersion !== undefined ? Number(req.body.payloadVersion) : null;
+    if (expectedVersion !== null && expectedVersion !== Number(existing.payloadVersion || 1)) {
+      throw Errors.conflict(
+        `Stale payloadVersion (${expectedVersion} != ${existing.payloadVersion || 1}); refresh before approving`
+      );
+    }
+    if (req.body?.payloadHash && existing.payloadHash && req.body.payloadHash !== existing.payloadHash) {
+      throw Errors.conflict('Payload hash mismatch; refresh before approving');
+    }
+
+    // Atomic conditional transition guarantees exactly one concurrent approver wins
+    const atomicFilter = {
+      _id: existing._id,
+      orgId: req.tenant.orgId,
+      status: 'pending_approval',
+    };
+    if (expectedVersion !== null) {
+      atomicFilter.payloadVersion = expectedVersion;
+    }
+
+    const action = await AIActionRequest.findOneAndUpdate(
+      atomicFilter,
+      {
+        $set: {
+          status: 'executing',
+          reviewedByUserId: req.auth.userId,
+          reviewedAt: new Date(),
+          reviewNote: req.body?.note || null,
+        },
+        $inc: { version: 1 },
+      },
+      { new: true }
+    );
+    if (!action) {
+      const latest = await AIActionRequest.findOne({
+        _id: req.params.actionId,
+        orgId: req.tenant.orgId,
+      }).lean();
+      throw Errors.conflict(
+        latest ? `Action is already ${latest.status}` : 'Action is no longer pending approval'
+      );
+    }
+
     emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_EXECUTION_STARTED, action);
 
     let executionResult = { note: 'Approved; external executor pending' };
@@ -411,6 +602,17 @@ aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
     action.version = (action.version || 1) + 1;
     await action.save();
 
+    // Resume checkpointed LangGraph thread if one is attached
+    if (action.threadId) {
+      void notifyLangGraphResume({
+        orgId: req.tenant.orgId,
+        threadId: action.threadId,
+        decision: nextStatus,
+        actorId: req.auth.userId,
+        note: req.body?.note || null,
+      });
+    }
+
     await writeAuditLog({
       orgId: req.tenant.orgId,
       actorType: 'user',
@@ -452,6 +654,16 @@ aiRouter.post('/actions/:actionId/reject', requirePermission('ai:approve_standar
       { new: true }
     );
     if (!action) throw Errors.notFound('Pending AI action request');
+
+    if (action.threadId) {
+      void notifyLangGraphResume({
+        orgId: req.tenant.orgId,
+        threadId: action.threadId,
+        decision: 'rejected',
+        actorId: req.auth.userId,
+        note: req.body?.note || null,
+      });
+    }
 
     await writeAuditLog({
       orgId: req.tenant.orgId,
