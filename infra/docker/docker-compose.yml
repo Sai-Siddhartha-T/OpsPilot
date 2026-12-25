@@ -27,7 +27,7 @@ services:
       - AI_SERVICE_ENV=production
       - OLLAMA_BASE_URL=http://ollama:11434
     ports:
-      - "8000:8000"
+      - "8010:8000"
 
   api:
     build:
@@ -48,6 +48,9 @@ services:
       - API_PORT=4000
       - REDIS_URL=redis://redis:6379
       - AI_SERVICE_URL=http://ai-service:8000
+      - GITHUB_PRIVATE_KEY_PATH=/app/secrets/github-app.pem
+    volumes:
+      - ../../opspilot-integration.2026-12-24.private-key.pem:/app/secrets/github-app.pem:ro
     ports:
       - "4000:4000"
 

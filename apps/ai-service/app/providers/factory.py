@@ -42,7 +42,7 @@ class EmbeddingProvider(ABC):
 class GeminiProvider(LLMProvider, EmbeddingProvider):
     name = "gemini"
     default_model = "gemini-3.5-flash-lite"
-    default_embed_model = "text-embedding-004"
+    default_embed_model = "gemini-embedding-001"
 
     def __init__(self, api_key: str):
         self.api_key = api_key

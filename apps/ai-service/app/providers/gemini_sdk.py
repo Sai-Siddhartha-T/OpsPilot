@@ -44,7 +44,7 @@ class GeminiSDKClient:
     """Thin async-compatible wrapper around the official google-genai SDK."""
 
     default_model = "gemini-3.5-flash-lite"
-    default_embed_model = "text-embedding-004"
+    default_embed_model = "gemini-embedding-001"
 
     def __init__(self, api_key: str, timeout_ms: int = 60_000):
         if not GENAI_SDK_AVAILABLE:
@@ -171,13 +171,16 @@ class GeminiSDKClient:
             "sdk": "google-genai",
         }
 
-    async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+    async def embed(self, texts: list[str], model: str | None = None, output_dimensionality: int = 768) -> list[list[float]]:
         selected = model or self.default_embed_model
         vectors: list[list[float]] = []
         for text in texts:
-            res = await self._client.aio.models.embed_content(
-                model=selected,
-                contents=text,
+            res = await _with_retries(
+                lambda t=text: self._client.aio.models.embed_content(
+                    model=selected,
+                    contents=t,
+                    config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
+                )
             )
             embeddings = getattr(res, "embeddings", None) or []
             if embeddings:

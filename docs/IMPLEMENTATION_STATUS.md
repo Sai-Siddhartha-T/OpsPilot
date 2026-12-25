@@ -1,0 +1,24 @@
+# OpsPilot — Implementation Status Matrix
+
+Allowed statuses: `NOT_STARTED` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `LIVE_VERIFIED` | `BLOCKED`
+
+| Module | Files | Status | Automated Evidence | Live Evidence | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Multi-Tenant Auth & RBAC (7 roles, 23 perms) | `packages/shared/src/rbac.js`, `apps/api/src/middleware/auth.js`, `apps/api/src/routes/auth.js` | `TESTED` | `api.test.js` PASS | — | Refresh rotation & org isolation verified |
+| Projects, Sprints, Kanban, Comments | `apps/api/src/routes/engineering.js`, `apps/web/src/pages/BoardPage.jsx` | `TESTED` | `api.test.js` PASS | — | Atomic `KEY-N` numbering |
+| Socket.IO Tenant-Scoped Rooms | `apps/api/src/realtime/socket.js`, `apps/web/src/hooks/useSocket.js` | `IMPLEMENTED` | Build PASS | — | Needs live E2E socket round-trip |
+| MongoDB Atlas & Vector Index | `apps/api/src/config/db.js`, `docs/atlas-vector-index.json` | `LIVE_VERIFIED` | `api.test.js` PASS | `ping ok; vector_index status=READY` | 0 real docs indexed |
+| Redis & BullMQ | `apps/api/src/queues/githubQueue.js` | `LIVE_VERIFIED` | `github.test.js` PASS | `PING -> PONG`; live BullMQ job round-trip PASS | `opspilot-redis` healthy |
+| GitHub App Auth & Sync | `apps/api/src/services/github.js`, `apps/api/src/routes/github.js` | `LIVE_VERIFIED` | `github.test.js` PASS | Auth `"OpsPilot Integration"`, `2` repos | — |
+| GitHub Public Webhook Delivery | `apps/api/src/routes/github.js` | `TESTED` | HMAC `401` + dedup `200` PASS | Local HMAC PASS | Public HTTPS tunnel delivery pending |
+| Gemini Generation (Structured JSON) | `apps/ai-service/app/providers/gemini_sdk.py`, `factory.py` | `LIVE_VERIFIED` | `pytest` PASS | `gemini-3.5-flash-lite` in `1054ms` | IPv4 + 60s timeout + bounded retries |
+| Gemini Embeddings (`gemini-embedding-001`) | `apps/ai-service/app/providers/gemini_sdk.py` | `LIVE_VERIFIED` | `pytest` PASS | `768`-dim live vector PASS | Fixed retired `text-embedding-004` (404) |
+| Company Brain RAG | `apps/ai-service/app/rag/*`, `apps/api/src/routes/brain.js` | `IMPLEMENTED` | `test_phase4.py` PASS | Insert + cross-tenant `leakedHits=0` + cleanup PASS | Re-run with longer wait for Atlas index visibility |
+| 8-Agent LangGraph Workforce & Memory | `apps/ai-service/app/agents/graph.py`, `memory.py`, `AgentMonitorPage.jsx` | `TESTED` | `test_phase5.py`, `test_phase10.py` PASS | — | Parallel fan-out, retries, cost tracking |
+| HITL Approval Engine | `apps/api/src/routes/ai.js`, `ApprovalsPage.jsx` | `TESTED` | `ai.test.js`, `test_security_phase15.py` PASS | — | Prompt injection cannot bypass gate |
+| Autonomous Developer Workforce | `apps/api/src/services/repoTools.js`, `sandbox.js`, `coder.js`, `coder_graph.py` | `TESTED` | `coder.test.js`, `test_phase9.py` PASS | — | Stage 2 will run full disposable-repo loop |
+| Predictive ML (OLS, Z-Score, Defects, Risk) | `apps/ai-service/app/ml/pipeline.py`, `predictions.js`, `PredictionsPage.jsx` | `TESTED` | `test_phase11.py` PASS | — | Honest `insufficient_data` |
+| DevOps / SRE / SLOs / Prometheus / Commander | `apps/api/src/routes/sre.js`, `metrics.js`, `ServiceMapPage.jsx` | `TESTED` | `sre.test.js` PASS | — | — |
+| Workflow Automation Studio | `apps/api/src/routes/workflows.js`, `WorkflowStudioPage.jsx` | `TESTED` | `workflows.test.js` PASS | — | Pause/resume & RBAC tested |
+| Enterprise (FinOps, Meetings, Voice, Governance) | `apps/api/src/routes/enterprise.js`, `EnterprisePage.jsx`, `VoiceCommandButton.jsx` | `TESTED` | `enterprise.test.js` PASS | — | Consent gate & hashed API keys tested |
+| Docker Compose Full Stack | `infra/docker/docker-compose.yml` | `IMPLEMENTED` | `compose config` PASS | `opspilot-redis` healthy | Host port remapped `8010:8000` (avoids `railway-ai`); `.pem` mounted read-only |

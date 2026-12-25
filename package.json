@@ -21,6 +21,7 @@
     "test:api": "npm run test -w @opspilot/api",
     "atlas:index": "node scripts/create-atlas-vector-index.js",
     "verify:live": "node scripts/verify-integrations.js",
+    "verify:rag-queue": "node scripts/verify-rag-and-queue.js",
     "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker/docker-compose.yml down"
   }
