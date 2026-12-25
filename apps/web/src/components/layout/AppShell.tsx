@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
+  Bot,
   BrainCircuit,
   Bug,
   ChevronLeft,
@@ -25,7 +26,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useSocketSync } from '@/hooks/useSocket';
 import { Button } from '@/components/ui/primitives';
 import { CommandPalette } from '@/components/layout/CommandPalette';
-import { JarvisDrawer } from '@/components/layout/JarvisDrawer';
+import { JarvisDrawer } from '@/components/layout/JarvisDrawer.jsx';
 
 const NAV_ITEMS: Array<{
   to: string;
@@ -44,6 +45,7 @@ const NAV_ITEMS: Array<{
   { to: '/status', label: 'System Status', icon: Activity },
   { to: '/github', label: 'GitHub Intel', icon: GitBranch },
   { to: '/brain', label: 'Company Brain', icon: BrainCircuit },
+  { to: '/approvals', label: 'AI Approvals', icon: Bot },
 ];
 
 export function AppShell() {

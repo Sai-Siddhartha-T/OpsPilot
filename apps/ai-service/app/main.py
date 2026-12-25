@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+from app.agents.graph import AGENT_SPECS, agent_graph
 from app.config import settings
 from app.providers.factory import get_embedding_provider, get_llm_provider
 from app.rag.chunker import chunk_text
@@ -42,6 +43,46 @@ class SearchRequest(BaseModel):
     synthesize: bool = True
     llm_provider: str | None = None
     embedding_provider: str | None = None
+
+
+class AgentRunRequest(BaseModel):
+    org_id: str = Field(..., min_length=1)
+    prompt: str = Field(..., min_length=1, max_length=8000)
+    requested_agent: str | None = None
+    llm_provider: str | None = None
+    context: str | None = None
+
+
+@app.get("/v1/agents")
+async def list_agents() -> dict:
+    return {
+        "agents": [
+            {"id": key, "title": spec["title"]} for key, spec in AGENT_SPECS.items()
+        ]
+    }
+
+
+@app.post("/v1/agents/run", dependencies=[Depends(verify_internal_token)])
+async def run_agent(req: AgentRunRequest) -> dict:
+    final_state = await agent_graph.ainvoke(
+        {
+            "org_id": req.org_id,
+            "prompt": req.prompt,
+            "requested_agent": req.requested_agent,
+            "llm_provider": req.llm_provider,
+            "context": req.context,
+            "events": [],
+        }
+    )
+    return {
+        "selectedAgent": final_state.get("selected_agent"),
+        "agentTitle": AGENT_SPECS.get(final_state.get("selected_agent", ""), {}).get("title"),
+        "response": final_state.get("response", ""),
+        "provider": final_state.get("provider"),
+        "model": final_state.get("model"),
+        "events": final_state.get("events", []),
+        "proposedActions": final_state.get("proposed_actions", []),
+    }
 
 
 @app.get("/health")

@@ -45,6 +45,9 @@ export function useSocketSync() {
     const invalidateGithub = () => {
       void queryClient.invalidateQueries({ queryKey: ['github'] });
     };
+    const invalidateAi = () => {
+      void queryClient.invalidateQueries({ queryKey: ['ai'] });
+    };
 
     socket.on(SOCKET_EVENTS.WORKITEM_CREATED, invalidateItems);
     socket.on(SOCKET_EVENTS.WORKITEM_UPDATED, invalidateItems);
@@ -54,6 +57,9 @@ export function useSocketSync() {
     socket.on(SOCKET_EVENTS.GITHUB_SYNCED, invalidateGithub);
     socket.on(SOCKET_EVENTS.GITHUB_PR_UPDATED, invalidateGithub);
     socket.on(SOCKET_EVENTS.GITHUB_WEBHOOK_RECEIVED, invalidateGithub);
+    socket.on(SOCKET_EVENTS.AI_RUN_EVENT, invalidateAi);
+    socket.on(SOCKET_EVENTS.AI_ACTION_REQUESTED, invalidateAi);
+    socket.on(SOCKET_EVENTS.AI_ACTION_UPDATED, invalidateAi);
 
     return () => {
       socket.disconnect();

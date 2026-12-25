@@ -8,6 +8,7 @@ import { corsOrigins, env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
+import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { brainRouter } from './routes/brain.js';
 import { engineeringRouter } from './routes/engineering.js';
@@ -62,6 +63,7 @@ export function createApp() {
   app.use('/api/v1/orgs', orgsRouter);
   app.use('/api/v1/github', githubRouter);
   app.use('/api/v1/brain', brainRouter);
+  app.use('/api/v1/ai', aiRouter);
   app.use('/api/v1', engineeringRouter);
 
   app.use((_req, res) => {
