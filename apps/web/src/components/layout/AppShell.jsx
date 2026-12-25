@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Activity, AlertTriangle, BarChart3, Bot, BrainCircuit, Bug, ChevronLeft, ChevronRight, FolderKanban, GitBranch, KanbanSquare, Layers, LayoutDashboard, LogOut, Rocket, Search, ShieldAlert, ShieldCheck, Sparkles, Users, Wifi, WifiOff, } from 'lucide-react';
+import { Activity, AlertTriangle, BarChart3, Bot, BrainCircuit, Bug, ChevronLeft, ChevronRight, Code2, FolderKanban, GitBranch, KanbanSquare, Layers, LayoutDashboard, LogOut, Rocket, Search, ShieldAlert, ShieldCheck, Sparkles, Users, Wifi, WifiOff, } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -20,6 +20,7 @@ const NAV_ITEMS = [
     { to: '/github', label: 'GitHub Intel', icon: GitBranch },
     { to: '/brain', label: 'Company Brain', icon: BrainCircuit },
     { to: '/approvals', label: 'AI Approvals', icon: Bot },
+    { to: '/coder', label: 'Dev Workforce', icon: Code2 },
     { to: '/incidents', label: 'Incidents', icon: AlertTriangle },
     { to: '/releases', label: 'Releases', icon: Rocket },
     { to: '/security', label: 'Security', icon: ShieldAlert },

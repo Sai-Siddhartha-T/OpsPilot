@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+from app.agents.coder_graph import CODER_TOOL_DECLARATIONS, coder_graph
 from app.agents.graph import AGENT_SPECS, agent_graph
 from app.config import settings
 from app.providers.factory import get_embedding_provider, get_llm_provider
@@ -83,6 +84,41 @@ async def run_agent(req: AgentRunRequest) -> dict:
         "model": final_state.get("model"),
         "events": final_state.get("events", []),
         "proposedActions": final_state.get("proposed_actions", []),
+    }
+
+
+class CoderPlanRequest(BaseModel):
+    org_id: str = Field(..., min_length=1)
+    repo_full_name: str = Field(..., min_length=1)
+    task_prompt: str = Field(..., min_length=1, max_length=6000)
+    base_branch: str = Field(default="main")
+    llm_provider: str | None = None
+
+
+@app.get("/v1/coder/tools")
+async def list_coder_tools() -> dict:
+    return {"tools": CODER_TOOL_DECLARATIONS}
+
+
+@app.post("/v1/coder/plan", dependencies=[Depends(verify_internal_token)])
+async def plan_coding_session(req: CoderPlanRequest) -> dict:
+    final_state = await coder_graph.ainvoke(
+        {
+            "org_id": req.org_id,
+            "repo_full_name": req.repo_full_name,
+            "task_prompt": req.task_prompt,
+            "base_branch": req.base_branch,
+            "llm_provider": req.llm_provider,
+            "tool_steps": [],
+        }
+    )
+    return {
+        "summary": final_state.get("summary", ""),
+        "plan": final_state.get("plan", []),
+        "proposedEdits": final_state.get("proposed_edits", []),
+        "toolSteps": final_state.get("tool_steps", []),
+        "provider": final_state.get("provider"),
+        "model": final_state.get("model"),
     }
 
 

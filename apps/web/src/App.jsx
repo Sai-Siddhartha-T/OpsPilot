@@ -17,6 +17,7 @@ import { SprintsPage } from '@/pages/SprintsPage';
 import { IssuesPage } from '@/pages/IssuesPage';
 import { GitHubPage } from '@/pages/GitHubPage';
 import { BrainPage } from '@/pages/BrainPage.jsx';
+import { CoderWorkspacePage } from '@/pages/CoderWorkspacePage.jsx';
 import { AuditPage, StatusPage, TeamPage, } from '@/pages/SecondaryPages';
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -77,6 +78,7 @@ function AppRoutes() {
         <Route path="/github" element={<GitHubPage />}/>
         <Route path="/brain" element={<BrainPage />}/>
         <Route path="/approvals" element={<ApprovalsPage />}/>
+        <Route path="/coder" element={<CoderWorkspacePage />}/>
         <Route path="/incidents" element={<IncidentsPage />}/>
         <Route path="/releases" element={<ReleasesPage />}/>
         <Route path="/security" element={<SecurityPage />}/>

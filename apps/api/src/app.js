@@ -11,6 +11,7 @@ import { requestIdMiddleware } from './middleware/requestId.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { brainRouter } from './routes/brain.js';
+import { coderRouter } from './routes/coder.js';
 import { engineeringRouter } from './routes/engineering.js';
 import { githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
@@ -51,6 +52,7 @@ export function createApp() {
     app.use('/api/v1/github', githubRouter);
     app.use('/api/v1/brain', brainRouter);
     app.use('/api/v1/ai', aiRouter);
+    app.use('/api/v1/coder', coderRouter);
     app.use('/api/v1/ops', opsRouter);
     app.use('/api/v1', engineeringRouter);
     app.use((_req, res) => {
