@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { hasAllPermissions } from '@opspilot/shared';
 import { env } from '../config/env.js';
+import { generateProactiveInsights } from '../jarvis/insights.js';
 import { dispatchTool } from '../jarvis/toolDispatcher.js';
 import { RISK_CLASSES, listToolsForRole } from '../jarvis/toolRegistry.js';
 import { ENGINEERING_WORKFLOWS, runEngineeringWorkflow } from '../jarvis/workflows.js';
@@ -91,6 +92,21 @@ jarvisRouter.post('/workflows/run', toolExecLimiter, requirePermission('ai:invok
 
 jarvisRouter.get('/workflows', requirePermission('ai:invoke'), (_req, res) => {
   res.json({ data: { workflows: Object.keys(ENGINEERING_WORKFLOWS) } });
+});
+
+jarvisRouter.get('/insights', requirePermission('project:read'), async (req, res, next) => {
+  try {
+    const result = await generateProactiveInsights({
+      tenant: req.tenant,
+      auth: req.auth,
+      requestId: req.requestId,
+      ip: req.ip,
+      source: 'api',
+    });
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
 });
 
 jarvisRouter.get('/executions', requirePermission('project:read'), async (req, res, next) => {
