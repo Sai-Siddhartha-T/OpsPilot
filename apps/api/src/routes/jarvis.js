@@ -4,6 +4,7 @@ import { hasAllPermissions } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { dispatchTool } from '../jarvis/toolDispatcher.js';
 import { RISK_CLASSES, listToolsForRole } from '../jarvis/toolRegistry.js';
+import { ENGINEERING_WORKFLOWS, runEngineeringWorkflow } from '../jarvis/workflows.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
 import { ToolExecution } from '../models/toolExecution.js';
@@ -61,6 +62,35 @@ jarvisRouter.post('/tools/execute', toolExecLimiter, requirePermission('ai:invok
   } catch (err) {
     next(err);
   }
+});
+
+jarvisRouter.post('/workflows/run', toolExecLimiter, requirePermission('ai:invoke'), async (req, res, next) => {
+  try {
+    const { workflow, args = {}, source = 'api', threadId = null, workspaceId = null } = req.body ?? {};
+    if (!workflow || typeof workflow !== 'string') {
+      throw Errors.badRequest('workflow is required');
+    }
+    const result = await runEngineeringWorkflow({
+      workflow,
+      args,
+      ctx: {
+        source: ['text', 'voice', 'mcp', 'api'].includes(source) ? source : 'api',
+        threadId,
+        workspaceId,
+        tenant: req.tenant,
+        auth: req.auth,
+        requestId: req.requestId,
+        ip: req.ip,
+      },
+    });
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.get('/workflows', requirePermission('ai:invoke'), (_req, res) => {
+  res.json({ data: { workflows: Object.keys(ENGINEERING_WORKFLOWS) } });
 });
 
 jarvisRouter.get('/executions', requirePermission('project:read'), async (req, res, next) => {
