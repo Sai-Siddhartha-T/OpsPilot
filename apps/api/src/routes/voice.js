@@ -1,13 +1,11 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { SOCKET_EVENTS, hasPermission } from '@opspilot/shared';
 import { env } from '../config/env.js';
+import { dispatchTool } from '../jarvis/toolDispatcher.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
-import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
 import { Errors } from '../utils/errors.js';
-import { AIActionRequest, computePayloadHash } from './ai.js';
 
 export const voiceRouter = Router();
 voiceRouter.use(requireAuth, requireTenant);
@@ -96,70 +94,58 @@ voiceRouter.post(
   }
 );
 
+const voiceToolLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.NODE_ENV === 'production' ? 30 : 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: safeRateLimitKeyGenerator,
+});
+
 /**
- * Normalizes and authorizes tool-call requests originating from a Gemini Live voice session.
- * Voice commands NEVER gain more authority than text chat — consequential operations
- * always create a pending AIActionRequest requiring human approval.
+ * Authorizes and dispatches tool-call requests originating from Gemini Live Voice
+ * through the exact same governed Node API Tool Dispatcher as text JARVIS.
+ * Unknown tools are REJECTED (no denylist fallthrough).
  */
-voiceRouter.post('/tool-call', requirePermission('ai:invoke'), async (req, res, next) => {
+voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'), async (req, res, next) => {
   try {
-    const { toolName, args = {}, threadId = null, workspaceId = null } = req.body ?? {};
+    const { toolName, args = {}, threadId = null, workspaceId = null, idempotencyKey = null } = req.body ?? {};
     if (!toolName || typeof toolName !== 'string') {
       throw Errors.badRequest('toolName is required');
     }
 
-    const writeTools = new Set([
-      'workitem.create',
-      'github.create_comment',
-      'github.create_pr',
-      'release.rollback',
-      'incident.remediation_proposal',
-    ]);
+    const result = await dispatchTool({
+      name: toolName,
+      args,
+      idempotencyKey,
+      source: 'voice',
+      threadId: threadId || null,
+      workspaceId: workspaceId || null,
+      tenant: req.tenant,
+      auth: req.auth,
+      requestId: req.requestId,
+      ip: req.ip,
+    });
 
-    if (writeTools.has(toolName)) {
-      const highRisk = toolName !== 'workitem.create';
-      const payload = { ...args, source: 'voice' };
-      const action = await AIActionRequest.create({
-        orgId: req.tenant.orgId,
-        workspaceId: workspaceId || null,
-        threadId: threadId || null,
-        requestedByUserId: req.auth.userId,
-        requestedByAgent: 'jarvis_voice',
-        actionType: toolName,
-        riskLevel: highRisk ? 'high_risk' : 'standard',
-        title: String(args.title || `Voice request: ${toolName}`).slice(0, 140),
-        rationale: String(
-          args.rationale ||
-            `Requested via JARVIS Live Voice (${toolName}). Explicit human approval required before execution.`
-        ),
-        targetResource: args.targetResource || null,
-        payload,
-        payloadVersion: 1,
-        payloadHash: computePayloadHash(payload),
-        status: 'pending_approval',
-      });
-
-      emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, action);
-      emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, action);
-
+    if (result.status === 'awaiting_approval') {
       return res.status(202).json({
         data: {
           status: 'approval_required',
-          requestId: String(action._id),
-          action,
-          canApproveDirectly: hasPermission(
-            req.tenant.role,
-            highRisk ? 'ai:approve_high_risk' : 'ai:approve_standard'
-          ),
+          requestId: result.approvalRequestId,
+          executionId: result.executionId,
+          action: result.action,
+          canApproveDirectly: result.canApproveDirectly,
         },
       });
     }
 
-    res.json({
+    return res.status(200).json({
       data: {
         status: 'allowed_read',
-        toolName,
-        note: 'Read-only voice query authorized under current RBAC role.',
+        toolName: result.toolName,
+        executionId: result.executionId,
+        result: result.data,
+        note: 'Read-only voice query executed via governed tool dispatcher.',
       },
     });
   } catch (err) {

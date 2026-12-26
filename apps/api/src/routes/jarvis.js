@@ -1,0 +1,82 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { hasAllPermissions } from '@opspilot/shared';
+import { env } from '../config/env.js';
+import { dispatchTool } from '../jarvis/toolDispatcher.js';
+import { RISK_CLASSES, listToolsForRole } from '../jarvis/toolRegistry.js';
+import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
+import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
+import { ToolExecution } from '../models/toolExecution.js';
+import { Errors } from '../utils/errors.js';
+
+export const jarvisRouter = Router();
+jarvisRouter.use(requireAuth, requireTenant);
+
+const toolExecLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.NODE_ENV === 'production' ? 60 : 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: safeRateLimitKeyGenerator,
+});
+
+jarvisRouter.get('/tools', requirePermission('ai:invoke'), (req, res) => {
+  res.json({
+    data: {
+      riskClasses: RISK_CLASSES,
+      tools: listToolsForRole(req.tenant.role, hasAllPermissions),
+    },
+  });
+});
+
+jarvisRouter.post('/tools/execute', toolExecLimiter, requirePermission('ai:invoke'), async (req, res, next) => {
+  try {
+    const {
+      toolName,
+      args = {},
+      idempotencyKey = null,
+      source = 'api',
+      threadId = null,
+      workspaceId = null,
+    } = req.body ?? {};
+
+    if (!toolName || typeof toolName !== 'string') {
+      throw Errors.badRequest('toolName is required');
+    }
+
+    const result = await dispatchTool({
+      name: toolName,
+      args,
+      idempotencyKey: typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim() : null,
+      source: ['text', 'voice', 'mcp', 'api'].includes(source) ? source : 'api',
+      threadId: threadId || null,
+      workspaceId: workspaceId || null,
+      tenant: req.tenant,
+      auth: req.auth,
+      requestId: req.requestId,
+      ip: req.ip,
+    });
+
+    res.status(result.httpStatus).json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.get('/executions', requirePermission('project:read'), async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+    const filter = { orgId: req.tenant.orgId };
+    if (req.query.toolName) filter.toolName = String(req.query.toolName);
+    if (req.query.status) filter.status = String(req.query.status);
+
+    const executions = await ToolExecution.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+
+    res.json({ data: executions });
+  } catch (err) {
+    next(err);
+  }
+});

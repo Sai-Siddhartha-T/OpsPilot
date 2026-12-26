@@ -19,6 +19,7 @@ import { engineeringRouter } from './routes/engineering.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { githubCallbackRouter, githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
+import { jarvisRouter } from './routes/jarvis.js';
 import { mcpRouter } from './routes/mcp.js';
 import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
@@ -76,6 +77,7 @@ export function createApp() {
     app.use('/api/v1/voice', voiceRouter);
     app.use('/api/v1/workflows', workflowsRouter);
     app.use('/api/v1/enterprise', enterpriseRouter);
+    app.use('/api/v1/jarvis', jarvisRouter);
     app.use('/api/v1/mcp', mcpRouter);
     app.use('/api/v1', engineeringRouter);
     app.use((_req, res) => {
