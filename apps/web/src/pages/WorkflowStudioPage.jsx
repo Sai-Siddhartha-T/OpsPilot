@@ -1,17 +1,43 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, GitMerge, Play, Plus, ShieldAlert, X } from 'lucide-react';
+import { Check, GitMerge, Play, Plus, ShieldAlert, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
+import { HudModuleHeader } from '@/components/hud/HudModuleHeader.jsx';
 import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives';
 
-const NODE_COLORS = {
-  trigger: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-  agent: 'border-accent-cyan/40 bg-accent-cyan/10 text-accent-cyan',
-  condition: 'border-purple-500/40 bg-purple-500/10 text-purple-300',
-  approval: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  action: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+const NODE_META = {
+  trigger: { code: 'TRG', border: 'border-core-ice/50', text: 'text-core-ice', dot: 'bg-core-ice' },
+  agent: { code: 'AGT', border: 'border-core-cyan/55', text: 'text-core-cyan', dot: 'bg-core-cyan' },
+  condition: { code: 'CND', border: 'border-line-strong', text: 'text-ink-primary', dot: 'bg-ink-secondary' },
+  approval: { code: 'HITL', border: 'border-core-amber/55', text: 'text-core-amber', dot: 'bg-core-amber' },
+  action: { code: 'ACT', border: 'border-core-mint/55', text: 'text-core-mint', dot: 'bg-core-mint' },
 };
+
+function CircuitPipeline({ nodes = [] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-y-2 pt-2">
+      {nodes.map((n, i) => {
+        const meta = NODE_META[n.type] || NODE_META.condition;
+        return (
+          <div key={n.id} className="inline-flex items-center">
+            <div
+              className={`inline-flex items-center gap-2 border bg-canvas/90 px-2.5 py-1.5 ${meta.border}`}
+            >
+              <span className={`h-1.5 w-1.5 ${meta.dot}`} />
+              <span className={`font-mono text-[9px] font-semibold tracking-[0.16em] ${meta.text}`}>
+                {meta.code}
+              </span>
+              <span className="h-3 w-px bg-line-subtle" />
+              <span className="text-[10px] font-medium text-ink-primary">{n.label}</span>
+            </div>
+            {i < nodes.length - 1 && <span className="hud-rail-line mx-1" aria-hidden="true" />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function WorkflowStudioPage() {
   const queryClient = useQueryClient();
@@ -72,151 +98,158 @@ export function WorkflowStudioPage() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Workflow Automation Studio</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Multi-step event/schedule pipelines with AI agent nodes, human approval pauses, and resumable execution history.
-        </p>
-      </div>
+    <div className="mx-auto max-w-[1500px] space-y-6">
+      <HudModuleHeader
+        sector="SECTOR 14 // WORKFLOW ENGINE"
+        title="Workflow Automation Studio"
+        subtitle="Multi-step event and schedule pipelines with AI agent nodes, HITL approval gates, and resumable execution history."
+        metrics={[
+          { label: 'Templates', value: templates.length, color: '#35D7FF' },
+          { label: 'Configured', value: workflows.length, color: '#55E6C1' },
+          { label: 'Executions', value: executions.length, color: '#8AE7FF' },
+        ]}
+      />
 
       {error && (
-        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="hud-panel border-core-red/45 bg-core-red/10 px-4 py-2.5 font-mono text-xs text-core-red">
           {error}
         </div>
       )}
 
       {/* Templates */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-white">Starter Templates</h2>
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="tech-label text-core-cyan">01 // BLUEPRINT TEMPLATES</span>
+          <div className="h-px flex-1 bg-line-subtle" />
+        </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {templates.map((tpl) => (
-            <Card key={tpl.id} className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
+          {templates.map((tpl, idx) => (
+            <Card key={tpl.id} className="tech-brackets space-y-3 p-5">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">{tpl.name}</h3>
-                  <p className="mt-1 text-xs text-slate-400">{tpl.description}</p>
+                  <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-core-cyan/75">
+                    BP.{String(idx + 1).padStart(2, '0')} // {tpl.triggerType}
+                  </span>
+                  <h3 className="mt-1 font-display text-sm font-semibold text-ink-primary">
+                    {tpl.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-ink-secondary">{tpl.description}</p>
                 </div>
                 <Button size="sm" variant="cyan" onClick={() => installTemplate.mutate(tpl)}>
-                  <Plus className="h-3.5 w-3.5" /> Add
+                  <Plus className="h-3.5 w-3.5" /> Deploy
                 </Button>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                {tpl.nodes.map((n, i) => (
-                  <span key={n.id} className="inline-flex items-center gap-1.5">
-                    <span className={`rounded-md border px-2 py-1 text-[10px] font-medium ${NODE_COLORS[n.type] || ''}`}>
-                      {n.label}
-                    </span>
-                    {i < tpl.nodes.length - 1 && <ArrowRight className="h-3 w-3 text-slate-600" />}
-                  </span>
-                ))}
-              </div>
+              <CircuitPipeline nodes={tpl.nodes} />
             </Card>
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Active Workflows */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-white">Configured Workflows ({workflows.length})</h2>
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="tech-label text-core-mint">
+            02 // CONFIGURED PIPELINES ({workflows.length})
+          </span>
+          <div className="h-px flex-1 bg-line-subtle" />
+        </div>
         {workflows.length === 0 ? (
           <EmptyState
-            icon={<GitMerge className="h-5 w-5" />}
+            icon={<GitMerge className="h-6 w-6" />}
             title="No workflows configured yet"
-            description="Add a starter template above to run multi-agent pipelines with human approval checkpoints."
+            description="Deploy a blueprint template above to run multi-agent pipelines with human approval checkpoints."
           />
         ) : (
           <div className="space-y-3">
             {workflows.map((wf) => (
-              <Card key={wf._id} className="space-y-3">
+              <Card key={wf._id} className="tech-brackets space-y-3 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white">{wf.name}</span>
-                      <Badge className="font-mono text-[10px]">{wf.triggerType}</Badge>
+                      <span className="font-display text-sm font-semibold text-ink-primary">
+                        {wf.name}
+                      </span>
+                      <Badge className="border-core-cyan/35 text-core-cyan">{wf.triggerType}</Badge>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-400">{wf.description}</p>
+                    <p className="mt-0.5 text-xs text-ink-secondary">{wf.description}</p>
                   </div>
-                  <Button size="sm" onClick={() => runWorkflow.mutate(wf._id)}>
-                    <Play className="h-3.5 w-3.5" /> Run Now
+                  <Button size="sm" variant="primary" onClick={() => runWorkflow.mutate(wf._id)}>
+                    <Play className="h-3.5 w-3.5" /> Execute
                   </Button>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {wf.nodes.map((n, i) => (
-                    <span key={n.id} className="inline-flex items-center gap-1.5">
-                      <span className={`rounded-md border px-2 py-1 text-[10px] font-medium ${NODE_COLORS[n.type] || ''}`}>
-                        {n.label}
-                      </span>
-                      {i < wf.nodes.length - 1 && <ArrowRight className="h-3 w-3 text-slate-600" />}
-                    </span>
-                  ))}
-                </div>
+                <CircuitPipeline nodes={wf.nodes} />
               </Card>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Executions */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-white">Execution History ({executions.length})</h2>
-        {executions.length === 0 ? (
-          <Card className="text-xs text-slate-500">No workflow executions yet.</Card>
-        ) : (
-          <div className="space-y-3">
-            {executions.map((ex) => (
-              <Card key={ex._id} className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">{ex.workflowName}</span>
-                    <Badge className="font-mono text-[10px] uppercase">{ex.status}</Badge>
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="tech-label">03 // EXECUTION HISTORY ({executions.length})</span>
+          <div className="h-px flex-1 bg-line-subtle" />
+        </div>
+        <Card className="p-0 overflow-hidden">
+          {executions.length === 0 ? (
+            <p className="p-5 font-mono text-xs text-ink-muted">
+              No workflow executions recorded yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-line-subtle">
+              {executions.map((ex) => (
+                <div
+                  key={ex._id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-core-cyan/[0.03]"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-medium text-ink-primary">
+                        {ex.workflowName || ex.workflowId}
+                      </span>
+                      <Badge
+                        className={
+                          ex.status === 'paused_approval'
+                            ? 'border-core-amber/45 bg-core-amber/10 text-core-amber'
+                            : ex.status === 'completed'
+                              ? 'border-core-mint/45 bg-core-mint/10 text-core-mint'
+                              : 'border-line-subtle text-ink-secondary'
+                        }
+                      >
+                        {ex.status === 'paused_approval' && (
+                          <ShieldAlert className="h-3 w-3" />
+                        )}
+                        {ex.status}
+                      </Badge>
+                    </div>
+                    <p className="font-mono text-[10px] text-ink-muted">
+                      Started {formatRelativeTime(ex.createdAt)} • Step {ex.currentStepIndex ?? 0}
+                    </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {ex.status === 'awaiting_approval' && (
-                      <>
-                        <Button
-                          size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-500 text-white"
-                          onClick={() => resumeExec.mutate({ id: ex._id, decision: 'approve' })}
-                        >
-                          <Check className="h-3.5 w-3.5" /> Approve & Resume
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => resumeExec.mutate({ id: ex._id, decision: 'reject' })}
-                        >
-                          <X className="h-3.5 w-3.5" /> Reject
-                        </Button>
-                      </>
-                    )}
-                    <span className="font-mono text-[10px] text-slate-500">
-                      {formatRelativeTime(ex.createdAt)}
-                    </span>
-                  </div>
+                  {ex.status === 'paused_approval' && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="cyan"
+                        onClick={() => resumeExec.mutate({ id: ex._id, decision: 'approved' })}
+                      >
+                        <Check className="h-3.5 w-3.5" /> Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => resumeExec.mutate({ id: ex._id, decision: 'rejected' })}
+                      >
+                        <X className="h-3.5 w-3.5" /> Reject
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(ex.stepLogs || []).map((log, i) => (
-                    <span
-                      key={i}
-                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] ${
-                        log.status === 'awaiting_approval'
-                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                          : log.status === 'rejected'
-                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                            : 'border-border-subtle bg-canvas/70 text-slate-300'
-                      }`}
-                    >
-                      {log.status === 'awaiting_approval' && <ShieldAlert className="h-3 w-3" />}
-                      {log.label}: {log.status}
-                    </span>
-                  ))}
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </section>
     </div>
   );
 }

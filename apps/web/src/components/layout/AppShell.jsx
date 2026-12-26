@@ -215,8 +215,8 @@ export function AppShell() {
                         'group relative flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-xs transition-colors',
                         collapsed && 'justify-center px-0',
                         isActive
-                          ? 'bg-core-cyan/10 text-core-ice border border-core-cyan/30'
-                          : 'border border-transparent text-ink-secondary hover:bg-core-cyan/[0.05] hover:text-ink-primary'
+                          ? 'bg-core-cyan/12 text-core-ice border border-core-cyan/40 shadow-[inset_2px_0_0_#35D7FF]'
+                          : 'border border-transparent text-ink-secondary hover:bg-core-cyan/[0.06] hover:text-ink-primary'
                       )
                     }
                   >
@@ -310,7 +310,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-5">
+        <main className="hud-canvas flex-1 overflow-y-auto p-4 sm:p-6">
           <Outlet />
         </main>
       </div>

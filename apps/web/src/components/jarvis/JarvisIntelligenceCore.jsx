@@ -185,13 +185,47 @@ export function JarvisIntelligenceCore({
           </defs>
 
           {/* Subtle ambient radial illumination */}
-          <circle cx="150" cy="150" r="118" fill="url(#jarvisCoreGlow)" />
+          <circle cx="150" cy="150" r="122" fill="url(#jarvisCoreGlow)" />
+
+          {/* Tilted 3D-perspective elliptical orbital planes */}
+          <g className={cfg.spinOuter} style={{ transformOrigin: '150px 150px' }}>
+            <ellipse
+              cx="150"
+              cy="150"
+              rx="132"
+              ry="46"
+              transform="rotate(-24 150 150)"
+              fill="none"
+              stroke={cfg.color}
+              strokeOpacity="0.24"
+              strokeWidth="1"
+              strokeDasharray="16 8 4 8"
+            />
+            <ellipse
+              cx="150"
+              cy="150"
+              rx="132"
+              ry="46"
+              transform="rotate(24 150 150)"
+              fill="none"
+              stroke={cfg.secondary}
+              strokeOpacity="0.18"
+              strokeWidth="1"
+              strokeDasharray="10 10"
+            />
+          </g>
+
+          {/* Cardinal degree readouts */}
+          <text x="150" y="9" textAnchor="middle" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">000°</text>
+          <text x="150" y="297" textAnchor="middle" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">180°</text>
+          <text x="4" y="153" textAnchor="start" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">270°</text>
+          <text x="296" y="153" textAnchor="end" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">090°</text>
 
           {/* Crosshair hairlines */}
-          <line x1="12" y1="150" x2="36" y2="150" stroke={cfg.color} strokeOpacity="0.3" strokeWidth="1" />
-          <line x1="264" y1="150" x2="288" y2="150" stroke={cfg.color} strokeOpacity="0.3" strokeWidth="1" />
-          <line x1="150" y1="12" x2="150" y2="36" stroke={cfg.color} strokeOpacity="0.3" strokeWidth="1" />
-          <line x1="150" y1="264" x2="150" y2="288" stroke={cfg.color} strokeOpacity="0.3" strokeWidth="1" />
+          <line x1="22" y1="150" x2="36" y2="150" stroke={cfg.color} strokeOpacity="0.4" strokeWidth="1" />
+          <line x1="264" y1="150" x2="278" y2="150" stroke={cfg.color} strokeOpacity="0.4" strokeWidth="1" />
+          <line x1="150" y1="15" x2="150" y2="36" stroke={cfg.color} strokeOpacity="0.4" strokeWidth="1" />
+          <line x1="150" y1="264" x2="150" y2="285" stroke={cfg.color} strokeOpacity="0.4" strokeWidth="1" />
 
           {/* Precision 72-tick azimuth ring */}
           <g>

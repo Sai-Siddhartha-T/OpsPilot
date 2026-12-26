@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
+import { HudModuleHeader } from '@/components/hud/HudModuleHeader.jsx';
 import { Badge, Button, Card, EmptyState, Input, Select, Textarea } from '@/components/ui/primitives';
 
 const STATUS_BADGE_CLASS = {
@@ -240,37 +241,29 @@ export function CoderWorkspacePage() {
     activePolicy?.passed !== false;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Autonomous Developer Workforce
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Code generation, SOC 2 CC6.8 policy & secret gate, isolated sandbox, and human-approved draft PRs.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            title={status?.sandboxNote || ''}
-            className={
-              status?.dockerSandboxAvailable
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan'
-            }
-          >
-            {status?.dockerSandboxAvailable ? (
-              <CheckCircle2 className="h-3 w-3" />
-            ) : (
-              <ShieldCheck className="h-3 w-3" />
-            )}
-            {status?.dockerSandboxAvailable ? 'Docker Sandbox: Ready' : 'Policy Gate: Active'}
-          </Badge>
-          <Badge className="font-mono text-[10px]">
-            <Lock className="h-3 w-3" /> {status?.allowedTools?.length ?? 12} gated tools
-          </Badge>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1500px] space-y-5">
+      <HudModuleHeader
+        sector="SECTOR 13 // DEV WORKFORCE"
+        title="Autonomous Developer Workforce"
+        subtitle="Code generation, SOC 2 CC6.8 policy & secret gate, isolated sandbox, and human-approved draft PRs."
+        metrics={[
+          {
+            label: 'Policy Gate',
+            value: status?.dockerSandboxAvailable ? 'DOCKER' : 'ACTIVE',
+            color: '#55E6C1',
+          },
+          {
+            label: 'Tools',
+            value: status?.allowedTools?.length ?? 12,
+            color: '#35D7FF',
+          },
+          {
+            label: 'Sessions',
+            value: sessions.length,
+            color: '#8AE7FF',
+          },
+        ]}
+      />
 
       {/* New Session Composer */}
       <Card className="border-accent-cyan/20 space-y-4">
