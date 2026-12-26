@@ -29,18 +29,20 @@ describe('OpsPilot — Dev Workforce SOC 2 Policy Gate & HITL PR Lifecycle', () 
   });
 
   it('blocks sensitive files, path traversal, and leaked secret literals deterministically', () => {
+    const fakePemHeader = ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ');
+    const fakeAwsKey = `${'AKIA'}${'IOSFODNN7EXAMPLE'}`;
     const blocked = evaluateCoderPolicy([
       { filePath: '.env.production', action: 'create', content: 'FOO=bar' },
       { filePath: '../outside.js', action: 'edit', content: 'console.log(1);' },
       {
         filePath: 'src/config.js',
         action: 'create',
-        content: 'export const k = "-----BEGIN RSA PRIVATE KEY-----\nabc";',
+        content: `export const k = "${fakePemHeader}\nabc";`,
       },
       {
         filePath: 'src/aws.js',
         action: 'create',
-        content: 'export const ak = "AKIAIOSFODNN7EXAMPLE";',
+        content: `export const ak = "${fakeAwsKey}";`,
       },
     ]);
 

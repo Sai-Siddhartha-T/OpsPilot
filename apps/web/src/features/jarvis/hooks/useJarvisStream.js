@@ -81,7 +81,7 @@ export function useJarvisStream() {
     const lower = trimmed.toLowerCase();
     const navMatch = matchNavigationCommand(trimmed);
     const createProjectMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?project(?:\s+(?:called|named))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _-]{1,60})["']?/i);
-    const createTaskMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?(task|bug|story)(?:\s+(?:called|named|titled))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _:-]{1,80})["']?/i);
+    const createTaskMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?(task|bug|story)\s+(?:called|named|titled|:)\s*["']?([a-zA-Z0-9][a-zA-Z0-9 _:-]{1,80})["']?/i);
     const createSprintMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?sprint(?:\s+(?:called|named))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _-]{1,60})["']?/i);
     const createIncidentMatch = trimmed.match(/create\s+(?:an?\s+)?(?:new\s+)?incident(?:\s+(?:called|named|titled))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _:-]{1,80})["']?/i);
     const createReleaseMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?release(?:\s+(?:called|named|version))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9._-]{0,40})["']?/i);
