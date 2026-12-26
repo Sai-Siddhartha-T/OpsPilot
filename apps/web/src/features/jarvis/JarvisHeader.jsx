@@ -17,14 +17,14 @@ export function JarvisHeader({ onClose }) {
   const { pills } = useJarvisContext();
 
   return (
-    <div className="border-b border-line-subtle bg-void px-4 py-3 space-y-2.5">
+    <div className="border-b border-line-subtle bg-surface/60 px-4 py-3 space-y-2.5 backdrop-blur-md">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-core-cyan/40 bg-core-cyan/10 text-core-cyan">
-            <Sparkles className="h-3.5 w-3.5" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-gradient-to-br from-accent-cyan/20 to-accent-indigo/25 text-core-ice shadow-specular">
+            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <h2 className="truncate font-display text-xs font-semibold uppercase tracking-[0.14em] text-ink-primary">
+            <h2 className="truncate text-xs font-semibold tracking-tight text-ink-primary">
               JARVIS Command Center
             </h2>
             <JarvisAgentStatus streaming={streaming} statusText={statusText} />

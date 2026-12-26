@@ -16,22 +16,24 @@ const NODE_META = {
 
 function CircuitPipeline({ nodes = [] }) {
   return (
-    <div className="flex flex-wrap items-center gap-y-2 pt-2">
+    <div className="flex flex-wrap items-center gap-2 pt-2">
       {nodes.map((n, i) => {
         const meta = NODE_META[n.type] || NODE_META.condition;
         return (
-          <div key={n.id} className="inline-flex items-center">
+          <div key={n.id} className="inline-flex items-center gap-2">
             <div
-              className={`inline-flex items-center gap-2 border bg-canvas/90 px-2.5 py-1.5 ${meta.border}`}
+              className={`inline-flex items-center gap-2 rounded-lg border bg-surface-elevated/90 px-2.5 py-1.5 shadow-specular ${meta.border}`}
             >
-              <span className={`h-1.5 w-1.5 ${meta.dot}`} />
-              <span className={`font-mono text-[9px] font-semibold tracking-[0.16em] ${meta.text}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+              <span className={`font-mono text-[9px] font-semibold tracking-[0.1em] ${meta.text}`}>
                 {meta.code}
               </span>
               <span className="h-3 w-px bg-line-subtle" />
-              <span className="text-[10px] font-medium text-ink-primary">{n.label}</span>
+              <span className="text-[11px] font-medium text-ink-primary">{n.label}</span>
             </div>
-            {i < nodes.length - 1 && <span className="hud-rail-line mx-1" aria-hidden="true" />}
+            {i < nodes.length - 1 && (
+              <span className="hidden sm:inline-block hud-rail-line" aria-hidden="true" />
+            )}
           </div>
         );
       })}

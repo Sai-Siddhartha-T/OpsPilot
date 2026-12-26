@@ -28,19 +28,19 @@ import { formatRelativeTime, STATUS_META } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useJarvisStore } from '@/features/jarvis/JarvisStore.js';
 import { useJarvisStream } from '@/features/jarvis/hooks/useJarvisStream.js';
+import { CrystalCard } from '@/components/crystal/CrystalCard.jsx';
 import {
   JarvisIntelligenceCore,
   resolveCoreState,
 } from '@/components/jarvis/JarvisIntelligenceCore.jsx';
 import { TelemetryGauge } from '@/components/visualization/TelemetryGauge.jsx';
-import { Badge, Button } from '@/components/ui/primitives';
 
-const STAGE_COLORS = {
-  backlog: '#46596D',
-  todo: '#35D7FF',
-  in_progress: '#8AE7FF',
-  in_review: '#FFB547',
-  done: '#55E6C1',
+const STAGE_GRADIENTS = {
+  backlog: 'url(#crystalBarMuted)',
+  todo: 'url(#crystalBarCyan)',
+  in_progress: 'url(#crystalBarIce)',
+  in_review: 'url(#crystalBarAmber)',
+  done: 'url(#crystalBarMint)',
 };
 
 export function OverviewPage() {
@@ -104,7 +104,7 @@ export function OverviewPage() {
   const statusData = ['backlog', 'todo', 'in_progress', 'in_review', 'done'].map((status) => ({
     name: STATUS_META[status].label,
     count: items.filter((i) => i.status === status).length,
-    color: STAGE_COLORS[status],
+    fill: STAGE_GRADIENTS[status],
   }));
 
   const coreState = resolveCoreState({
@@ -127,38 +127,47 @@ export function OverviewPage() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
       className="mx-auto max-w-[1600px] space-y-4"
     >
-      {/* Spatial Workspace Grid: Center Core + Right Contextual Intelligence */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* CENTER — JARVIS Intelligence Core Command Environment */}
+        {/* CENTER — Crystal Hero Stage */}
         <section className="xl:col-span-8 flex flex-col gap-4">
-          <div className="tech-panel tech-brackets tech-grid overflow-hidden rounded-md p-5 sm:p-6">
-            {/* Top Technical Readout Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-3">
+          <CrystalCard brackets className="p-5 sm:p-6">
+            {/* Clean centered subtle ambient halo anchored strictly behind JarvisIntelligenceCore */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-[43%] h-[280px] w-[280px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-22"
+              style={{
+                background: 'radial-gradient(circle, rgba(56, 189, 248, 0.5) 0%, rgba(37, 99, 235, 0.12) 48%, transparent 72%)',
+                filter: 'blur(38px)',
+              }}
+            />
+
+            {/* Header Row */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/20 pb-3">
               <div>
-                <p className="tech-label text-core-cyan/90">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-200">
                   OPSPILOT // JARVIS INTELLIGENCE CORE
                 </p>
-                <h1 className="mt-1.5 font-display text-lg font-semibold tracking-wide text-ink-primary sm:text-xl">
+                <h1 className="mt-1 font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
                   Command Environment — {user?.name?.split(' ')[0] ?? 'Operator'}
                 </h1>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="border-core-cyan/30 bg-core-cyan/10 text-core-ice">
+                <span className="crystal-pill rounded-full px-3 py-1 font-mono text-[11px] font-medium text-sky-100">
                   ORG: {org?.name ?? 'DEFAULT'}
-                </Badge>
-                <Badge className="text-ink-secondary">
+                </span>
+                <span className="crystal-pill rounded-full px-3 py-1 font-mono text-[11px] font-medium text-slate-100">
                   PROVIDER: {String(llmProvider || 'gemini').toUpperCase()}
-                </Badge>
+                </span>
               </div>
             </div>
 
-            {/* Central Holographic Core */}
-            <div className="flex flex-col items-center justify-center py-4 sm:py-6">
+            {/* Central Holographic Core Orb */}
+            <div className="relative z-10 flex flex-col items-center justify-center py-4 sm:py-6">
               <JarvisIntelligenceCore
                 state={coreState}
                 statusText={activeStatusText}
@@ -166,54 +175,59 @@ export function OverviewPage() {
                 onClick={() => setJarvisOpen(true)}
               />
 
-              {/* Quick Governed Intelligence Directives */}
+              {/* Crystal Quick Action Chips */}
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  size="sm"
-                  variant="cyan"
+                <button
+                  type="button"
                   onClick={() =>
                     dispatchCommand(
                       'JARVIS, inspect my OpsPilot repository, analyze its recent engineering activity, identify potential issues, and prepare a prioritized engineering report'
                     )
                   }
+                  className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium text-white"
                 >
-                  <Terminal className="h-3 w-3" />
+                  <Terminal className="h-3.5 w-3.5 text-sky-200" />
                   Inspect OpsPilot Repo
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     dispatchCommand(
                       'Analyze my active projects, unresolved bugs, sprint progress, and open incidents. Identify three biggest operational risks.'
                     )
                   }
+                  className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium text-slate-100"
                 >
-                  <AlertTriangle className="h-3 w-3 text-core-amber" />
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-300" />
                   Analyze Risks
-                </Button>
-                <Link to="/coder">
-                  <Button size="sm" variant="secondary">
-                    <Code2 className="h-3 w-3 text-core-mint" />
-                    Dev Workforce
-                  </Button>
+                </button>
+                <Link
+                  to="/coder"
+                  className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium text-slate-100"
+                >
+                  <Code2 className="h-3.5 w-3.5 text-emerald-300" />
+                  Dev Workforce
                 </Link>
-                <Button size="sm" variant="secondary" onClick={() => setJarvisOpen(true)}>
-                  <Mic className="h-3 w-3 text-core-cyan" />
+                <button
+                  type="button"
+                  onClick={() => setJarvisOpen(true)}
+                  className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium text-slate-100"
+                >
+                  <Mic className="h-3.5 w-3.5 text-sky-200" />
                   Voice / Drawer
-                </Button>
+                </button>
               </div>
             </div>
 
-            {/* Direct Core Command Line */}
+            {/* Recessed Unblurred Optical Command Bar */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 dispatchCommand(command);
               }}
-              className="mt-1 flex items-center gap-2 rounded-sm border border-core-cyan/30 bg-canvas/90 px-3 py-2 focus-within:border-core-cyan/70"
+              className="relative z-10 mt-1 flex items-center gap-2 rounded-xl border border-sky-400/38 bg-[#020816]/45 px-3.5 py-2 shadow-[inset_0_1px_0_rgba(186,230,253,0.22)] focus-within:border-sky-300/80 focus-within:shadow-[0_0_24px_-8px_rgba(0,229,255,0.55)] transition-all"
             >
-              <span className="font-mono text-[10px] tracking-widest text-core-cyan">&gt;_</span>
+              <span className="font-mono text-[11px] tracking-widest text-sky-300">&gt;_</span>
               <label htmlFor="core-command-input" className="sr-only">
                 Transmit instruction to JARVIS
               </label>
@@ -222,206 +236,234 @@ export function OverviewPage() {
                 type="text"
                 value={command}
                 onChange={(e) => setCommand(e.target.value)}
-                placeholder="Transmit directive to JARVIS (e.g. inspect OpsPilot repo, launch coding session, analyze risks)..."
-                className="flex-1 bg-transparent font-mono text-xs text-ink-primary placeholder:text-ink-muted focus:outline-none"
+                placeholder="Transmit directive to JARVIS (e.g. inspect repo, launch session)..."
+                className="flex-1 bg-transparent font-mono text-[13px] text-white placeholder:text-slate-300/75 focus:outline-none"
               />
-              <Button type="submit" size="sm" variant="cyan" disabled={!command.trim()}>
+              <button
+                type="submit"
+                disabled={!command.trim()}
+                className="jarvis-btn-glow inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-45"
+              >
                 <Send className="h-3 w-3" />
                 Transmit
-              </Button>
+              </button>
             </form>
-          </div>
+          </CrystalCard>
 
-          {/* Precision Telemetry Strip (Real Live MongoDB Counts) */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-            <TelemetryCell label="Projects" value={projects.length} accent="#35D7FF" to="/projects" />
-            <TelemetryCell label="Active Sprints" value={activeSprints} accent="#8AE7FF" to="/sprints" />
-            <TelemetryCell label="Work Items" value={items.length} accent="#55E6C1" to="/board" />
-            <TelemetryCell
+          {/* 6 Optical Crystal KPI Tiles */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <CrystalKpi label="Projects" value={projects.length} color="#38BDF8" tone="cyan" to="/projects" />
+            <CrystalKpi label="Active Sprints" value={activeSprints} color="#7DD3FC" tone="cyan" to="/sprints" />
+            <CrystalKpi label="Work Items" value={items.length} color="#34D399" tone="emerald" to="/board" />
+            <CrystalKpi
               label="Open Bugs"
               value={openBugs}
-              accent={openBugs > 0 ? '#FFB547' : '#55E6C1'}
+              color={openBugs > 0 ? '#FBBF24' : '#34D399'}
+              tone={openBugs > 0 ? 'amber' : 'cyan'}
               to="/issues"
             />
-            <TelemetryCell
+            <CrystalKpi
               label="Incidents"
               value={openIncidents}
-              accent={openIncidents > 0 ? '#FF5263' : '#55E6C1'}
+              color={openIncidents > 0 ? '#FB7185' : '#34D399'}
+              tone={openIncidents > 0 ? 'crimson' : 'cyan'}
               to="/incidents"
             />
-            <TelemetryCell
+            <CrystalKpi
               label="Approvals"
               value={pendingApprovals.length}
-              accent={pendingApprovals.length > 0 ? '#FFB547' : '#35D7FF'}
+              color={pendingApprovals.length > 0 ? '#FBBF24' : '#38BDF8'}
+              tone={pendingApprovals.length > 0 ? 'amber' : 'cyan'}
               to="/approvals"
             />
           </div>
 
-          {/* Technical Instrumentation Row (Custom Charts — Zero Purple Donuts) */}
+          {/* Pipeline Chart & Radial Gauges */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="tech-panel rounded-md p-4 lg:col-span-7">
-              <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
+            <CrystalCard className="p-4 lg:col-span-7">
+              <div className="relative z-10 mb-3 flex items-center justify-between border-b border-sky-400/15 pb-2">
                 <div>
                   <p className="tech-label">PIPELINE // WORK ITEM DISTRIBUTION</p>
-                  <p className="mt-1 text-[11px] text-ink-secondary">
+                  <p className="mt-1 text-[12.5px] text-slate-200">
                     Live count across Kanban stages
                   </p>
                 </div>
                 <Link
                   to="/board"
-                  className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-core-cyan hover:underline"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-sky-200 hover:text-white"
                 >
                   Board <ArrowUpRight className="h-3 w-3" />
                 </Link>
               </div>
-              <div className="h-48">
+              <div className="relative z-10 h-48">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={statusData} barSize={26}>
-                    <CartesianGrid stroke="rgba(104,184,220,0.08)" vertical={false} />
+                  <BarChart data={statusData} barSize={28}>
+                    <defs>
+                      <linearGradient id="crystalBarCyan" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#E0F2FE" stopOpacity={0.95} />
+                        <stop offset="18%" stopColor="#38BDF8" stopOpacity={0.85} />
+                        <stop offset="100%" stopColor="#0284C7" stopOpacity={0.22} />
+                      </linearGradient>
+                      <linearGradient id="crystalBarIce" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#F0F9FF" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="#2563EB" stopOpacity={0.25} />
+                      </linearGradient>
+                      <linearGradient id="crystalBarMint" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#D1FAE5" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="#10B981" stopOpacity={0.22} />
+                      </linearGradient>
+                      <linearGradient id="crystalBarAmber" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#FEF3C7" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="#F59E0B" stopOpacity={0.22} />
+                      </linearGradient>
+                      <linearGradient id="crystalBarMuted" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#94A3B8" stopOpacity={0.65} />
+                        <stop offset="100%" stopColor="#334155" stopOpacity={0.18} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="rgba(56,189,248,0.09)" vertical={false} />
                     <XAxis
                       dataKey="name"
-                      stroke="#46596D"
-                      tick={{ fill: '#8293A6', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                      stroke="#64748B"
+                      tick={{ fill: '#E2E8F0', fontSize: 11.5, fontFamily: 'JetBrains Mono', fontWeight: 500 }}
                       tickLine={false}
                       axisLine={false}
                     />
                     <YAxis
-                      stroke="#46596D"
-                      tick={{ fill: '#8293A6', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                      stroke="#64748B"
+                      tick={{ fill: '#E2E8F0', fontSize: 11.5, fontFamily: 'JetBrains Mono', fontWeight: 500 }}
                       allowDecimals={false}
                       tickLine={false}
                       axisLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: 'rgba(53,215,255,0.06)' }}
+                      cursor={{ fill: 'rgba(56,189,248,0.08)' }}
                       contentStyle={{
-                        backgroundColor: '#090F18',
-                        border: '1px solid rgba(53,215,255,0.3)',
-                        borderRadius: 2,
+                        backgroundColor: 'rgba(4, 10, 24, 0.88)',
+                        border: '1px solid rgba(56,189,248,0.38)',
+                        borderRadius: 10,
                         fontSize: 11,
                         fontFamily: 'JetBrains Mono',
-                        color: '#E8F1F8',
+                        color: '#F8FAFC',
+                        backdropFilter: 'blur(12px)',
                       }}
                     />
-                    <Bar dataKey="count" radius={[2, 2, 0, 0]}>
+                    <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                       {statusData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
+                        <Cell key={entry.name} fill={entry.fill} />
                       ))}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+            </CrystalCard>
 
-            <div className="tech-panel rounded-md p-4 lg:col-span-5">
-              <div className="mb-3 border-b border-line-subtle pb-2">
+            <CrystalCard className="p-4 lg:col-span-5">
+              <div className="relative z-10 mb-3 border-b border-sky-400/15 pb-2">
                 <p className="tech-label">TELEMETRY // RADIAL INSTRUMENTS</p>
-                <p className="mt-1 text-[11px] text-ink-secondary">
+                <p className="mt-1 text-[12.5px] text-slate-200">
                   Real-time operational ratios
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="relative z-10 grid grid-cols-2 gap-3">
                 <TelemetryGauge
                   label="Completed"
                   value={doneItems}
                   max={Math.max(items.length, 1)}
-                  color="#55E6C1"
+                  color="#34D399"
                   sublabel={`of ${items.length} items`}
                 />
                 <TelemetryGauge
                   label="Approvals"
                   value={pendingApprovals.length}
                   max={Math.max(pendingApprovals.length, 5)}
-                  color={pendingApprovals.length > 0 ? '#FFB547' : '#35D7FF'}
+                  color={pendingApprovals.length > 0 ? '#FBBF24' : '#38BDF8'}
                   sublabel="pending HITL"
                 />
               </div>
-            </div>
+            </CrystalCard>
           </div>
         </section>
 
-        {/* RIGHT — Contextual Intelligence & Live Audit Panel */}
+        {/* RIGHT COLUMN — Floating Crystal Context, Feed & Audit Stream */}
         <aside className="xl:col-span-4 flex flex-col gap-4">
-          {/* Active Core Status */}
-          <div className="tech-panel tech-brackets rounded-md p-4">
-            <div className="flex items-center justify-between border-b border-line-subtle pb-2">
-              <p className="tech-label">CONTEXT // ACTIVE STATE</p>
-              <Activity className="h-3.5 w-3.5 text-core-cyan" />
+          <CrystalCard brackets className="p-4">
+            <div className="relative z-10 flex items-center justify-between border-b border-sky-400/15 pb-2">
+              <p className="tech-label text-sky-300/85">CONTEXT // ACTIVE STATE</p>
+              <Activity className="h-3.5 w-3.5 text-sky-300" />
             </div>
-            <dl className="mt-3 space-y-2 font-mono text-[11px]">
+            <dl className="relative z-10 mt-3 space-y-2.5 font-mono text-[12.5px]">
               <div className="flex items-center justify-between">
-                <dt className="text-ink-muted uppercase tracking-wider text-[10px]">Core Mode</dt>
-                <dd className="text-core-ice">{coreState}</dd>
+                <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-200">Core Mode</dt>
+                <dd className="font-semibold text-sky-200">{coreState}</dd>
               </div>
               <div className="flex items-center justify-between">
-                <dt className="text-ink-muted uppercase tracking-wider text-[10px]">Voice Link</dt>
-                <dd className="text-ink-primary uppercase">{voiceStatus}</dd>
+                <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-200">Voice Link</dt>
+                <dd className="font-semibold uppercase text-white">{voiceStatus}</dd>
               </div>
               <div className="flex items-center justify-between">
-                <dt className="text-ink-muted uppercase tracking-wider text-[10px]">Socket Bus</dt>
-                <dd className={socketStatus === 'connected' ? 'text-core-mint' : 'text-ink-secondary'}>
+                <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-200">Socket Bus</dt>
+                <dd className={socketStatus === 'connected' ? 'font-semibold text-emerald-300' : 'font-medium text-slate-200'}>
                   {socketStatus}
                 </dd>
               </div>
               <div className="flex items-center justify-between">
-                <dt className="text-ink-muted uppercase tracking-wider text-[10px]">Pending HITL</dt>
-                <dd className={pendingApprovals.length > 0 ? 'text-core-amber' : 'text-ink-primary'}>
+                <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-200">Pending HITL</dt>
+                <dd className={`font-semibold tabular-nums ${pendingApprovals.length > 0 ? 'text-amber-300' : 'text-white'}`}>
                   {pendingApprovals.length}
                 </dd>
               </div>
             </dl>
-          </div>
+          </CrystalCard>
 
-          {/* Pending Approvals Alert Strip */}
           {pendingApprovals.length > 0 && (
-            <div className="tech-panel rounded-md border-core-amber/40 bg-core-amber/[0.06] p-4">
-              <div className="flex items-center justify-between">
-                <p className="tech-label text-core-amber">HITL // ACTION REQUIRED</p>
+            <CrystalCard tone="amber" className="p-4">
+              <div className="relative z-10 flex items-center justify-between">
+                <p className="tech-label text-amber-300">HITL // ACTION REQUIRED</p>
                 <Link
                   to="/approvals"
-                  className="font-mono text-[10px] uppercase tracking-wider text-core-amber hover:underline"
+                  className="font-mono text-[10px] uppercase tracking-wider text-amber-200 hover:underline"
                 >
                   Review
                 </Link>
               </div>
-              <div className="mt-2.5 space-y-1.5">
+              <div className="relative z-10 mt-2.5 space-y-1.5">
                 {pendingApprovals.slice(0, 3).map((act) => (
                   <div
                     key={act._id}
-                    className="flex items-center justify-between gap-2 border-t border-core-amber/15 pt-1.5 text-[11px]"
+                    className="flex items-center justify-between gap-2 border-t border-amber-300/15 pt-1.5 text-[11px]"
                   >
-                    <span className="truncate text-ink-primary">{act.title}</span>
-                    <GitPullRequest className="h-3 w-3 shrink-0 text-core-amber" />
+                    <span className="truncate text-[#F8FAFC]">{act.title}</span>
+                    <GitPullRequest className="h-3 w-3 shrink-0 text-amber-300" />
                   </div>
                 ))}
               </div>
-            </div>
+            </CrystalCard>
           )}
 
-          {/* Recent Transmissions */}
-          <div className="tech-panel rounded-md p-4">
-            <div className="flex items-center justify-between border-b border-line-subtle pb-2">
-              <p className="tech-label">FEED // JARVIS TRANSMISSIONS</p>
+          <CrystalCard className="p-4">
+            <div className="relative z-10 flex items-center justify-between border-b border-sky-400/15 pb-2">
+              <p className="tech-label text-sky-300/85">FEED // JARVIS TRANSMISSIONS</p>
               <button
                 type="button"
                 onClick={() => setJarvisOpen(true)}
-                className="font-mono text-[10px] uppercase tracking-wider text-core-cyan hover:underline"
+                className="font-mono text-[10px] uppercase tracking-wider text-sky-300 hover:text-sky-100"
               >
                 Open Core
               </button>
             </div>
             {recentTransmissions.length === 0 ? (
-              <p className="mt-3 font-mono text-[11px] text-ink-muted">
+              <p className="relative z-10 mt-3 font-mono text-[12px] text-slate-200">
                 No active transmissions. Use the command bar or press Cmd/Ctrl+J.
               </p>
             ) : (
-              <div className="mt-2.5 divide-y divide-line-subtle">
+              <div className="relative z-10 mt-2 divide-y divide-sky-400/10">
                 {recentTransmissions.map((m) => (
-                  <div key={m.id} className="py-2 text-xs">
-                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-core-cyan">
+                  <div key={m.id} className="py-2 text-[13px]">
+                    <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-sky-200">
                       {m.role === 'user' ? 'HUMAN DIRECTIVE' : m.agentTitle || 'JARVIS'}
                     </span>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-secondary">
+                    <p className="mt-0.5 line-clamp-2 text-[12.5px] text-slate-100">
                       {String(m.error || m.content || 'Processing...')
                         .replace(/[*_`#]/g, '')
                         .replace(/\s+/g, ' ')
@@ -431,68 +473,69 @@ export function OverviewPage() {
                 ))}
               </div>
             )}
-          </div>
+          </CrystalCard>
 
-          {/* Live Audit Stream */}
-          <div className="tech-panel flex-1 rounded-md p-4">
-            <div className="flex items-center justify-between border-b border-line-subtle pb-2">
+          <CrystalCard className="flex-1 p-4">
+            <div className="relative z-10 flex items-center justify-between border-b border-sky-400/15 pb-2">
               <div className="flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-core-mint" />
-                <p className="tech-label">AUDIT // LIVE EVENT STREAM</p>
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+                <p className="tech-label text-sky-300/85">AUDIT // LIVE EVENT STREAM</p>
               </div>
               <Link
                 to="/audit"
-                className="font-mono text-[10px] uppercase tracking-wider text-core-cyan hover:underline"
+                className="font-mono text-[10px] uppercase tracking-wider text-sky-300 hover:text-sky-100"
               >
                 View All
               </Link>
             </div>
             {auditLogs.length === 0 ? (
-              <p className="mt-3 font-mono text-[11px] text-ink-muted">
+              <p className="relative z-10 mt-3 font-mono text-[12px] text-slate-200">
                 No visible audit events (requires `audit:read` permission).
               </p>
             ) : (
-              <div className="mt-2 divide-y divide-line-subtle">
+              <div className="relative z-10 mt-2 divide-y divide-sky-400/10">
                 {auditLogs.map((log) => (
                   <div
                     key={log._id}
-                    className="flex items-center justify-between gap-2 py-2 text-[11px]"
+                    className="flex items-center justify-between gap-2 rounded px-1.5 py-2 text-[12.5px] hover:bg-sky-400/[0.06] transition-colors"
                   >
                     <div className="min-w-0 flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-core-cyan/70" />
-                      <span className="truncate font-mono text-[10px] text-ink-primary">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300 shadow-[0_0_8px_#38BDF8]" />
+                      <span className="truncate font-mono text-[12px] font-medium text-white">
                         {log.action}
                       </span>
                     </div>
-                    <span className="shrink-0 font-mono text-[9px] text-ink-muted">
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-300">
                       {formatRelativeTime(log.createdAt)}
                     </span>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </CrystalCard>
         </aside>
       </div>
     </motion.div>
   );
 }
 
-function TelemetryCell({ label, value, accent, to }) {
+function CrystalKpi({ label, value, color, tone = 'cyan', to }) {
   return (
-    <Link
+    <CrystalCard
+      as={Link}
       to={to}
-      className="tech-panel group flex flex-col justify-between rounded-sm px-3 py-2.5 transition-colors hover:border-core-cyan/45"
+      tone={tone}
+      className="group flex flex-col justify-between px-3.5 py-3 hover:-translate-y-0.5"
     >
-      <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-secondary">
+      <span className="relative z-10 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-200">
         {label}
       </span>
       <span
-        className="mt-1.5 font-mono text-2xl font-semibold tracking-tight"
-        style={{ color: accent }}
+        className="relative z-10 mt-1.5 font-mono text-3xl font-bold tabular-nums tracking-tight"
+        style={{ color, textShadow: `0 0 20px ${color}66` }}
       >
         {value}
       </span>
-    </Link>
+    </CrystalCard>
   );
 }
