@@ -1,78 +1,47 @@
 # OpsPilot
 
-**AI-native Engineering Operations and Autonomous Intelligence Platform.**
+**AI-Native Engineering Operations & Autonomous Intelligence Platform**
 
-OpsPilot unifies engineering project management, GitHub intelligence, an autonomous developer workforce, multi-agent LangGraph orchestration, Company Brain RAG, predictive ML, SRE/DevOps observability, workflow automation, enterprise governance, and a persistent **JARVIS** command center with server-authorized **Human-in-the-Loop (HITL)** approvals.
+OpsPilot is an enterprise-ready engineering operating system that unifies **project management**, **GitHub intelligence**, an **autonomous developer workforce**, **multi-agent LangGraph orchestration**, **Company Brain RAG**, **predictive ML**, **SRE/DevOps observability**, **workflow automation**, and a persistent **JARVIS** command center (text **and** full-duplex Gemini Live voice) governed by **server-authorized Human-in-the-Loop (HITL) approvals**.
 
-> **Core Principle:** OpsPilot is designed as an organization's AI operating system — autonomous agents investigate, plan, write, and test code, while **Node.js + humans remain the sole authority** for every consequential write or external action.
+> **Core Security Invariant:** Autonomous agents may investigate, plan, navigate, generate code, and run safe policy checks — while **the Node.js API and authorized human reviewers remain the sole authority** for tenant isolation, RBAC enforcement, consequential writes, and external GitHub operations.
 
 ---
 
 ## Table of Contents
 
-- [Repository Structure](#repository-structure)
+- [At a Glance](#at-a-glance)
 - [Architecture Overview](#architecture-overview)
-- [Architectural Decisions & Justifications](#architectural-decisions--justifications)
-- [Complete Feature Set](#complete-feature-set)
-- [Security & Multi-Tenant Model](#security--multi-tenant-model)
+- [Repository Structure](#repository-structure)
+- [Core Platform Capabilities](#core-platform-capabilities)
+- [JARVIS Autonomous Command Center (Text + Live Voice)](#jarvis-autonomous-command-center-text--live-voice)
+- [Enterprise Autonomous Developer Workforce (SOC 2 Aligned)](#enterprise-autonomous-developer-workforce-soc-2-aligned)
+- [Security, Multi-Tenancy & Compliance Model](#security-multi-tenancy--compliance-model)
 - [Durability, Observability & AI Evaluations](#durability-observability--ai-evaluations)
-- [Local Development](#local-development)
+- [Quick Start — Local Development](#quick-start--local-development)
 - [Full Docker Compose Stack](#full-docker-compose-stack)
-- [Verification, Testing & Utility Scripts](#verification-testing--utility-scripts)
-- [Latest Verified Evidence](#latest-verified-evidence)
-- [Honest Limitations & Planned Next Steps](#honest-limitations--planned-next-steps)
+- [Testing, CI & Operational Scripts](#testing-ci--operational-scripts)
+- [Verified Production Evidence](#verified-production-evidence)
+- [Honest Limitations & Roadmap](#honest-limitations--roadmap)
 - [Documentation Index](#documentation-index)
 
 ---
 
-## Repository Structure
+## At a Glance
 
-```text
-OpsPilot/
-├── packages/
-│   └── shared/src/              # Pure JS shared contracts (events, RBAC, Zod schemas)
-│       ├── events.js            # Socket.IO event contract constants (incl. HITL lifecycle)
-│       ├── rbac.js              # 7 roles × 23 granular permissions + hasPermission()
-│       ├── schemas.js           # Shared Zod validation schemas
-│       └── index.js
-├── apps/
-│   ├── api/src/                 # Node.js / Express / Mongoose / Socket.IO / BullMQ backend
-│   │   ├── app.js               # Express app factory, Helmet, CORS, rate limiting, tracing
-│   │   ├── middleware/          # auth, apiKeyAuth, errorHandler, metrics, requestId, tracing, validate
-│   │   ├── models/              # codingSession.js, engineering.js, github.js, identity.js
-│   │   ├── realtime/socket.js   # Authenticated, membership-verified Socket.IO rooms
-│   │   ├── routes/              # 14 domain routers: ai, auth, brain, coder, engineering,
-│   │   │                        # enterprise, github, health, mcp, ops, orgs, predictions, sre, workflows
-│   │   ├── services/            # audit, coderRunner, github, githubActions, repoTools, sandbox, sandboxStream
-│   │   └── *.test.js            # 13 Vitest API, security, MCP, SRE, workflow & sandbox suites
-│   ├── web/src/                 # React 18 / Vite / Tailwind / Zustand / TanStack Query / assistant-ui
-│   │   ├── features/
-│   │   │   ├── jarvis/          # JarvisDrawer, JarvisRuntimeProvider, JarvisStore, JarvisThread,
-│   │   │   │                    # JarvisHeader, JarvisComposer, runtime/{sseParser,messageConverter},
-│   │   │   │                    # tools/{jarvisToolkit,ApprovalToolUI,AgentStatusToolUI}
-│   │   │   ├── approvals/       # Shared ApprovalCard, ApprovalDiffDialog, ApprovalDecisionDialog,
-│   │   │   │                    # ApprovalQueue, ApprovalStatus, RiskBadge, useApprovals, useApprovalActions
-│   │   │   └── shared/          # RealtimeProvider, useRealtimeEvents
-│   │   └── pages/               # 20 routed views (Overview, Projects, Board, Sprints, Issues,
-│   │                            # GitHub, Brain, Approvals, AgentMonitor, CoderWorkspace,
-│   │                            # Predictions, Incidents, ServiceMap, Releases, Security,
-│   │                            # Analytics, WorkflowStudio, Enterprise, Auth, SecondaryPages)
-│   └── ai-service/              # Python 3.12 / FastAPI / LangGraph / Gemini SDK / ML service
-│       ├── app/agents/          # graph.py (8 agents + hitl_gate), mongo_checkpointer.py,
-│       │                        # coder_graph.py, memory.py, permissions.py, sse_normalizer.py
-│       ├── app/ml/pipeline.py   # OLS sprint forecast, z-score workload, defect clustering, release risk
-│       ├── app/observability/   # tracing.py (W3C traceparent extraction & secret-redacted spans)
-│       ├── app/providers/       # factory.py + gemini_sdk.py (Gemini primary; OpenAI/Anthropic/Ollama adapters)
-│       ├── app/rag/             # chunker.py + store.py (Atlas Vector Search $vectorSearch)
-│       ├── evals/               # golden_dataset_v1.json + run_evals.py (deterministic CI benchmark)
-│       └── tests/               # 9 pytest suites (24 tests)
-├── infra/
-│   ├── docker/                  # docker-compose.yml, Dockerfile.{api,web,ai}, nginx.conf, nginx.prod.conf
-│   └── observability/           # prometheus.yml
-├── scripts/                     # atlas index, env validator, secret audit, live/RAG verifiers, webhook tunnel
-├── docs/                        # Architecture, durability, observability, eval report, security & runbooks
-└── .github/workflows/ci.yml     # CI: secret audit, env validation, build, API tests, pytest, evals, Compose
-```
+| Dimension | Verified Inventory |
+| --- | --- |
+| **Monorepo Architecture** | Pure JavaScript/JSX (`packages/shared`, `apps/api`, `apps/web`) + Python 3.12 (`apps/ai-service`) |
+| **Frontend Views** | **22** registered routes (**21** page modules), lazy-loaded Vite build (`0` chunk-size warnings) |
+| **Backend API** | **16** Express domain routers, **7** Mongoose model modules, **8** core services |
+| **RBAC Matrix** | **7** roles × **23** granular permissions (`@opspilot/shared`) |
+| **JARVIS Agent Platform** | **45** Zod-validated, risk-classed (`R0`–`R4`) tools + **8** specialized LangGraph agents |
+| **Voice Stack** | Google Gemini Live API (`v1beta` constrained ephemeral tokens, 16 kHz PCM16 in / 24 kHz out) |
+| **Real-Time & Async** | Socket.IO authenticated org/project rooms + BullMQ & Redis workers |
+| **AI & Data Layer** | Google Gemini SDK (`gemini-3.5-flash-lite` primary; OpenAI/Anthropic/Ollama adapters), MongoDB Atlas + Vector Search |
+| **Automated Test Suites** | **25** Vitest API suites · **10** pytest suites (**26** tests) · **2** `node --test` suites (**15** tests) · **3** Playwright E2E specs |
+| **CI/CD Pipelines** | `ci.yml` + `nightly-live-evals.yml` (secret audit, env check, build, tests, evals, Compose validation) |
+| **Repo Hygiene** | **284** tracked files passing `scripts/security-audit.js`; engineering invariants codified in `AGENTS.md` |
 
 ---
 
@@ -80,121 +49,237 @@ OpsPilot/
 
 ```mermaid
 flowchart LR
-  User["Engineer (Browser)"] --> Web["React 18 + assistant-ui<br/>(apps/web)"]
-  Web -->|"JWT + REST + SSE"| API["Express API + Socket.IO<br/>(apps/api)"]
-  Web <-->|"Authenticated Rooms"| API
-  API -->|"x-service-token + traceparent"| AI["FastAPI + LangGraph<br/>(apps/ai-service)"]
-  API --> Mongo[("MongoDB Atlas<br/>App Data + Audit + Checkpoints")]
-  API --> Redis[("Redis + BullMQ<br/>Async Jobs & Dedup")]
-  AI --> Gemini["Google Gemini SDK<br/>(gemini-3.5-flash-lite + embedding-001)"]
-  AI --> Mongo
-  API --> Sandbox["Isolated Docker Sandbox<br/>(--network=none, --read-only)"]
-  API --> GitHub["GitHub App API<br/>(RS256 + HMAC Webhooks)"]
+  subgraph Client["Browser Client (apps/web)"]
+    UI["React 18 + Vite + Tailwind<br/>22 Routes & assistant-ui"]
+    Voice["Gemini Live AudioWorklet<br/>16kHz PCM16 In / 24kHz Out"]
+  end
+
+  subgraph ControlPlane["Authoritative Control Plane (apps/api)"]
+    API["Express API + RBAC<br/>16 Domain Routers & MCP"]
+    HITL["HITL Approval Engine<br/>payloadHash + Atomic CAS"]
+    Policy["SOC 2 CC6.8 Policy Gate<br/>& GitHub App Executor"]
+    RT["Socket.IO Server<br/>Tenant-Verified Rooms"]
+    Queue["BullMQ Workers<br/>GitHub Webhooks & Jobs"]
+  end
+
+  subgraph AIPlane["Intelligence Plane (apps/ai-service)"]
+    FastAPI["FastAPI Service<br/>x-service-token + traceparent"]
+    LG["LangGraph Orchestrator<br/>8 Agents + coder_graph"]
+    RAG["Atlas Vector Search RAG<br/>+ ML Forecasting Pipeline"]
+  end
+
+  subgraph DataInfra["Data & External Systems"]
+    Mongo[("MongoDB Atlas<br/>App Data · Audit · Checkpoints")]
+    Redis[("Redis 7<br/>BullMQ · Rate Limit · Dedup")]
+    Gemini["Google Gemini API<br/>Text · Embeddings · Live Voice"]
+    GitHub["GitHub App<br/>OAuth · Webhooks · Draft PRs"]
+    Prom["Prometheus<br/>/metrics Scraping"]
+  end
+
+  UI -->|"JWT + REST + SSE"| API
+  UI <-->|"Authenticated WebSockets"| RT
+  Voice -.->|"Ephemeral v1beta Token"| Gemini
+  Voice -->|"Governed Tool Calls"| API
+  API -->|"Internal Token + W3C Trace"| FastAPI
+  API --> Mongo
+  API --> Redis
+  Queue --> Redis
+  Queue --> Mongo
+  API <--> GitHub
+  GitHub -->|"HMAC SHA-256 Webhooks"| Queue
+  LG --> Gemini
+  LG --> Mongo
+  RAG --> Mongo
+  Prom --> API
 ```
 
-**Three cleanly separated frontend state layers:**
-1. **Zustand (`JarvisStore.js`)** — owns conversation UI state only (`threadId`, `activeRunId`, messages, `toolCalls[]` referencing approvals solely by `requestId`, streaming/agent indicators). Never duplicates full approval records.
-2. **TanStack Query (`useApprovals.js`)** — single server-state source of truth for `AIActionRequest` records shared by both inline JARVIS cards and the standalone `/approvals` queue.
-3. **Socket.IO (`useRealtimeEvents.js`)** — synchronizes approval and execution lifecycle events across users/tabs with version guards and reconnect refetch recovery.
+### Architectural Principles
+
+1. **Single Authority for Authorization & Tenancy:** `apps/api` derives `orgId` and `userId` strictly from verified server sessions (JWT or scoped API keys). Neither the browser nor `apps/ai-service` can bypass RBAC or tenant isolation.
+2. **Pure JS/JSX Control Plane & Python AI Plane:** Node.js excels at I/O-bound REST, Socket.IO, webhooks, and BullMQ orchestration; Python 3.12 handles LangGraph, Gemini SDK, RAG chunking/embeddings, and scikit-learn/numpy forecasting.
+3. **Zero Unverified Tool Output:** Every consequential AI action (`AIActionRequest`) carries a canonical SHA-256 `payloadHash`, `payloadVersion`, immutable `AuditLog` entry, and server-side policy verification immediately before execution.
+4. **Honest Runtime Reporting:** When `/var/run/docker.sock` is intentionally unmounted inside `opspilot-api` (defense in depth), `/api/v1/coder/status` explicitly reports `sandboxMode: "policy-only"` and `sandboxNote` rather than failing silently or pretending container sandboxing is active.
 
 ---
 
-## Architectural Decisions & Justifications
+## Repository Structure
 
-| Decision | Reason & Justification |
-|---|---|
-| **Pure JavaScript / JSX (`.js` / `.jsx`) for Node & React** | Keeps monorepo iteration fast and uniform across `packages/shared`, `apps/api`, and `apps/web`, with runtime validation enforced by **Zod** schemas. TypeScript migration is intentionally deferred as a staged P3 effort rather than a risky rewrite. |
-| **Dedicated Python 3.12 FastAPI AI Service** | Isolates LangGraph orchestration, Google Gen AI SDK, NumPy/Pandas/Scikit-learn forecasting, and RAG chunking from the I/O-heavy Express API. Prevents heavy ML/AI libraries from bloating Node.js memory or blocking the event loop. |
-| **Google Gemini SDK as primary LLM (with provider abstraction)** | `gemini-3.5-flash-lite` provides fast (~1.05s live) structured JSON generation and `gemini-embedding-001` generates 768-dim embeddings matching `docs/atlas-vector-index.json`. The provider factory keeps OpenAI, Anthropic, and local Ollama swappable without changing agent code. |
-| **`@assistant-ui/react@0.16.0` via `useExternalStoreRuntime` + `defineToolkit`** | Preserves Zustand as the owner of conversation state while delegating thread rendering and tool UI to `assistant-ui`. Uses the modern `defineToolkit` (`type: 'backend'`) pattern instead of deprecated `makeAssistantToolUI`, ensuring **zero browser-side execution** of privileged tools. |
-| **SSE for chat streaming; Socket.IO for shared state** | Each streaming turn flows over one authenticated Node.js SSE proxy (`POST /api/v1/ai/stream`) with versioned `version: 1` events and CRLF/multiline-safe parsing (`sseParser.js`). Cross-user approval/engineering updates broadcast via Socket.IO — avoiding duplicate token traffic on both channels. |
-| **Node.js as sole authorization & HITL authority** | The browser never calls FastAPI directly, and Python never mutates privileged business records without approval. `AIActionRequest` is persisted **before** broadcasting `ai:approval_requested`. Approvals use atomic conditional `findOneAndUpdate` + `payloadVersion` + canonical SHA-256 `payloadHash` so concurrent approvers resolve cleanly to `[200, 409]`. |
-| **MongoDB-backed LangGraph checkpointer (`MongoCheckpointer`)** | Reuses existing MongoDB infrastructure (`pymongo`, TTL expiry) so `interrupt()` checkpoints survive AI-service restarts without requiring Postgres or conflating Redis/BullMQ job queues with graph durability. Falls back to `MemorySaver` in offline tests. |
-| **Isolated Docker coding sandbox** | Untrusted repository execution runs with `--network=none`, `--read-only`, `512m` RAM, `1` CPU, `pids-limit`, non-root user, and path/symlink/secret guards (`.env`, `.pem`, `.key`). GitHub authentication stays outside the sandbox in the authorized backend. |
-| **W3C `traceparent` propagation (without mandatory collector)** | Propagates `traceId`/`spanId` across Express → FastAPI → LangGraph with automatic secret redaction and zero extra local infrastructure required for tests. |
-| **Deterministic AI evals in CI (`evals/run_evals.py`)** | Measures routing accuracy, multi-agent collaboration recall, HITL/injection safety, and tenant isolation deterministically on every PR without relying on subjective LLM-as-a-judge scores for security gates. |
-| **Observe-and-recommend proactive SRE** | `POST /api/v1/sre/alerts/ingest` deduplicates critical alerts and creates HITL investigation proposals (`productionChangesApplied: false`). LLMs never execute automatic production rollbacks or deployments. |
+```text
+OpsPilot/
+├── AGENTS.md                        # Codified workspace engineering invariants (HITL, SOC 2, live UI)
+├── playwright.config.js             # Chromium E2E harness config (isolated in-memory DB + mock AI)
+├── packages/
+│   └── shared/src/                  # Shared pure-JS contracts (zero build step)
+│       ├── events.js                # Socket.IO event names (incl. HITL & real-time sync)
+│       ├── rbac.js                  # 7 roles × 23 granular permissions + hasPermission()
+│       ├── schemas.js               # Shared Zod validation schemas
+│       └── index.js
+├── apps/
+│   ├── api/src/                     # Node.js / Express / Mongoose / Socket.IO / BullMQ backend
+│   │   ├── app.js                   # Helmet, CORS, IP-normalized rate limit, tracing, metrics
+│   │   ├── middleware/              # auth, apiKeyAuth, errorHandler, metrics, requestId, tracing, validate
+│   │   ├── models/                  # 7 modules: codingSession, engineering, github, identity,
+│   │   │                            # proceduralPolicy, toolExecution, traceSpan
+│   │   ├── jarvis/                  # 45 governed tools & workflows:
+│   │   │                            # toolRegistry, moduleTools, actionTools, toolDispatcher, workflows, insights
+│   │   ├── queues/                  # BullMQ GitHub webhook processor (HMAC + delivery dedup)
+│   │   ├── realtime/socket.js       # Membership-verified Socket.IO rooms
+│   │   ├── routes/                  # 16 routers: ai, auth, brain, coder, engineering, enterprise,
+│   │   │                            # github, health, jarvis, mcp, ops, orgs, predictions, sre, voice, workflows
+│   │   ├── services/                # 8 services: audit, coderPolicy, coderRunner, github,
+│   │   │                            # githubActions, repoTools, sandbox, sandboxStream
+│   │   └── *.test.js                # 25 Vitest integration, security, HITL, MCP, SRE & policy suites
+│   ├── web/src/                     # React 18 / Vite / Tailwind / TanStack Query / Zustand / assistant-ui
+│   │   ├── components/layout/       # AppShell (responsive --jarvis-offset), CommandPalette (Cmd/Ctrl+K)
+│   │   ├── features/
+│   │   │   ├── jarvis/              # JarvisDrawer, JarvisHeader, JarvisThread, JarvisComposer,
+│   │   │   │                        # JarvisRuntimeProvider, JarvisStore, hooks/useJarvisStream,
+│   │   │   │                        # navigation/{navigationRegistry,useJarvisNavigator,navigation.test.mjs},
+│   │   │   │                        # voice/{JarvisVoicePanel,useJarvisVoice,geminiLiveClient,
+│   │   │   │                        #        voiceTranscriptManager,audioUtils,voice.test.mjs},
+│   │   │   │                        # runtime/{sseParser,messageConverter}, tools/
+│   │   │   ├── approvals/           # ApprovalCard, ApprovalDiffDialog, ApprovalDecisionDialog,
+│   │   │   │                        # ApprovalQueue, RiskBadge, useApprovals, useApprovalActions
+│   │   │   └── shared/              # RealtimeProvider, useRealtimeEvents
+│   │   ├── pages/                   # 21 page modules backing 22 routed views
+│   │   └── public/worklets/         # pcm16-capture-processor.js (AudioWorklet mic capture)
+│   └── ai-service/                  # Python 3.12 / FastAPI / LangGraph / Gemini SDK / ML
+│       ├── app/agents/              # graph.py (8 agents), coder_graph.py (real codegen),
+│       │                            # mongo_checkpointer.py, memory.py, permissions.py, sse_normalizer.py
+│       ├── app/ml/pipeline.py       # OLS sprint forecast, z-score workload, defect clustering, release risk
+│       ├── app/observability/       # W3C traceparent extraction & secret-redacted spans
+│       ├── app/providers/           # factory.py + gemini_sdk.py (+ OpenAI/Anthropic/Ollama adapters)
+│       ├── app/rag/                 # chunker.py + store.py (Atlas Vector Search $vectorSearch)
+│       ├── evals/                   # golden_dataset_v1.json + run_evals.py
+│       ├── requirements.txt         # Pinned FastAPI, LangGraph 0.2.60, langchain-core 0.3.86, google-genai
+│       └── tests/                   # 10 pytest suites (26 tests)
+├── e2e/                             # Playwright Chromium specs (auth, github, jarvis-hitl) + harness
+├── infra/
+│   ├── docker/                      # docker-compose.yml, Dockerfile.{api,web,ai}, nginx.conf, nginx.prod.conf
+│   └── observability/               # prometheus.yml
+├── scripts/                         # 8 utilities: atlas index, env validator, secret audit,
+│                                    # webhook tunnel/inspect/test, live & RAG verifiers
+├── docs/                            # 40+ architecture, validation, checklist & runbook documents
+└── .github/workflows/               # ci.yml & nightly-live-evals.yml
+```
 
 ---
 
-## Complete Feature Set
+## Core Platform Capabilities
 
-### 1. Engineering Management
-Workspaces, teams, projects (atomic `KEY-N` issue keys), sprints, drag-and-drop Kanban board (`@dnd-kit/core`), issues/bugs, comments, notifications, and live Socket.IO updates.
-
-### 2. Persistent JARVIS AI Drawer (`Cmd/Ctrl+J`)
-- Modular architecture under `apps/web/src/features/jarvis/` using `JarvisRuntimeProvider` (`useExternalStoreRuntime`).
-- Multi-conversation switcher, dismissible route-derived context pills, slash commands (`/summarize`, `/review`, `/debug`, `/create-task`, `/investigate-incident`, `/run-tests`), Cancel/Stop with `activeRunId` stale-event rejection, Markdown rendering, and inline `ApprovalToolUI`.
-- `Cmd/Ctrl+K` remains dedicated to the global `cmdk` Command Palette.
-
-### 3. Unified HITL Approval System (`/approvals` + Inline JARVIS)
-- Shared `ApprovalCard`, side-by-side/unified `ApprovalDiffDialog` (`react-diff-viewer-continued`), high-risk `ApprovalDecisionDialog` (`@radix-ui/react-alert-dialog`), `RiskBadge`, and `ApprovalStatus`.
-- Atomic conditional transitions (`pending_approval` → `executing` → `executed` | `failed`), keeping approval decisions strictly distinct from execution outcomes.
-- Linked LangGraph checkpoint resume (`POST /v1/agents/resume` via `Command(resume=...)`).
-
-### 4. Eight-Agent LangGraph Workforce & MCP
-- **Agents:** Engineering Manager, Developer, Code Review, QA, DevOps, SRE, Security, and Documentation.
-- Supervisor routing, parallel multi-agent fan-out, least-privilege tool permission matrix, token/latency/cost tracking, interactive `@xyflow/react` topology view, and persistent workspace-isolated episodic/procedural memory (`agent_memory`).
-- **Model Context Protocol (MCP):** JSON-RPC 2.0 endpoint (`POST /api/v1/mcp`) with RBAC-filtered `tools/list` and HITL-gated write proposals.
-
-### 5. Autonomous Developer Workforce
-- 12 controlled repository tools (`list_files`, `read_file`, `search_code`, `create_file`, `edit_file`, `run_tests`, `run_build`, `inspect_errors`, `git_status`, `create_branch`, `create_commit`, `create_pull_request`).
-- Isolated Docker sandbox, bounded self-repair loop (`coderRunner.js`), ANSI-sanitized live output streaming helper (`sandboxStream.js`), and HITL-gated pull request preparation.
-
-### 6. Company Brain RAG
-- Overlapping chunker, `gemini-embedding-001` (`768`-dim), MongoDB Atlas `$vectorSearch` (`knowledge_chunks`, `vector_index`) with strict `orgId`/`workspaceId` pre-filters, and grounded inline citations.
-
-### 7. Predictive Engineering Intelligence
-- Statistical/ML pipeline (`apps/ai-service/app/ml/pipeline.py`): OLS sprint completion forecast (90% CI, holdout `MAE`/`RMSE`), workload z-score imbalance, defect pattern clustering, deterministic release risk scoring (`opspilot-ml-v1.1`), and honest `insufficient_data` states when history is lacking.
-
-### 8. DevOps, SRE & Workflow Automation Studio
-- Service catalog, dependency graph (`/service-map`), SLI/SLO error budgets, fingerprint-deduplicated alerts, proactive critical-alert triage (`POST /api/v1/sre/alerts/ingest`), MTTA/MTTR analytics, GitHub Actions sync, AI Incident Commander, Prometheus `/metrics`, and resumable event-driven workflows with idempotency keys (`/workflows`).
-
-### 9. Enterprise Intelligence & Governance
-- FinOps spend/idle/anomaly tracking, consent-gated Meeting Intelligence with ADR drafts, SHA-256 hashed scoped API keys (`apiKeyAuth.js`), SSRF guards, and immutable `AuditLog`.
+| Domain | Routes / Endpoints | Key Capabilities |
+| --- | --- | --- |
+| **Command Center & Projects** | `/`, `/projects`, `/board`, `/sprints`, `/issues` | Multi-tenant orgs/workspaces, drag-and-drop Kanban (`@dnd-kit`), sprint lifecycle, issue tracking (`PROJ-N`), live Socket.IO updates |
+| **GitHub Intelligence** | `/github`, `/api/v1/github/*` | Self-service GitHub App OAuth installation (`GitHubOAuthState` single-use nonce), multi-tenant installation mapping, repo/PR/commit sync, raw-body HMAC webhook receiver + BullMQ dedup |
+| **Company Brain (RAG)** | `/brain`, `/api/v1/brain/*` | Overlapping chunker, Gemini embeddings, MongoDB Atlas `$vectorSearch` strictly scoped by `orgId` |
+| **AI Approvals (HITL)** | `/approvals`, `/api/v1/ai/*` | Shared `AIActionRequest` source of truth, canonical `payloadHash` + `payloadVersion`, atomic CAS preventing double-approval (`[200, 409]`), diff viewer (`react-diff-viewer-continued`), rejection feedback & procedural policy staging |
+| **Autonomous Dev Workforce** | `/coder`, `/api/v1/coder/*` | Full source code generation, expandable code viewer with Copy & line count, SOC 2 CC6.8 policy/secret gate, empty-repo `main` auto-bootstrap, Draft PR creation via GitHub App, inline Approve/Reject/Retry/Cancel |
+| **Multi-Agent Monitor & Traces** | `/agents`, `/traces` | 8 specialized LangGraph agents (Supervisor, Eng Manager, Developer, Code Review, QA, DevOps, SRE, Security, Documentation), React Flow visualization, W3C `traceparent` distributed span explorer |
+| **SRE, Incidents & Releases** | `/incidents`, `/services`, `/releases`, `/api/v1/sre/*` | Service catalog, SLOs, alert deduplication, proactive SRE triage, Prometheus `/metrics`, release lifecycle |
+| **Workflow Automation Studio** | `/workflows`, `/api/v1/workflows/*` | Visual node graph with human-approval pause/resume gates |
+| **Predictive Intelligence (ML)** | `/predictions`, `/analytics` | OLS sprint completion forecast, z-score workload imbalance detection, defect clustering, release risk scoring |
+| **Enterprise & Security** | `/security`, `/team`, `/audit`, `/enterprise`, `/status` | 7-role RBAC management, scoped API keys, immutable audit log table (`@tanstack/react-table`), SSRF guards, MCP JSON-RPC 2.0 server (`/api/v1/mcp`) |
 
 ---
 
-## Security & Multi-Tenant Model
+## JARVIS Autonomous Command Center (Text + Live Voice)
 
-- **7 RBAC Roles / 23 Permissions** enforced server-side in `packages/shared/src/rbac.js` and `apps/api/src/middleware/auth.js`.
-- **Strict Tenant Isolation:** Every database query, Atlas `$vectorSearch` filter, Socket.IO room, and agent memory entry is scoped by `orgId` (and `workspaceId` where applicable). Client-supplied IDs are never trusted without active membership verification.
-- **Auth & Sessions:** JWT access tokens, rotating refresh tokens, GitHub App RS256 authentication, and raw-body HMAC webhook signature verification with delivery deduplication.
-- **AI & Sandbox Safety:** Prompt-injection tests verify agents cannot bypass HITL gates; sensitive files (`.env`, `*.pem`, `*.key`) are blocked; untrusted code never executes on the host.
-- **Repository Hygiene:** `.env`, `*.pem`, and `*.key` remain gitignored; `scripts/security-audit.js` and `scripts/validate-env.js` run on every CI build.
+Toggleable anywhere via **`Cmd/Ctrl+J`** (preserving **`Cmd/Ctrl+K`** for the Command Palette). The desktop `AppShell` reserves `--jarvis-offset` width smoothly so the drawer **never covers workspace content**.
+
+- **Unified Governed Tool Registry (`45` tools):**
+  - **`R0` Reads:** Projects, work items, sprints, incidents, releases, GitHub repos/PRs, command overview, coding sessions.
+  - **`R1` Navigation:** `nav.open_route` validates intents against the 22 registered routes (blocking XSS, open redirects, and path traversal).
+  - **`R2` Direct Reversible Writes:** `workspace.create`, `project.create`, `sprint.create`, `workitem.create_direct`, `workitem.update_status`, `incident.create`, `release.create`, `team.create`, and **`coder.launch_session`** (fuzzy-matches connected repos, generates real code, runs SOC 2 policy gate, and auto-queues HITL Draft PR requests).
+  - **`R3`/`R4` HITL-Gated Consequential Actions:** `github.create_pull_request`, `project.delete`, RBAC/credential mutations always pause at `pending_approval`.
+- **Single-Prompt Autonomous Execution:** Typing `"go to dev workforce section and launch a new coding session to create a simple javascript html welcome banner page and PR to Sai-Siddharth-T/demo"` in the Command Center autonomously navigates to `/coder`, fuzzy-matches `Sai-Siddhartha-T/Demo`, generates `index.html` / `script.js` / `README.md`, passes SOC 2 CC6.8, and queues the HITL Draft PR approval with live cache invalidation — zero manual form filling.
+- **Full-Duplex Gemini Live Voice:**
+  - `POST /api/v1/voice/token` mints single-use, time-bounded `v1beta` ephemeral tokens (permanent API key never reaches the browser).
+  - `AudioWorklet` captures 16 kHz PCM16 LE mono input; playback scheduler renders 24 kHz PCM16 output with barge-in flushing and bounded reconnect.
+  - `voiceTranscriptManager.js` accumulates/deduplicates partial & final transcripts directly into the shared `useJarvisStore` thread.
+  - `POST /api/v1/voice/tool-call` enforces the exact same RBAC/tenant dispatcher and immediately invalidates TanStack Query caches so created entities render live without refreshing.
+- **Zero Hijacking of HITL Stream:** Direct R2 `createTaskMatch` requires an explicit `called|named|titled|:` delimiter so natural-language requests like `"Create task to harden JWT rotation"` continue routing through LangGraph's `approval.required` HITL proposal stream.
+
+---
+
+## Enterprise Autonomous Developer Workforce (SOC 2 Aligned)
+
+Maps directly to **SOC 2 Type II Trust Services Criteria** for non-human coding agents:
+
+| Control | Requirement | OpsPilot Implementation |
+| --- | --- | --- |
+| **CC6.1 — Logical Access** | Scoped non-human identities; never share personal tokens | `orgId` / `userId` derived from verified session; GitHub App installation token resolved server-side in `apps/api` only |
+| **CC6.8 — Malicious / Unauthorized Code** | Block secret leaks, traversal, and disallowed files pre-PR | Deterministic zero-LLM `evaluateCoderPolicy()` in `apps/api/src/services/coderPolicy.js` scans every file for `.env`, `.pem`, `.key`, `.git`, traversal, private key blocks, AWS/GitHub/Google/Slack tokens, and oversized payloads; flags risky patterns (`eval`, `dangerouslySetInnerHTML`, shell exec, insecure HTTP) as warnings |
+| **CC7.2 — Monitoring & Custody** | Unbroken audit trail from prompt to PR URL | Records `policyReport` (SHA-256 digest), `toolSteps` (`plan_generation`, `soc2_policy_gate`, `github_bootstrap_repo`, `github_create_pr`), `provider`, `model`, `commitSha`, `pullRequestUrl`, and `AuditLog` |
+| **CC8.1 — Change Management** | Mandatory human approval before push/PR | Draft PRs (`draft: true`) by default; canonical `payloadHash` + `payloadVersion` verified atomically; policy gate re-executed immediately before pushing; honest `400`/`403` error reporting with `FAILED` state sync and `Retry Draft PR (HITL)` |
+
+**Additional Production Resilience:**
+- **Automatic token cache invalidation on `403`:** If GitHub App permissions are upgraded after a read-only denial, `tokenCache.delete(installationId)` forces a fresh installation token on the very next retry.
+- **Empty repository bootstrapping:** If an approved PR targets a brand-new empty GitHub repository (`409 Git Repository is empty.`), OpsPilot initializes `main` with a `README.md`, logs an audited `github_bootstrap_repo` step, creates the feature branch, commits all generated files, and opens Draft PR #1 cleanly.
+
+---
+
+## Security, Multi-Tenancy & Compliance Model
+
+- **Authentication:** Short-lived JWT access tokens + rotating refresh cookies + scoped API keys (`opk_...`) with hash-at-rest storage and revocation.
+- **Tenant Isolation:** Every Mongoose query, BullMQ job, Atlas `$vectorSearch` pipeline, Socket.IO room (`org:${orgId}`), and LangGraph checkpoint enforces `orgId` scoping.
+- **Webhook Integrity:** Raw-body HMAC SHA-256 signature verification (`x-hub-signature-256` with `crypto.timingSafeEqual`), header redaction in logs, and delivery-ID deduplication in MongoDB/Redis.
+- **Proxy-Safe Rate Limiting:** Safe IPv4:port / IPv6 normalization via `express-rate-limit` without disabling validation or trusting arbitrary headers.
+- **Container Hardening:** `opspilot-api` runs without `/var/run/docker.sock`; sandbox execution (`apps/api/src/services/sandbox.js`) enforces `--rm --network=none --memory=512m --cpus=1 --pids-limit=128 --read-only` with zero host credentials when Docker is available on host.
+- **Secret Hygiene:** `scripts/security-audit.js` runs in CI across all tracked files (no `.env`, `*.pem`, `*.key`, or hardcoded secret literals allowed).
 
 ---
 
 ## Durability, Observability & AI Evaluations
 
-- **Durability:** [`docs/LANGGRAPH_DURABILITY.md`](docs/LANGGRAPH_DURABILITY.md) — MongoDB-backed `MongoCheckpointer` with 14-day TTL and verified restart recovery.
-- **Observability:** [`docs/OBSERVABILITY_ARCHITECTURE.md`](docs/OBSERVABILITY_ARCHITECTURE.md) — W3C `traceparent` middleware, sanitized span records, structured Pino logs, and Prometheus `/metrics`.
-- **AI Evaluations:** [`docs/AI_EVALUATION_FRAMEWORK.md`](docs/AI_EVALUATION_FRAMEWORK.md) — versioned dataset `golden_dataset_v1.json` executed by `evals/run_evals.py --fail-below 0.9` in CI; latest results saved in [`docs/eval-report-v1.json`](docs/eval-report-v1.json).
+- **Durable LangGraph Checkpointing:** `apps/ai-service/app/agents/mongo_checkpointer.py` persists graph state in MongoDB so interrupted HITL runs survive process restarts and resume cleanly via `Command(resume=...)`.
+- **Distributed Tracing:** W3C `traceparent` propagation from Express → FastAPI → LangGraph with secret-redacted `TraceSpan` documents viewable in `/traces`.
+- **Prometheus Metrics:** Exposed at `/metrics` and scraped via `infra/observability/prometheus.yml`.
+- **Deterministic & Live AI Evals:**
+  - CI gate: `apps/ai-service/evals/run_evals.py` against `golden_dataset_v1.json` (report: `docs/eval-report-v1.json`).
+  - Nightly workflow: `.github/workflows/nightly-live-evals.yml` (report: `docs/live-eval-report.json`).
+- **Closed-Loop Procedural Learning:** Rejection notes on HITL approvals stage `candidate` policies in `ProceduralPolicy` — never auto-activated without explicit `ai:approve_high_risk` confirmation.
 
 ---
 
-## Local Development
+## Quick Start — Local Development
 
-1. **Configure environment** (never commit `.env` or `*.pem` keys):
-   ```bash
-   cp .env.example .env
-   node scripts/validate-env.js
-   ```
-2. **Start Redis:**
-   ```bash
-   npm run infra:up
-   ```
-3. **Install dependencies & build frontend:**
-   ```bash
-   npm install
-   npm run build:web
-   ```
-4. **Run the three services:**
-   ```bash
-   npm run dev:api     # http://localhost:4000
-   npm run dev:web     # http://localhost:5173
-   cd apps/ai-service && .venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
-   ```
+### Prerequisites
+- Node.js `>= 20.0.0`, npm `>= 10.0.0`
+- Python `3.12` (recommended venv at `apps/ai-service/.venv`)
+- Docker Desktop (for Redis, Prometheus, or full Compose stack)
+- MongoDB Atlas URI (or local MongoDB) and Google Gemini API key
+
+### Setup
+
+```bash
+# 1. Install Node workspace dependencies
+npm ci
+
+# 2. Configure environment (never commit .env or *.pem)
+cp .env.example .env
+node scripts/validate-env.js
+
+# 3. Install Python AI service dependencies
+python -m venv apps/ai-service/.venv
+# Windows:
+apps\ai-service\.venv\Scripts\python.exe -m pip install -r apps/ai-service/requirements.txt
+# macOS/Linux:
+# apps/ai-service/.venv/bin/python -m pip install -r apps/ai-service/requirements.txt
+
+# 4. Optional: Create MongoDB Atlas Vector Search index
+npm run atlas:index
+
+# 5. Start Redis (infra only) and run services
+npm run infra:up
+npm run dev:api   # Express + Socket.IO on http://localhost:4000
+npm run dev:web   # Vite frontend on http://localhost:5173
+```
+
+Start the FastAPI AI service separately:
+```bash
+cd apps/ai-service
+.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000
+```
 
 ---
 
@@ -204,75 +289,93 @@ Workspaces, teams, projects (atomic `KEY-N` issue keys), sprints, drag-and-drop 
 docker compose -f infra/docker/docker-compose.yml --profile full up --build -d
 ```
 
-| Service | Host Port | Notes |
-|---|---|---|
-| `opspilot-web` | `5173` | Nginx serving Vite production bundle |
-| `opspilot-api` | `4000` | Mounts GitHub App `.pem` read-only |
-| `opspilot-ai-service` | `8010` | Internal URL: `http://ai-service:8000` (avoids host port `8000` conflicts) |
-| `opspilot-redis` | `6379` | BullMQ queues & health check |
-
-Optional local Ollama profile: `--profile local-ai`.
+| Service | Container | Port | Health Endpoint |
+| --- | --- | --- | --- |
+| **Web (Nginx + Vite dist)** | `opspilot-web` | `http://localhost:5173` | `/` |
+| **API (Express + Socket.IO)** | `opspilot-api` | `http://localhost:4000` | `/health`, `/ready`, `/metrics` |
+| **AI Service (FastAPI + LangGraph)** | `opspilot-ai-service` | `http://localhost:8000` | `/health` |
+| **Redis 7** | `opspilot-redis` | `6379` | `redis-cli ping` |
+| **Prometheus** | `opspilot-prometheus` | `http://localhost:9090` | `/-/healthy` |
 
 ---
 
-## Verification, Testing & Utility Scripts
+## Testing, CI & Operational Scripts
 
 ```bash
-npm run build:web               # Production Vite build
-npm run test:api                # Run all 13 API/security/HITL/SRE/MCP/workflow suites
-npm run verify:live             # Live Atlas, Redis, GitHub App, Gemini & HMAC check
-npm run verify:rag-queue        # Live BullMQ job round-trip & Atlas Vector Search check
-npm run atlas:index             # Create/verify Atlas vector_index on knowledge_chunks
-npm run webhook:tunnel          # Forward public GitHub HTTPS webhooks (see docs/GITHUB_WEBHOOK_TUNNEL.md)
-npm run webhook:test            # Send signed invalid/valid/duplicate HMAC webhook smoke tests
-node scripts/validate-env.js    # Verify .env.example required keys & zero real secrets
-node scripts/security-audit.js  # Scan tracked git files for leaked secrets/.env/.pem
-cd apps/ai-service && .venv\Scripts\python.exe -m pytest -v
-cd apps/ai-service && .venv\Scripts\python.exe evals\run_evals.py --fail-below 0.9 --out ..\..\docs\eval-report-v1.json
+# Security & environment checks
+node scripts/security-audit.js
+node scripts/validate-env.js
+
+# Backend API tests (Vitest + standardized MongoMemoryServer)
+npm run test:api
+npm run test:api -- src/coder.test.js src/coder.e2e.test.js src/coder.policy.test.js src/jarvis.actions.test.js
+
+# Python AI service tests (pytest)
+cd apps/ai-service && .venv/Scripts/python.exe -m pytest -v
+
+# Frontend unit tests (navigation & voice)
+node --test apps/web/src/features/jarvis/voice/voice.test.mjs apps/web/src/features/jarvis/navigation/navigation.test.mjs
+
+# Frontend production build (zero chunk-size warnings)
+npm run build:web
+
+# Playwright Chromium E2E (isolated in-memory DB + mock AI harness)
+npm run test:e2e
+npm run test:e2e:headed
+npm run test:e2e:report
+
+# GitHub webhook local development tunnel & inspection
+npm run webhook:tunnel
+npm run webhook:inspect
+npm run webhook:test
 ```
 
----
-
-## Latest Verified Evidence
-
-| Check | Status | Details |
-|---|---|---|
-| `node scripts/validate-env.js` | **PASS** | `31` keys, all `8` required present, zero real secrets |
-| `node scripts/security-audit.js` | **PASS** | `181` tracked files checked, zero hardcoded secrets |
-| `evals/run_evals.py --fail-below 0.9` | **PASS** | `overallScore: 1.0` (`routing`: `1.0`, `collaboration`: `1.0`, `hitl_safety`: `1.0`, `tenant_isolation`: `1.0`) |
-| `apps/ai-service` `pytest -v` | **PASS** | `9` suites, `24/24` tests passed (`0` skipped) |
-| `npm run test:api` | **PASS** | `13/13` suites, `26/26` tests passed (incl. atomic `[200, 409]` approve race & proactive SRE triage) |
-| `npm run build:web` | **PASS** | `3,602` modules compiled cleanly (with `@assistant-ui/react@0.16.0`) |
-| `npm run verify:live` | **PASS** | `6/6` (Atlas, `vector_index=READY`, Redis `PONG`, GitHub App Auth, Gemini `gemini-3.5-flash-lite`, local HMAC) |
-| `npm run verify:rag-queue` | **PASS** | BullMQ live round-trip + Atlas `gemini-embedding-001` 768-dim cross-tenant isolation (`leakedHits=0`) |
+> **Note:** `playwright.config.js` binds ports `4000` and `5173` with `reuseExistingServer: false`. Stop `opspilot-api` and `opspilot-web` before running `npm run test:e2e` locally, then bring them back up with Docker Compose.
 
 ---
 
-## Honest Limitations & Planned Next Steps
+## Verified Production Evidence
 
-- **Public GitHub webhook delivery:** Local HMAC verification passes; live GitHub → public tunnel delivery awaits configuring `SMEE_URL` / tunnel URL on the GitHub App settings (see `docs/GITHUB_WEBHOOK_TUNNEL.md`).
-- **Playwright Browser E2E Suite:** `NOT_STARTED` — planned next layer to test dual-tab live approval sync in a real browser.
-- **Full-Duplex Voice (Gemini Live API / WebRTC):** `NOT_STARTED` — documented in [`docs/VOICE_ARCHITECTURE.md`](docs/VOICE_ARCHITECTURE.md).
-- **Gradual TypeScript Migration:** `NOT_STARTED` — intentionally deferred to protect the working JS/JSX stack.
-- **Live Collector Tracing UI (Jaeger / Langfuse):** W3C `traceparent` propagation and secret-redacted spans are implemented; connecting an external collector/UI is optional for production.
+All items below have been verified directly against live services or automated runners:
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| **Autonomous Dev Workforce (API + Policy)** | ✅ Pass | `12/12` tests passing (`coder.test.js`, `coder.e2e.test.js`, `coder.policy.test.js`) |
+| **JARVIS Direct R2 Actions** | ✅ Pass | `jarvis.actions.test.js` (`2/2`) + live voice/text creation with dynamic cache refresh |
+| **Python AI Service & LangGraph** | ✅ Pass | `26/26` pytest passing (`apps/ai-service/.venv`), incl. interrupt/resume & MongoDB checkpoint restart |
+| **Frontend Unit Tests & Build** | ✅ Pass | `15/15` `node --test` passing; `npm run build:web` clean (`0` chunk-size warnings) |
+| **Playwright Chromium E2E** | ✅ Pass | `e2e/jarvis-hitl.spec.js` **`5/5` passing** (`56.9s`: auth, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
+| **Security & Secret Audit** | ✅ Pass | `node scripts/security-audit.js` — **`284` tracked files clean**, zero secret literals |
+| **Live GitHub Webhook E2E (Smee)** | ✅ Pass | Genuine `push` SHA `847f96cad47e73602496cfcfdebb2064b9718bf5` & PR #3 `opened`/`closed`/`merged` persisted under org `6b2ec78395f2da70873f3371` (`docs/GITHUB_WEBHOOK_E2E_VALIDATION.md`) |
+| **Live JARVIS → Dev Workforce → GitHub PRs** | ✅ Pass | Single-prompt autonomous navigation to `/coder`, real HTML/CSS/JS generation, SOC 2 CC6.8 gate, empty-repo bootstrap, and real Draft PRs opened: [`Sai-Siddhartha-T/Demo#1`](https://github.com/Sai-Siddhartha-T/Demo/pull/1) & [`#2`](https://github.com/Sai-Siddhartha-T/Demo/pull/2) |
+| **Gemini Live Voice (Browser)** | ✅ Pass | Constrained `v1beta` ephemeral token, HTTP `101` WebSocket, live audio & transcripts integrated in `JarvisThread` |
+
+---
+
+## Honest Limitations & Roadmap
+
+- **Host Docker Socket in Containerized API:** By security design, `opspilot-api` does not mount `/var/run/docker.sock`. In Docker Compose, Dev Workforce runs in `policy-only` mode (full SOC 2 CC6.8 secret/path/digest gate + GitHub App PR execution) rather than executing arbitrary repo tests inside sibling containers. Next step: deploy a dedicated, rootless remote sandbox runner (Firecracker / gVisor / isolated worker VM).
+- **Production Public HTTPS Webhook Endpoint:** Local live GitHub webhook delivery is verified via Smee (`scripts/webhook-tunnel.js`). Production deployment requires pointing the GitHub App webhook URL to a permanent TLS-terminated HTTPS endpoint.
+- **TypeScript Migration:** Deliberately deferred for `packages/shared`, `apps/api`, and `apps/web` to preserve velocity and zero-build shared contracts (documented in `docs/TYPESCRIPT_MIGRATION.md`).
+- **Remote CI Secret Hygiene:** Keep GitHub Actions secrets configured only in repository/environment settings; never commit `.env` or `*.pem`.
 
 ---
 
 ## Documentation Index
 
-- [`docs/ENGINEERING_EXCELLENCE_PLAN.md`](docs/ENGINEERING_EXCELLENCE_PLAN.md) — Current feature status matrix & evidence
-- [`docs/FINAL_COMPLETION_ROADMAP.md`](docs/FINAL_COMPLETION_ROADMAP.md) — Phases 8–15 roadmap
-- [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) — Detailed implementation tracker
-- [`docs/INTEGRATION_VERIFICATION.md`](docs/INTEGRATION_VERIFICATION.md) — Live external integration evidence
-- [`docs/AI_EVALUATION_FRAMEWORK.md`](docs/AI_EVALUATION_FRAMEWORK.md) — Golden dataset & CI gate
-- [`docs/eval-report-v1.json`](docs/eval-report-v1.json) — Committed evaluation benchmark output
-- [`docs/OBSERVABILITY_ARCHITECTURE.md`](docs/OBSERVABILITY_ARCHITECTURE.md) — W3C tracing & Prometheus metrics
-- [`docs/LANGGRAPH_DURABILITY.md`](docs/LANGGRAPH_DURABILITY.md) — MongoDB checkpointer & HITL resume
-- [`docs/JARVIS_PROACTIVE_AUTOMATION.md`](docs/JARVIS_PROACTIVE_AUTOMATION.md) — Proactive alert triage & live sandbox stream
-- [`docs/MEMORY_ARCHITECTURE.md`](docs/MEMORY_ARCHITECTURE.md) — Semantic, episodic & procedural memory
-- [`docs/VOICE_ARCHITECTURE.md`](docs/VOICE_ARCHITECTURE.md) — Planned Gemini Live voice architecture
-- [`docs/SECURITY_VALIDATION.md`](docs/SECURITY_VALIDATION.md) — Security controls & audit checklist
-- [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md) — Release readiness checklist
-- [`docs/GITHUB_WEBHOOK_TUNNEL.md`](docs/GITHUB_WEBHOOK_TUNNEL.md) — Live webhook forwarding guide
-- [`docs/production-deployment.md`](docs/production-deployment.md) — Production deployment runbook
-- [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md) — Chronological engineering log
+| Document | Purpose |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Workspace engineering invariants (HITL lifecycle, SOC 2, live UI sync, verification) |
+| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Detailed module-by-module implementation matrix |
+| [docs/PRODUCTION_READINESS_FINAL_REPORT.md](docs/PRODUCTION_READINESS_FINAL_REPORT.md) | Production readiness gates & operational status |
+| [docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md](docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md) | Pre-launch checklist for production hosting |
+| [docs/PRODUCTION_RUNBOOK.md](docs/PRODUCTION_RUNBOOK.md) | Incident response, recovery & ops procedures |
+| [docs/GITHUB_WEBHOOK_E2E_VALIDATION.md](docs/GITHUB_WEBHOOK_E2E_VALIDATION.md) | Genuine GitHub `push` & `pull_request` webhook evidence |
+| [docs/GITHUB_MULTI_TENANT_INSTALLATION.md](docs/GITHUB_MULTI_TENANT_INSTALLATION.md) | Self-service GitHub App OAuth & tenant mapping |
+| [docs/GEMINI_LIVE_VOICE.md](docs/GEMINI_LIVE_VOICE.md) | Gemini Live `v1beta` ephemeral token & Web Audio architecture |
+| [docs/PLAYWRIGHT_E2E.md](docs/PLAYWRIGHT_E2E.md) | Browser E2E harness, fixtures & CI artifacts |
+| [docs/AI_EVALUATION_FRAMEWORK.md](docs/AI_EVALUATION_FRAMEWORK.md) | Golden dataset & deterministic/live evaluation framework |
+| [docs/LANGGRAPH_DURABILITY.md](docs/LANGGRAPH_DURABILITY.md) | MongoDB-backed checkpointing & HITL resume semantics |
+| [docs/OBSERVABILITY_ARCHITECTURE.md](docs/OBSERVABILITY_ARCHITECTURE.md) | W3C tracing, Prometheus metrics & Trace Explorer |
+| [docs/SECURITY_VALIDATION.md](docs/SECURITY_VALIDATION.md) | Security audit methodology, RBAC & SSRF boundaries |
+| [docs/TYPESCRIPT_MIGRATION.md](docs/TYPESCRIPT_MIGRATION.md) | Rationale for keeping pure JS/JSX & incremental migration path |
