@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Mic, MicOff, PhoneOff, RefreshCw, Square } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Badge, Button } from '@/components/ui/primitives';
@@ -19,7 +20,50 @@ const STATUS_STYLE = {
   error: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
 };
 
+const TOOL_QUERY_INVALIDATIONS = {
+  'project.create': [['projects'], ['orgs'], ['command'], ['analytics']],
+  'workspace.create': [['orgs'], ['projects'], ['command']],
+  'sprint.create': [['sprints'], ['projects']],
+  'workitem.create_direct': [['workitems'], ['board'], ['issues'], ['projects'], ['command']],
+  'workitem.update_status': [['workitems'], ['board'], ['issues'], ['projects']],
+  'incident.create': [['incidents'], ['sre'], ['command']],
+  'release.create': [['releases'], ['sre'], ['command']],
+  'team.create': [['teams'], ['orgs']],
+  'propose_action': [['approvals'], ['ai']],
+  'github.list_repositories': [['github']],
+};
+
+const DEFAULT_MUTATION_KEYS = [
+  ['projects'],
+  ['orgs'],
+  ['workitems'],
+  ['board'],
+  ['issues'],
+  ['sprints'],
+  ['incidents'],
+  ['releases'],
+  ['teams'],
+  ['approvals'],
+  ['ai'],
+];
+
+function invalidateQueriesForVoiceTool(queryClient, toolName, args) {
+  const rawName = String(args?.toolName || toolName || '');
+  const normalized = rawName.includes('.') ? rawName : rawName.replace(/_/g, '.');
+  const keys =
+    TOOL_QUERY_INVALIDATIONS[rawName] ||
+    TOOL_QUERY_INVALIDATIONS[normalized] ||
+    (toolName === 'opspilot_execute_action' || toolName === 'propose_action'
+      ? DEFAULT_MUTATION_KEYS
+      : null);
+  if (!keys) return;
+  for (const queryKey of keys) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+}
+
 export function JarvisVoicePanel({ onTranscript }) {
+  const queryClient = useQueryClient();
   const activeConvId = useJarvisStore((s) => s.activeConversationId);
   const appendMessage = useJarvisStore((s) => s.appendMessage);
   const updateMessage = useJarvisStore((s) => s.updateMessage);
@@ -68,6 +112,8 @@ export function JarvisVoicePanel({ onTranscript }) {
       const res = await api.post('/api/v1/voice/tool-call', { toolName: name, args });
       const payload = res?.data;
 
+      invalidateQueriesForVoiceTool(queryClient, name, args);
+
       if (name === 'nav_open_route' && payload?.result?.navigationIntent) {
         const navOutcome = executeNavigation(payload.result.navigationIntent);
         return {
@@ -87,7 +133,7 @@ export function JarvisVoicePanel({ onTranscript }) {
         data: payload?.result ?? payload?.action ?? null,
       };
     },
-    [executeNavigation]
+    [executeNavigation, queryClient]
   );
 
   const {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Project, WorkItem } from '../models/engineering.js';
 import { PullRequest, Repository } from '../models/github.js';
 import { Incident, Release } from '../routes/ops.js';
+import { ACTION_TOOLS } from './actionTools.js';
 import { PHASE4_MODULE_TOOLS } from './moduleTools.js';
 
 export const RISK_CLASSES = {
@@ -382,6 +383,7 @@ export const JARVIS_TOOLS = [
     handler: null,
   },
   ...PHASE4_MODULE_TOOLS,
+  ...ACTION_TOOLS,
 ];
 
 const TOOL_MAP = new Map(JARVIS_TOOLS.map((t) => [t.name, t]));

@@ -94,9 +94,11 @@ SERVER_VOICE_SYSTEM_INSTRUCTION = (
     "2) ALWAYS call the appropriate OpsPilot tool before reporting operational data, repository descriptions, or risks. "
     "3) When the user asks to open or navigate to any section (GitHub Intelligence, Agent Monitor, Incidents, Services & SLOs, Workflows, Enterprise, Kanban Board, Sprints, Issues, Releases, Security, Analytics, Forecasts, Team, Audit, Status, Brain, Approvals, Coder, Traces, Projects, Overview), call nav_open_route immediately. "
     "4) For operational risk analysis across projects, bugs, sprints, and incidents, call ops_analyze_risks. "
-    "5) When the user says 'Disconnect' or asks to end the voice session, call session_disconnect. "
-    "6) Keep spoken answers concise and cite only facts returned in tool evidence. "
-    "7) If a tool fails or returns empty data, report that explicitly."
+    "5) For ordinary reversible sidebar actions the user asks to perform RIGHT NOW (creating projects, workspaces, sprints, tasks, bugs, incidents, releases, teams, or updating work item status), call opspilot_execute_action DIRECTLY — do NOT force a review proposal when the user holds permission! "
+    "6) Only use propose_action for critical/destructive operations (deleting a project, rolling back a production release, merging PRs, bulk reassignments, RBAC changes). "
+    "7) When the user says 'Disconnect' or asks to end the voice session, call session_disconnect. "
+    "8) Keep spoken answers concise and cite only facts returned in tool evidence. "
+    "9) If a tool fails or returns empty data, report that explicitly."
 )
 
 VOICE_FUNCTION_DECLARATIONS = [
@@ -155,6 +157,31 @@ VOICE_FUNCTION_DECLARATIONS = [
                 "repo": {"type": "STRING"},
             },
             "required": ["route"],
+        },
+    },
+    {
+        "name": "opspilot_execute_action",
+        "description": "Directly execute an authorized R2 sidebar action right now: project.create (name, key?, description?), workspace.create (name, description?), sprint.create (name, goal?, projectName?, status?), workitem.create_direct (title, type?, priority?, status?, projectName?), workitem.update_status (issueKey, status), incident.create (title, severity?, serviceName?), release.create (version, environment?), team.create (name, description?).",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "toolName": {"type": "STRING"},
+                "name": {"type": "STRING"},
+                "title": {"type": "STRING"},
+                "key": {"type": "STRING"},
+                "description": {"type": "STRING"},
+                "goal": {"type": "STRING"},
+                "type": {"type": "STRING"},
+                "priority": {"type": "STRING"},
+                "status": {"type": "STRING"},
+                "issueKey": {"type": "STRING"},
+                "severity": {"type": "STRING"},
+                "serviceName": {"type": "STRING"},
+                "version": {"type": "STRING"},
+                "environment": {"type": "STRING"},
+                "projectName": {"type": "STRING"},
+            },
+            "required": ["toolName"],
         },
     },
     {

@@ -149,11 +149,7 @@ voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'),
         route: args.route,
         ...(args.repo ? { query: { repo: String(args.repo) } } : {}),
       };
-    } else if (toolName === 'opspilot_query') {
-      resolvedName = String(args.toolName || '');
-      const { toolName: _ignored, ...rest } = args;
-      resolvedArgs = rest;
-    } else if (toolName === 'propose_action') {
+    } else if (toolName === 'opspilot_query' || toolName === 'opspilot_execute_action' || toolName === 'propose_action') {
       resolvedName = String(args.toolName || '');
       const { toolName: _ignored, ...rest } = args;
       resolvedArgs = rest;

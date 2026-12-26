@@ -4,6 +4,7 @@ import { Activity, AlertTriangle, BarChart3, Bot, BrainCircuit, Bug, ChevronLeft
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useJarvisStore } from '@/features/jarvis/JarvisStore.js';
 import { useRealtimeEvents } from '@/features/shared/useRealtimeEvents.js';
 import { Button } from '@/components/ui/primitives';
 import { CommandPalette } from '@/components/layout/CommandPalette';
@@ -38,8 +39,10 @@ export function AppShell() {
     const role = useAuthStore((s) => s.role);
     const socketStatus = useAuthStore((s) => s.socketStatus);
     const clearSession = useAuthStore((s) => s.clearSession);
+    const jarvisOpen = useAuthStore((s) => s.jarvisOpen);
     const setJarvisOpen = useAuthStore((s) => s.setJarvisOpen);
     const setCommandOpen = useAuthStore((s) => s.setCommandOpen);
+    const jarvisWidth = useJarvisStore((s) => s.width);
     useRealtimeEvents();
     const handleLogout = async () => {
         try {
@@ -105,7 +108,10 @@ export function AppShell() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        style={{ '--jarvis-offset': jarvisOpen ? `${jarvisWidth}px` : '0px' }}
+        className="flex min-w-0 flex-1 flex-col transition-[padding-right] duration-200 lg:pr-[var(--jarvis-offset)]"
+      >
         <header className="flex h-14 items-center justify-between border-b border-border-subtle bg-surface/60 px-5 backdrop-blur-md">
           <button onClick={() => setCommandOpen(true)} className="flex w-64 items-center gap-2 rounded-lg border border-border-subtle bg-canvas/70 px-3 py-1.5 text-xs text-slate-400 hover:border-border-strong hover:text-slate-200 transition-colors">
             <Search className="h-3.5 w-3.5"/>

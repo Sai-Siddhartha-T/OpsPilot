@@ -80,12 +80,178 @@ export function useJarvisStream() {
     // Autonomous OpsPilot command router (shared governed backend tools + React Router bridge)
     const lower = trimmed.toLowerCase();
     const navMatch = matchNavigationCommand(trimmed);
+    const createProjectMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?project(?:\s+(?:called|named))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _-]{1,60})["']?/i);
+    const createTaskMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?(task|bug|story)(?:\s+(?:called|named|titled))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _:-]{1,80})["']?/i);
+    const createSprintMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?sprint(?:\s+(?:called|named))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _-]{1,60})["']?/i);
+    const createIncidentMatch = trimmed.match(/create\s+(?:an?\s+)?(?:new\s+)?incident(?:\s+(?:called|named|titled))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _:-]{1,80})["']?/i);
+    const createReleaseMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?release(?:\s+(?:called|named|version))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9._-]{0,40})["']?/i);
+    const createTeamMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?team(?:\s+(?:called|named))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _-]{1,60})["']?/i);
     const wantsRepos = /\b(list|show|get|what are)\b.*\brepos(itor(y|ies))?\b/.test(lower);
     const wantsRisks = /\b(risk|risks)\b/.test(lower) || (/\b(analyze|assess)\b/.test(lower) && /\b(project|bug|sprint|incident)\b/.test(lower));
     const wantsOverview = /\b(command center|overview|summary)\b/.test(lower) && /\b(show|give|get|what)\b/.test(lower);
 
-    if (navMatch || wantsRepos || wantsRisks || wantsOverview) {
+    if (
+      createProjectMatch ||
+      createTaskMatch ||
+      createSprintMatch ||
+      createIncidentMatch ||
+      createReleaseMatch ||
+      createTeamMatch ||
+      navMatch ||
+      wantsRepos ||
+      wantsRisks ||
+      wantsOverview
+    ) {
       try {
+        if (createProjectMatch) {
+          const name = createProjectMatch[1].trim().replace(/[.!?]+$/, '');
+          setStreaming(true, `Creating project "${name}"...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'project.create',
+            args: { name },
+            source: 'text',
+            threadId,
+          });
+          const p = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['projects'] });
+          void queryClient.invalidateQueries({ queryKey: ['orgs'] });
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Projects Executor',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `Created project **${p.name}** (\`${p.key}\`) in workspace **${p.workspaceName || 'Default Workspace'}**.\n\n` +
+              `_Evidence: \`project.create\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
+        if (createTaskMatch) {
+          const type = createTaskMatch[1].toLowerCase();
+          const title = createTaskMatch[2].trim().replace(/[.!?]+$/, '');
+          setStreaming(true, `Creating ${type} "${title}"...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'workitem.create_direct',
+            args: { title, type },
+            source: 'text',
+            threadId,
+          });
+          const it = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['workitems'] });
+          void queryClient.invalidateQueries({ queryKey: ['board'] });
+          void queryClient.invalidateQueries({ queryKey: ['issues'] });
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Engineering Executor',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `Created ${it.type} **${it.issueKey}: ${it.title}** in **${it.projectName}**.\n\n` +
+              `_Evidence: \`workitem.create_direct\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
+        if (createSprintMatch) {
+          const name = createSprintMatch[1].trim().replace(/[.!?]+$/, '');
+          setStreaming(true, `Creating sprint "${name}"...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'sprint.create',
+            args: { name },
+            source: 'text',
+            threadId,
+          });
+          const s = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['sprints'] });
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Sprints Executor',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `Created sprint **${s.name}** (${s.status}) in **${s.projectName}**.\n\n` +
+              `_Evidence: \`sprint.create\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
+        if (createIncidentMatch) {
+          const title = createIncidentMatch[1].trim().replace(/[.!?]+$/, '');
+          setStreaming(true, `Logging incident "${title}"...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'incident.create',
+            args: { title },
+            source: 'text',
+            threadId,
+          });
+          const inc = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['incidents'] });
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'SRE Executor',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `Logged incident **${inc.title}** (\`${inc.severity}\`, status: \`${inc.status}\`).\n\n` +
+              `_Evidence: \`incident.create\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
+        if (createReleaseMatch) {
+          const version = createReleaseMatch[1].trim().replace(/[.!?]+$/, '');
+          setStreaming(true, `Creating release "${version}"...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'release.create',
+            args: { version },
+            source: 'text',
+            threadId,
+          });
+          const rel = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['releases'] });
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Releases Executor',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `Created release **${rel.version}** (\`${rel.environment}\`, status: \`${rel.status}\`).\n\n` +
+              `_Evidence: \`release.create\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
+        if (createTeamMatch) {
+          const name = createTeamMatch[1].trim().replace(/[.!?]+$/, '');
+          setStreaming(true, `Creating team "${name}"...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'team.create',
+            args: { name },
+            source: 'text',
+            threadId,
+          });
+          const t = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['teams'] });
+          void queryClient.invalidateQueries({ queryKey: ['orgs'] });
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Team Executor',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `Created team **${t.name}**.\n\n` +
+              `_Evidence: \`team.create\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
         if (wantsRisks) {
           setStreaming(true, 'Analyzing live projects, bugs, sprints, and incidents...', runId);
           const res = await api.post('/api/v1/jarvis/workflows/run', {
