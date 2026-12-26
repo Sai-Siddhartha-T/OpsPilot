@@ -1,9 +1,12 @@
 import { Router } from 'express';
+import { SOCKET_EVENTS } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { CodingSession } from '../models/codingSession.js';
-import { AIActionRequest } from './ai.js';
+import { AIActionRequest, computePayloadHash } from './ai.js';
+import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
+import { evaluateCoderPolicy } from '../services/coderPolicy.js';
 import { ALLOWED_TOOL_NAMES } from '../services/repoTools.js';
 import { isDockerAvailable } from '../services/sandbox.js';
 import { Errors } from '../utils/errors.js';
@@ -16,6 +19,16 @@ coderRouter.get('/status', requirePermission('ai:invoke'), async (_req, res) => 
   res.json({
     data: {
       dockerSandboxAvailable: dockerAvailable,
+      sandboxMode: dockerAvailable ? 'docker' : 'policy-only',
+      sandboxNote: dockerAvailable
+        ? 'Host Docker sandbox is active (--network=none, 512MB RAM, read-only rootfs).'
+        : 'SOC 2 Policy & Secret Gate active. Host Docker socket is intentionally unmounted inside the API container.',
+      defaultModels: {
+        gemini: 'gemini-3.5-flash-lite',
+        openai: 'gpt-4o-mini',
+        anthropic: 'claude-3-5-sonnet',
+        ollama: 'llama3.1',
+      },
       allowedTools: ALLOWED_TOOL_NAMES,
       networkPolicy: 'none',
       resourceLimits: { memory: '512m', cpus: 1, pidsLimit: 128, readOnlyRootfs: true },
@@ -29,7 +42,22 @@ coderRouter.get('/sessions', requirePermission('ai:invoke'), async (req, res, ne
       .sort({ createdAt: -1 })
       .limit(50)
       .lean();
-    res.json({ data: sessions });
+    const actionIds = sessions.map((s) => s.approvalActionId).filter(Boolean);
+    const actions = actionIds.length
+      ? await AIActionRequest.find({ _id: { $in: actionIds }, orgId: req.tenant.orgId })
+          .select('status payloadVersion payloadHash riskLevel reviewNote reviewedAt executionResult')
+          .lean()
+      : [];
+    const actionMap = new Map(actions.map((a) => [a._id.toString(), a]));
+    const enriched = sessions.map((s) => {
+      const linked = s.approvalActionId ? actionMap.get(s.approvalActionId.toString()) || null : null;
+      return {
+        ...s,
+        approvalAction: linked,
+        approvalStatus: linked?.status || s.approvalStatus || null,
+      };
+    });
+    res.json({ data: enriched });
   } catch (err) {
     next(err);
   }
@@ -97,17 +125,30 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
       // Keep honest degraded plan summary if AI service is not running locally
     }
 
+    const policyReport = evaluateCoderPolicy(aiPlan.proposedEdits || []);
+    const toolSteps = [...(aiPlan.toolSteps || [])];
+    toolSteps.push({
+      tool: 'soc2_policy_gate',
+      args: { checkedFiles: policyReport.checkedFiles, sha256: policyReport.sha256Digest.slice(0, 12) },
+      resultSummary: policyReport.passed
+        ? `Passed (${policyReport.filesWithContent}/${policyReport.checkedFiles} files with code, ${policyReport.warnings.length} warnings)`
+        : `Blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`,
+      status: policyReport.passed ? 'ok' : 'error',
+    });
+
     const session = await CodingSession.create({
       orgId: req.tenant.orgId,
       createdBy: req.auth.userId,
       repoFullName: String(repoFullName).trim(),
+      baseBranch: String(baseBranch),
       branchName,
       taskPrompt: String(taskPrompt).trim(),
-      status: 'planned',
+      status: policyReport.passed ? 'planned' : 'policy_blocked',
       plan: aiPlan.plan || [],
       proposedEdits: aiPlan.proposedEdits || [],
       summary: aiPlan.summary || '',
-      toolSteps: aiPlan.toolSteps || [],
+      policyReport,
+      toolSteps,
       provider: aiPlan.provider || null,
       model: aiPlan.model || null,
     });
@@ -120,7 +161,13 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
       resourceType: 'coding_session',
       resourceId: session._id.toString(),
       traceId: req.requestId,
-      metadata: { repoFullName: session.repoFullName, branchName },
+      metadata: {
+        repoFullName: session.repoFullName,
+        branchName,
+        policyPassed: policyReport.passed,
+        blockersCount: policyReport.blockers.length,
+        sha256Digest: policyReport.sha256Digest,
+      },
       ip: req.ip,
     });
 
@@ -131,8 +178,9 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
 });
 
 /**
- * Consequential action gate: opening a GitHub PR ALWAYS creates a high-risk
- * AIActionRequest paused at `pending_approval`.
+ * Consequential action gate: opening a GitHub PR ALWAYS runs the deterministic
+ * SOC 2 CC6.8 policy gate and creates a high-risk AIActionRequest paused at
+ * `pending_approval` with canonical payloadHash integrity verification.
  */
 coderRouter.post(
   '/sessions/:id/request-pr',
@@ -147,36 +195,64 @@ coderRouter.post(
 
       if (session.approvalActionId) {
         const existing = await AIActionRequest.findById(session.approvalActionId).lean();
-        if (existing) {
+        if (existing && existing.status === 'pending_approval') {
           res.json({ data: { session, approvalAction: existing } });
           return;
         }
       }
 
+      const policyReport = evaluateCoderPolicy(session.proposedEdits || []);
+      session.policyReport = policyReport;
+      if (!policyReport.passed) {
+        session.status = 'policy_blocked';
+        session.toolSteps.push({
+          tool: 'soc2_policy_gate',
+          args: { stage: 'pre_pr' },
+          resultSummary: `PR request blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`,
+          status: 'error',
+        });
+        await session.save();
+        throw Errors.badRequest(
+          `SOC 2 Policy Gate blocked PR request: ${policyReport.blockers[0]?.message || 'policy violation'}`
+        );
+      }
+
+      const draft = req.body?.draft !== undefined ? Boolean(req.body.draft) : true;
+      const payload = {
+        codingSessionId: session._id.toString(),
+        repoFullName: session.repoFullName,
+        headBranch: session.branchName,
+        baseBranch: session.baseBranch || 'main',
+        draft,
+        summary: session.summary,
+        editsCount: session.proposedEdits.length,
+        filesWithContent: policyReport.filesWithContent,
+        policyDigest: policyReport.sha256Digest,
+      };
+
       const approvalAction = await AIActionRequest.create({
         orgId: req.tenant.orgId,
         requestedByUserId: req.auth.userId,
+        requestedByAgent: 'developer_agent',
         actionType: 'github.create_pull_request',
         riskLevel: 'high_risk',
-        title: `Open PR on ${session.repoFullName}: ${session.taskPrompt.slice(0, 80)}`,
+        title: `Open ${draft ? 'Draft ' : ''}PR on ${session.repoFullName}: ${session.taskPrompt.slice(0, 80)}`,
         rationale:
-          'Autonomous Developer Workforce changes require explicit human review and approval before creating a pull request.',
-        payload: {
-          codingSessionId: session._id.toString(),
-          repoFullName: session.repoFullName,
-          headBranch: session.branchName,
-          baseBranch: 'main',
-          summary: session.summary,
-          editsCount: session.proposedEdits.length,
-        },
+          'Autonomous Developer Workforce changes require explicit human review and approval before pushing a branch or opening a pull request (SOC 2 CC8.1).',
+        targetResource: `${session.repoFullName}@${session.branchName}`,
+        payload,
+        payloadVersion: 1,
+        payloadHash: computePayloadHash(payload),
         status: 'pending_approval',
       });
 
       session.status = 'awaiting_approval';
       session.approvalActionId = approvalAction._id;
+      session.approvalStatus = 'pending_approval';
+      session.errorMessage = null;
       session.toolSteps.push({
         tool: 'create_pull_request',
-        args: { repoFullName: session.repoFullName, headBranch: session.branchName },
+        args: { repoFullName: session.repoFullName, headBranch: session.branchName, draft },
         resultSummary: `Paused for HITL approval (${approvalAction._id})`,
         status: 'approval_required',
       });
@@ -190,11 +266,74 @@ coderRouter.post(
         resourceType: 'coding_session',
         resourceId: session._id.toString(),
         traceId: req.requestId,
-        metadata: { approvalActionId: approvalAction._id.toString() },
+        metadata: { approvalActionId: approvalAction._id.toString(), draft, policyDigest: policyReport.sha256Digest },
         ip: req.ip,
       });
 
+      emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_UPDATED, approvalAction);
+
       res.status(202).json({ data: { session, approvalAction } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * Allows an authorized engineer to cancel a stuck or unwanted coding session cleanly.
+ */
+coderRouter.post(
+  '/sessions/:id/cancel',
+  requirePermission('ai:invoke'),
+  async (req, res, next) => {
+    try {
+      const session = await CodingSession.findOne({
+        _id: req.params.id,
+        orgId: req.tenant.orgId,
+      });
+      if (!session) throw Errors.notFound('Coding session');
+
+      if (session.approvalActionId) {
+        await AIActionRequest.findOneAndUpdate(
+          {
+            _id: session.approvalActionId,
+            orgId: req.tenant.orgId,
+            status: 'pending_approval',
+          },
+          {
+            $set: {
+              status: 'cancelled',
+              reviewedByUserId: req.auth.userId,
+              reviewedAt: new Date(),
+              reviewNote: req.body?.note || 'Cancelled from Dev Workforce',
+            },
+            $inc: { version: 1 },
+          }
+        );
+      }
+
+      session.status = 'rejected';
+      session.approvalStatus = 'cancelled';
+      session.toolSteps.push({
+        tool: 'session_cancelled',
+        args: {},
+        resultSummary: req.body?.note || 'Cancelled by engineer',
+        status: 'error',
+      });
+      await session.save();
+
+      await writeAuditLog({
+        orgId: req.tenant.orgId,
+        actorType: 'user',
+        actorId: req.auth.userId,
+        action: 'coder.session.cancel',
+        resourceType: 'coding_session',
+        resourceId: session._id.toString(),
+        traceId: req.requestId,
+        ip: req.ip,
+      });
+
+      res.json({ data: session });
     } catch (err) {
       next(err);
     }

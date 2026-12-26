@@ -240,3 +240,158 @@ export async function verifyUserCanAdministerInstallation(userAccessToken, insta
     const membership = await res.json();
     return membership?.state === 'active' && membership?.role === 'admin';
 }
+
+export async function getBranchSha(installationId, owner, repo, branch = 'main') {
+    const token = await getInstallationToken(installationId);
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeURIComponent(branch)}`, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        const isEmpty = res.status === 409 && /empty/i.test(body);
+        const err = new Error(
+            isEmpty
+                ? `Git repository ${owner}/${repo} is empty (no '${branch}' branch yet).`
+                : `Failed to resolve branch '${branch}' on ${owner}/${repo} (${res.status}): ${body.slice(0, 180)}`
+        );
+        err.statusCode = res.status;
+        err.code = isEmpty ? 'GITHUB_REPO_EMPTY' : 'GITHUB_API_ERROR';
+        throw err;
+    }
+    const data = await res.json();
+    return data?.object?.sha;
+}
+
+export async function createGitBranch(installationId, owner, repo, branchName, baseSha) {
+    const token = await getInstallationToken(installationId);
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/refs`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({
+            ref: `refs/heads/${branchName}`,
+            sha: baseSha,
+        }),
+    });
+    if (res.status === 422) {
+        return { created: false, ref: `refs/heads/${branchName}`, alreadyExists: true };
+    }
+    if (!res.ok) {
+        if (res.status === 403) tokenCache.delete(installationId);
+        const body = await res.text().catch(() => '');
+        const err = new Error(
+            res.status === 403
+                ? `GitHub App lacks 'Contents: Read and write' permission to create branch '${branchName}' on ${owner}/${repo}. Update the GitHub App permissions and accept the update on your installation.`
+                : `Failed to create branch '${branchName}' (${res.status}): ${body.slice(0, 180)}`
+        );
+        err.statusCode = res.status;
+        err.code = res.status === 403 ? 'GITHUB_PERMISSION_DENIED' : 'GITHUB_API_ERROR';
+        throw err;
+    }
+    const data = await res.json();
+    return { created: true, ref: data.ref, sha: data?.object?.sha || baseSha };
+}
+
+export async function upsertRepoFile(installationId, owner, repo, { filePath, content, message, branch }) {
+    const token = await getInstallationToken(installationId);
+    const encodedPath = String(filePath)
+        .replace(/\\/g, '/')
+        .split('/')
+        .map(encodeURIComponent)
+        .join('/');
+    const url = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
+    let existingSha = null;
+    const getRes = await fetch(`${url}?ref=${encodeURIComponent(branch)}`, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (getRes.ok) {
+        const existing = await getRes.json();
+        existingSha = existing?.sha || null;
+    }
+
+    const putRes = await fetch(url, {
+        method: 'PUT',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({
+            message,
+            content: Buffer.from(String(content ?? ''), 'utf8').toString('base64'),
+            branch,
+            ...(existingSha ? { sha: existingSha } : {}),
+        }),
+    });
+    if (!putRes.ok) {
+        if (putRes.status === 403) tokenCache.delete(installationId);
+        const body = await putRes.text().catch(() => '');
+        const err = new Error(
+            putRes.status === 403
+                ? `GitHub App lacks 'Contents: Read and write' permission to commit '${filePath}' on ${owner}/${repo}. Update the GitHub App permissions and accept the update on your installation.`
+                : `Failed to commit '${filePath}' on '${branch}' (${putRes.status}): ${body.slice(0, 180)}`
+        );
+        err.statusCode = putRes.status;
+        err.code = putRes.status === 403 ? 'GITHUB_PERMISSION_DENIED' : 'GITHUB_API_ERROR';
+        throw err;
+    }
+    const data = await putRes.json();
+    return {
+        path: data?.content?.path || filePath,
+        commitSha: data?.commit?.sha || null,
+        htmlUrl: data?.content?.html_url || null,
+    };
+}
+
+export async function createGitHubPullRequest(installationId, owner, repo, { title, body, head, base = 'main', draft = true }) {
+    const token = await getInstallationToken(installationId);
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({
+            title: String(title || 'OpsPilot Autonomous PR').slice(0, 180),
+            body: String(body || '').slice(0, 60000),
+            head,
+            base,
+            draft: Boolean(draft),
+        }),
+    });
+    if (!res.ok) {
+        if (res.status === 403) tokenCache.delete(installationId);
+        const errBody = await res.text().catch(() => '');
+        const err = new Error(
+            res.status === 403
+                ? `GitHub App lacks 'Pull requests: Read and write' permission on ${owner}/${repo}. Update the GitHub App permissions and accept the update on your installation.`
+                : `Failed to open GitHub PR (${res.status}): ${errBody.slice(0, 220)}`
+        );
+        err.statusCode = res.status;
+        err.code = res.status === 403 ? 'GITHUB_PERMISSION_DENIED' : 'GITHUB_API_ERROR';
+        throw err;
+    }
+    const data = await res.json();
+    return {
+        number: data.number,
+        htmlUrl: data.html_url,
+        state: data.state,
+        draft: Boolean(data.draft),
+        headSha: data?.head?.sha || null,
+    };
+}

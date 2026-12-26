@@ -86,11 +86,17 @@ export function useJarvisStream() {
     const createIncidentMatch = trimmed.match(/create\s+(?:an?\s+)?(?:new\s+)?incident(?:\s+(?:called|named|titled))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _:-]{1,80})["']?/i);
     const createReleaseMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?release(?:\s+(?:called|named|version))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9._-]{0,40})["']?/i);
     const createTeamMatch = trimmed.match(/create\s+(?:a\s+)?(?:new\s+)?team(?:\s+(?:called|named))?\s+["']?([a-zA-Z0-9][a-zA-Z0-9 _-]{1,60})["']?/i);
+    const wantsCoderLaunch =
+      /\b(coding session|dev workforce|coder)\b/i.test(lower) &&
+      /\b(launch|start|create|run|open|build|make)\b/i.test(lower);
+    const repoMentionMatch = trimmed.match(/\b([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+)\b/);
+    const wantsPrInPrompt = /\b(pr|pull request|draft pr)\b/i.test(lower);
     const wantsRepos = /\b(list|show|get|what are)\b.*\brepos(itor(y|ies))?\b/.test(lower);
     const wantsRisks = /\b(risk|risks)\b/.test(lower) || (/\b(analyze|assess)\b/.test(lower) && /\b(project|bug|sprint|incident)\b/.test(lower));
     const wantsOverview = /\b(command center|overview|summary)\b/.test(lower) && /\b(show|give|get|what)\b/.test(lower);
 
     if (
+      wantsCoderLaunch ||
       createProjectMatch ||
       createTaskMatch ||
       createSprintMatch ||
@@ -103,6 +109,71 @@ export function useJarvisStream() {
       wantsOverview
     ) {
       try {
+        if (wantsCoderLaunch) {
+          let repoFullName = repoMentionMatch?.[1] || '';
+          if (!repoFullName) {
+            const reposRes = await api.get('/api/v1/github/repositories');
+            repoFullName = reposRes?.data?.[0]?.fullName || '';
+          }
+          if (!repoFullName) {
+            updateMessage(convId, assistantMsgId, (m) => ({
+              ...m,
+              agentTitle: 'Developer Workforce Orchestrator',
+              content: 'No connected GitHub repository found. Connect and sync a repository in **GitHub Intel** (`/github`) first.',
+            }));
+            return;
+          }
+
+          // 1. Navigate to Dev Workforce autonomously if requested or helpful
+          setStreaming(true, 'Opening Dev Workforce (/coder)...', runId);
+          const navRes = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'nav.open_route',
+            args: { route: '/coder' },
+            source: 'text',
+            threadId,
+          });
+          executeNavigation(navRes.data?.data?.navigationIntent);
+
+          // 2. Launch coding session (and queue HITL Draft PR if requested)
+          setStreaming(true, `Generating code & running SOC 2 gate for ${repoFullName}...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'coder.launch_session',
+            args: {
+              repoFullName,
+              taskPrompt: trimmed,
+              llmProvider: llmProvider || 'gemini',
+              requestPr: wantsPrInPrompt,
+              draft: true,
+            },
+            source: 'text',
+            threadId,
+          });
+          const s = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['coder', 'sessions'] });
+          void queryClient.invalidateQueries({ queryKey: ['ai'] });
+          void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+
+          const fileList = (s.files || []).map((f) => `\`${f.filePath}\` (${f.action})`).join(', ') || 'none';
+          const approvalNote = s.approvalActionId
+            ? `\n- **HITL Draft PR Gate:** Queued (\`${s.approvalActionId}\`, status: \`${s.approvalStatus}\`) — click **Approve & Open PR** in Dev Workforce or AI Approvals to push and open the Draft PR on GitHub.`
+            : '';
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Developer Workforce Orchestrator',
+            provider: 'opspilot',
+            model: s.model || 'tool-dispatcher',
+            content:
+              `Navigated to **Dev Workforce** (\`/coder\`) and launched a coding session on **${s.repoFullName}**.\n\n` +
+              `- **Branch:** \`${s.branchName}\`\n` +
+              `- **Status:** \`${s.status}\`\n` +
+              `- **Generated Files (${s.filesCount ?? 0}):** ${fileList}\n` +
+              `- **SOC 2 CC6.8 Policy Gate:** \`${s.policyPassed ? 'Passed' : 'Blocked'}\` (\`sha256:${String(s.policyDigest || '').slice(0, 12)}\`)` +
+              approvalNote +
+              `\n\n_Evidence: \`nav.open_route\` + \`coder.launch_session\` • execution \`${execId}\` • provenance \`mongodb+ai-service\`_`,
+          }));
+          return;
+        }
         if (createProjectMatch) {
           const name = createProjectMatch[1].trim().replace(/[.!?]+$/, '');
           setStreaming(true, `Creating project "${name}"...`, runId);

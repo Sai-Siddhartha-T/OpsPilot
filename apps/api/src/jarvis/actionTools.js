@@ -1,7 +1,12 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { env } from '../config/env.js';
+import { CodingSession } from '../models/codingSession.js';
 import { Project, Sprint, WorkItem } from '../models/engineering.js';
+import { Repository } from '../models/github.js';
 import { Team, Workspace } from '../models/identity.js';
+import { AIActionRequest, computePayloadHash } from '../routes/ai.js';
+import { evaluateCoderPolicy } from '../services/coderPolicy.js';
 import { Errors } from '../utils/errors.js';
 
 const getModel = (name) => mongoose.models[name] || null;
@@ -348,6 +353,169 @@ export const ACTION_TOOLS = [
         memberUserIds: [context.userId],
       });
       return { id: String(team._id), name: team.name, workspaceId: String(ws._id), status: 'created' };
+    },
+  },
+  {
+    name: 'coder.launch_session',
+    description:
+      'Autonomously launch a Dev Workforce coding session against a connected GitHub repository, generate real reviewable source code, run the SOC 2 CC6.8 policy gate, and optionally queue a Draft PR HITL approval request.',
+    category: 'coder',
+    operation: 'write',
+    permissions: ['ai:invoke'],
+    tenantScoped: true,
+    resourceScoped: true,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: false,
+    timeoutMs: 55_000,
+    inputSchema: z.object({
+      repoFullName: z.string().min(2).max(160),
+      taskPrompt: z.string().min(4).max(4000),
+      baseBranch: z.string().min(1).max(80).optional(),
+      llmProvider: z.string().optional(),
+      requestPr: z.boolean().optional(),
+      draft: z.boolean().optional(),
+    }),
+    async handler({ args, context }) {
+      const requested = String(args.repoFullName).trim();
+      const escaped = requested.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const repos = await Repository.find({ orgId: context.orgId })
+        .select('fullName name defaultBranch')
+        .lean();
+      let matched =
+        repos.find((r) => r.fullName.toLowerCase() === requested.toLowerCase()) ||
+        repos.find((r) => r.name.toLowerCase() === requested.split('/').pop().toLowerCase()) ||
+        repos.find((r) => new RegExp(escaped, 'i').test(r.fullName));
+      const repoFullName = matched?.fullName || requested;
+      const baseBranch = args.baseBranch || matched?.defaultBranch || 'main';
+      const taskPrompt = args.taskPrompt.trim();
+      const llmProvider = args.llmProvider || 'gemini';
+
+      const branchSlug = taskPrompt
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 32);
+      const branchName = `opspilot/${branchSlug || 'task'}-${Date.now().toString(36)}`;
+
+      let aiPlan = {
+        plan: ['Inspect repository', 'Generate source edits', 'Run SOC 2 policy gate', 'Request Draft PR approval'],
+        proposedEdits: [],
+        summary: 'Fallback plan created (AI service unavailable).',
+        toolSteps: [],
+        provider: null,
+        model: null,
+      };
+
+      try {
+        const aiRes = await fetch(`${env.AI_SERVICE_URL}/v1/coder/plan`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-service-token': env.AI_SERVICE_TOKEN,
+          },
+          body: JSON.stringify({
+            org_id: context.orgId,
+            repo_full_name: repoFullName,
+            task_prompt: taskPrompt,
+            base_branch: baseBranch,
+            llm_provider: llmProvider,
+          }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (aiRes.ok) {
+          aiPlan = await aiRes.json();
+        }
+      } catch {
+        // keep honest fallback
+      }
+
+      const policyReport = evaluateCoderPolicy(aiPlan.proposedEdits || []);
+      const toolSteps = [...(aiPlan.toolSteps || [])];
+      toolSteps.push({
+        tool: 'soc2_policy_gate',
+        args: { checkedFiles: policyReport.checkedFiles, sha256: policyReport.sha256Digest.slice(0, 12) },
+        resultSummary: policyReport.passed
+          ? `Passed (${policyReport.filesWithContent}/${policyReport.checkedFiles} files with code, ${policyReport.warnings.length} warnings)`
+          : `Blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`,
+        status: policyReport.passed ? 'ok' : 'error',
+      });
+
+      const session = await CodingSession.create({
+        orgId: context.orgId,
+        createdBy: context.userId,
+        repoFullName,
+        baseBranch,
+        branchName,
+        taskPrompt,
+        status: policyReport.passed ? 'planned' : 'policy_blocked',
+        plan: aiPlan.plan || [],
+        proposedEdits: aiPlan.proposedEdits || [],
+        summary: aiPlan.summary || '',
+        policyReport,
+        toolSteps,
+        provider: aiPlan.provider || null,
+        model: aiPlan.model || null,
+      });
+
+      let approvalAction = null;
+      if (args.requestPr && policyReport.passed && policyReport.filesWithContent > 0) {
+        const draft = args.draft !== undefined ? Boolean(args.draft) : true;
+        const payload = {
+          codingSessionId: session._id.toString(),
+          repoFullName: session.repoFullName,
+          headBranch: session.branchName,
+          baseBranch: session.baseBranch,
+          draft,
+          summary: session.summary,
+          editsCount: session.proposedEdits.length,
+          filesWithContent: policyReport.filesWithContent,
+          policyDigest: policyReport.sha256Digest,
+        };
+        approvalAction = await AIActionRequest.create({
+          orgId: context.orgId,
+          requestedByUserId: context.userId,
+          requestedByAgent: 'developer_agent',
+          actionType: 'github.create_pull_request',
+          riskLevel: 'high_risk',
+          title: `Open ${draft ? 'Draft ' : ''}PR on ${session.repoFullName}: ${taskPrompt.slice(0, 80)}`,
+          rationale:
+            'Launched autonomously via JARVIS Command Center; explicit human approval is required before pushing a branch or opening a PR (SOC 2 CC8.1).',
+          targetResource: `${session.repoFullName}@${session.branchName}`,
+          payload,
+          payloadVersion: 1,
+          payloadHash: computePayloadHash(payload),
+          status: 'pending_approval',
+        });
+
+        session.status = 'awaiting_approval';
+        session.approvalActionId = approvalAction._id;
+        session.approvalStatus = 'pending_approval';
+        session.toolSteps.push({
+          tool: 'create_pull_request',
+          args: { repoFullName: session.repoFullName, headBranch: session.branchName, draft },
+          resultSummary: `Paused for HITL approval (${approvalAction._id})`,
+          status: 'approval_required',
+        });
+        await session.save();
+      }
+
+      return {
+        id: String(session._id),
+        repoFullName: session.repoFullName,
+        baseBranch: session.baseBranch,
+        branchName: session.branchName,
+        status: session.status,
+        model: session.model,
+        filesCount: session.proposedEdits.length,
+        files: session.proposedEdits.map((e) => ({ filePath: e.filePath, action: e.action, language: e.language || 'text' })),
+        policyPassed: policyReport.passed,
+        policyDigest: policyReport.sha256Digest,
+        approvalActionId: approvalAction ? String(approvalAction._id) : null,
+        approvalStatus: approvalAction ? approvalAction.status : null,
+        payloadVersion: approvalAction ? approvalAction.payloadVersion : null,
+        payloadHash: approvalAction ? approvalAction.payloadHash : null,
+      };
     },
   },
 ];

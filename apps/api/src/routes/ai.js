@@ -7,9 +7,18 @@ import { SOCKET_EVENTS, hasPermission } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { Project, WorkItem } from '../models/engineering.js';
+import { CodingSession } from '../models/codingSession.js';
+import { GitHubInstallation, Repository } from '../models/github.js';
 import { ProceduralPolicy, isReusablePolicyNote } from '../models/proceduralPolicy.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
+import { evaluateCoderPolicy } from '../services/coderPolicy.js';
+import {
+  createGitBranch,
+  createGitHubPullRequest,
+  getBranchSha,
+  upsertRepoFile,
+} from '../services/github.js';
 import { AppError, Errors } from '../utils/errors.js';
 
 function canonicalJson(value) {
@@ -590,15 +599,184 @@ aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
         emitToRoom(`project:${project._id}`, SOCKET_EVENTS.WORKITEM_CREATED, item);
         executionResult = { workItemId: item._id, issueKey: item.issueKey };
         nextStatus = 'executed';
+      } else if (action.actionType === 'github.create_pull_request') {
+        const codingSessionId = action.payload?.codingSessionId;
+        const session = codingSessionId
+          ? await CodingSession.findOne({ _id: codingSessionId, orgId: req.tenant.orgId })
+          : null;
+        if (!session) {
+          throw Errors.badRequest('Linked CodingSession not found for github.create_pull_request');
+        }
+
+        const edits = Array.isArray(session.proposedEdits) ? session.proposedEdits : [];
+        const policyReport = evaluateCoderPolicy(edits);
+        session.policyReport = policyReport;
+        if (!policyReport.passed) {
+          session.status = 'policy_blocked';
+          session.approvalStatus = 'failed';
+          session.errorMessage = policyReport.blockers[0]?.message || 'Policy check failed';
+          await session.save();
+          throw Errors.badRequest(`SOC 2 Policy Gate blocked PR execution: ${session.errorMessage}`);
+        }
+
+        const editsWithCode = edits.filter((e) => String(e?.content || '').trim().length > 0);
+        if (editsWithCode.length === 0) {
+          session.status = 'failed';
+          session.approvalStatus = 'failed';
+          session.errorMessage =
+            'This session has no generated file contents (legacy planner-only session). Launch a new session to generate reviewable code.';
+          session.toolSteps.push({
+            tool: 'github_create_pr',
+            args: { repoFullName: session.repoFullName },
+            resultSummary: session.errorMessage,
+            status: 'error',
+          });
+          await session.save();
+          throw Errors.badRequest(session.errorMessage);
+        }
+
+        const [owner, repo] = String(session.repoFullName || '').split('/');
+        if (!owner || !repo) {
+          throw Errors.badRequest(`Invalid repoFullName: ${session.repoFullName}`);
+        }
+
+        const repoDoc = await Repository.findOne({
+          orgId: req.tenant.orgId,
+          fullName: session.repoFullName,
+        }).lean();
+        const installation = repoDoc?.installationId
+          ? await GitHubInstallation.findOne({
+              orgId: req.tenant.orgId,
+              installationId: repoDoc.installationId,
+              status: 'active',
+            }).lean()
+          : await GitHubInstallation.findOne({
+              orgId: req.tenant.orgId,
+              status: 'active',
+            }).lean();
+        if (!installation?.installationId) {
+          throw Errors.badRequest(
+            `No active GitHub App installation found for ${session.repoFullName}. Connect GitHub first.`
+          );
+        }
+
+        const baseBranch = action.payload?.baseBranch || session.baseBranch || 'main';
+        const headBranch = action.payload?.headBranch || session.branchName;
+        const draft = action.payload?.draft !== undefined ? Boolean(action.payload.draft) : true;
+
+        let baseSha;
+        try {
+          baseSha = await getBranchSha(installation.installationId, owner, repo, baseBranch);
+        } catch (branchErr) {
+          if (branchErr?.code === 'GITHUB_REPO_EMPTY') {
+            const initRes = await upsertRepoFile(installation.installationId, owner, repo, {
+              filePath: 'README.md',
+              content: `# ${repo}\n\nInitialized by OpsPilot Autonomous Developer Workforce.\n`,
+              message: `chore: initialize ${baseBranch} branch`,
+              branch: baseBranch,
+            });
+            baseSha = initRes.commitSha || (await getBranchSha(installation.installationId, owner, repo, baseBranch));
+            session.toolSteps.push({
+              tool: 'github_bootstrap_repo',
+              args: { repoFullName: session.repoFullName, baseBranch },
+              resultSummary: `Initialized empty repository with README.md on ${baseBranch} (${String(baseSha || '').slice(0, 8)})`,
+              status: 'ok',
+            });
+          } else {
+            throw branchErr;
+          }
+        }
+        await createGitBranch(installation.installationId, owner, repo, headBranch, baseSha);
+
+        let lastCommitSha = baseSha;
+        for (const edit of editsWithCode) {
+          const commitRes = await upsertRepoFile(installation.installationId, owner, repo, {
+            filePath: edit.filePath,
+            content: edit.content,
+            message: `feat(opspilot): ${edit.action || 'update'} ${edit.filePath}`,
+            branch: headBranch,
+          });
+          if (commitRes.commitSha) lastCommitSha = commitRes.commitSha;
+        }
+
+        const prBody = [
+          `## Autonomous Developer Workforce PR`,
+          ``,
+          `**Task:** ${session.taskPrompt}`,
+          `**Summary:** ${session.summary || 'Generated by OpsPilot'}`,
+          `**SOC 2 Policy Gate:** Passed (\`sha256:${policyReport.sha256Digest.slice(0, 16)}\`)`,
+          `**Approved By:** ${req.auth.userId} (Action \`${action._id}\`)`,
+          `**Files Changed:** ${editsWithCode.map((e) => `\`${e.filePath}\``).join(', ')}`,
+        ].join('\n');
+
+        const pr = await createGitHubPullRequest(installation.installationId, owner, repo, {
+          title: action.title,
+          body: prBody,
+          head: headBranch,
+          base: baseBranch,
+          draft,
+        });
+
+        session.status = 'pr_opened';
+        session.approvalStatus = 'executed';
+        session.pullRequestUrl = pr.htmlUrl;
+        session.pullRequestNumber = pr.number;
+        session.commitSha = lastCommitSha;
+        session.errorMessage = null;
+        session.toolSteps.push({
+          tool: 'github_create_pr',
+          args: { repoFullName: session.repoFullName, headBranch, baseBranch, draft },
+          resultSummary: `Opened ${draft ? 'draft ' : ''}PR #${pr.number} (${pr.htmlUrl})`,
+          status: 'ok',
+        });
+        await session.save();
+
+        executionResult = {
+          codingSessionId: session._id.toString(),
+          pullRequestNumber: pr.number,
+          pullRequestUrl: pr.htmlUrl,
+          draft: pr.draft,
+          commitSha: lastCommitSha,
+        };
+        nextStatus = 'executed';
       }
     } catch (execErr) {
+      const errorMessage = execErr.message || 'Execution failed';
       action.status = 'failed';
-      action.executionResult = { error: execErr.message || 'Execution failed' };
+      action.executionResult = { error: errorMessage };
       action.version = (action.version || 1) + 1;
       await action.save();
+
+      if (action.actionType === 'github.create_pull_request' && action.payload?.codingSessionId) {
+        await CodingSession.findOneAndUpdate(
+          { _id: action.payload.codingSessionId, orgId: req.tenant.orgId },
+          {
+            $set: {
+              status: 'failed',
+              approvalStatus: 'failed',
+              errorMessage,
+            },
+            $push: {
+              toolSteps: {
+                tool: 'github_create_pr',
+                args: { repoFullName: action.payload?.repoFullName || null },
+                resultSummary: errorMessage.slice(0, 240),
+                status: 'error',
+                executedAt: new Date(),
+              },
+            },
+          }
+        );
+      }
+
       emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_EXECUTION_FAILED, action);
       emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_UPDATED, action);
       emitToRoom(`org:${req.tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_UPDATED, action);
+
+      if (execErr instanceof AppError) throw execErr;
+      if (execErr?.statusCode && execErr.statusCode >= 400 && execErr.statusCode < 500) {
+        throw new AppError(execErr.statusCode, execErr.code || 'GITHUB_API_ERROR', errorMessage);
+      }
       throw execErr;
     }
 
@@ -681,6 +859,24 @@ aiRouter.post('/actions/:actionId/reject', requirePermission('ai:approve_standar
       metadata: { note: req.body?.note || null },
       ip: req.ip,
     });
+
+    if (action.actionType === 'github.create_pull_request' && action.payload?.codingSessionId) {
+      await CodingSession.findOneAndUpdate(
+        { _id: action.payload.codingSessionId, orgId: req.tenant.orgId },
+        {
+          $set: { status: 'rejected', approvalStatus: 'rejected' },
+          $push: {
+            toolSteps: {
+              tool: 'approval_rejected',
+              args: { actionId: action._id.toString() },
+              resultSummary: req.body?.note || 'PR request rejected by human reviewer',
+              status: 'error',
+              executedAt: new Date(),
+            },
+          },
+        }
+      );
+    }
 
     // Closed-loop procedural learning: stage a candidate policy ONLY (never auto-activate)
     let candidatePolicy = null;

@@ -109,6 +109,8 @@ class ProposedEdit(BaseModel):
     filePath: str
     action: str = Field(default="edit")
     description: str
+    language: str = Field(default="text")
+    content: str = Field(default="")
 
 
 class CodingPlanOutput(BaseModel):
@@ -135,14 +137,17 @@ async def plan_node(state: CoderState) -> CoderState:
     repo = state["repo_full_name"]
     task = state["task_prompt"]
     system = (
-        "You are OpsPilot's Autonomous Developer Agent. Produce a concise, concrete, "
-        "engineering implementation plan and list of proposed file edits. Never claim "
-        "you already pushed code or opened a PR; PR creation always requires human approval."
+        "You are OpsPilot's Autonomous Developer Agent. Produce a concise, concrete "
+        "engineering implementation plan and up to 6 proposed file edits. For EVERY "
+        "proposedEdit, include the complete, working, reviewable file source in `content` "
+        "(no placeholders or ellipses) and a short `language` tag (e.g., html, javascript, "
+        "python, json, markdown). Never include secrets, API keys, private keys, or .env files. "
+        "Never claim you already pushed code or opened a PR; PR creation always requires human approval."
     )
     prompt = (
         f"Repository: {repo} (base branch: {state.get('base_branch', 'main')})\n"
         f"Task: {task}\n\n"
-        "Respond with a clear step-by-step plan and proposed edits."
+        "Respond with a clear step-by-step plan and proposedEdits containing full file content."
     )
 
     tool_steps = list(state.get("tool_steps", []))
@@ -155,18 +160,23 @@ async def plan_node(state: CoderState) -> CoderState:
                 system=system,
             )
             data = res["data"]
+            raw_edits = data.get("proposedEdits", [])[:6]
+            edits_with_code = sum(1 for e in raw_edits if str(e.get("content", "")).strip())
             tool_steps.append(
                 {
                     "tool": "plan_generation",
-                    "args": {"repoFullName": repo},
-                    "resultSummary": f"Generated {len(data.get('plan', []))} steps via structured output",
+                    "args": {"repoFullName": repo, "filesCount": len(raw_edits)},
+                    "resultSummary": (
+                        f"Generated {len(data.get('plan', []))} steps & "
+                        f"{edits_with_code}/{len(raw_edits)} file contents via structured output"
+                    ),
                     "status": "ok",
                 }
             )
             return {
                 "summary": data.get("summary", ""),
                 "plan": data.get("plan", []),
-                "proposed_edits": data.get("proposedEdits", []),
+                "proposed_edits": raw_edits,
                 "provider": res.get("provider"),
                 "model": res.get("model"),
                 "tool_steps": tool_steps,

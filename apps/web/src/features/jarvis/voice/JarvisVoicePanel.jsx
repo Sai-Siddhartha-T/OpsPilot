@@ -29,6 +29,7 @@ const TOOL_QUERY_INVALIDATIONS = {
   'incident.create': [['incidents'], ['sre'], ['command']],
   'release.create': [['releases'], ['sre'], ['command']],
   'team.create': [['teams'], ['orgs']],
+  'coder.launch_session': [['coder', 'sessions'], ['approvals'], ['ai']],
   'propose_action': [['approvals'], ['ai']],
   'github.list_repositories': [['github']],
 };
