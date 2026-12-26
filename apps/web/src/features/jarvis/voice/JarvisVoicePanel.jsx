@@ -68,6 +68,7 @@ export function JarvisVoicePanel({ onTranscript }) {
   const activeConvId = useJarvisStore((s) => s.activeConversationId);
   const appendMessage = useJarvisStore((s) => s.appendMessage);
   const updateMessage = useJarvisStore((s) => s.updateMessage);
+  const setVoiceStatus = useJarvisStore((s) => s.setVoiceStatus);
   const { executeNavigation } = useJarvisNavigator();
 
   const activeConvIdRef = useRef(activeConvId);
@@ -156,6 +157,10 @@ export function JarvisVoicePanel({ onTranscript }) {
   if (sessionInfo?.model) {
     modelRef.current = sessionInfo.model;
   }
+
+  useEffect(() => {
+    setVoiceStatus(status);
+  }, [status, setVoiceStatus]);
 
   const isActive =
     status === 'connecting' ||

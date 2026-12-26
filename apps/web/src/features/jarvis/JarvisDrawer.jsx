@@ -47,7 +47,7 @@ export function JarvisDrawer() {
           exit={{ x: '100%', opacity: 0.85 }}
           transition={{ type: 'spring', damping: 30, stiffness: 300 }}
           style={{ width: `min(100vw, ${width}px)` }}
-          className="fixed bottom-0 right-0 top-0 z-50 flex flex-col border-l border-accent-cyan/20 bg-surface/95 backdrop-blur-xl shadow-2xl"
+          className="fixed bottom-0 right-0 top-0 z-50 flex flex-col border-l border-core-cyan/25 bg-void/98 shadow-[0_0_50px_-20px_rgba(0,0,0,0.95)]"
         >
           <JarvisRuntimeProvider>
             <JarvisHeader onClose={() => setOpen(false)} />

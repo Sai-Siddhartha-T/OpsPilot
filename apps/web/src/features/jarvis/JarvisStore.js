@@ -29,10 +29,12 @@ export const useJarvisStore = create((set) => ({
   streaming: false,
   activeRunId: null,
   activeStatusText: null,
+  voiceStatus: 'idle',
 
   setWidth: (width) => set({ width: Math.min(Math.max(width, 380), 820) }),
   setSelectedAgent: (selectedAgent) => set({ selectedAgent }),
   setLlmProvider: (llmProvider) => set({ llmProvider }),
+  setVoiceStatus: (voiceStatus) => set({ voiceStatus }),
   setStreaming: (streaming, activeStatusText = null, activeRunId = null) =>
     set((s) => ({
       streaming,

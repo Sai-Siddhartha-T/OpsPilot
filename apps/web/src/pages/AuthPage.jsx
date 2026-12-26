@@ -52,51 +52,50 @@ export function AuthPage() {
     };
     return (<div className="grid min-h-screen lg:grid-cols-2 bg-canvas">
       {/* Left Hero Panel */}
-      <div className="relative hidden lg:flex flex-col justify-between overflow-hidden border-r border-border-subtle p-12 grid-backdrop">
-        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-accent-indigo/20 blur-3xl"/>
-        <div className="absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-accent-cyan/15 blur-3xl"/>
+      <div className="relative hidden lg:flex flex-col justify-between overflow-hidden border-r border-line-subtle p-12 tech-grid bg-void">
+        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-core-cyan/10 blur-3xl"/>
 
         <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-accent-indigo to-accent-cyan shadow-glow">
-            <Sparkles className="h-5 w-5 text-white"/>
+          <div className="flex h-9 w-9 items-center justify-center rounded-sm border border-core-cyan/45 bg-core-cyan/10">
+            <Sparkles className="h-4 w-4 text-core-cyan"/>
           </div>
           <div>
-            <p className="text-lg font-bold tracking-tight text-white">OpsPilot</p>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-accent-cyan">
-              Autonomous Engineering Ops
+            <p className="font-display text-sm font-bold tracking-[0.16em] text-ink-primary">OPSPILOT</p>
+            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-core-cyan">
+              JARVIS Intelligence Core
             </p>
           </div>
         </div>
 
         <div className="relative z-10 max-w-md space-y-6">
-          <h1 className="text-4xl font-bold leading-tight tracking-tight text-white">
-            Command your entire <span className="text-accent-cyan">engineering lifecycle</span> from
-            one intelligent cockpit.
+          <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-ink-primary">
+            Command your entire <span className="text-core-cyan">engineering lifecycle</span> from
+            one intelligence core.
           </h1>
-          <p className="text-sm leading-relaxed text-slate-400">
+          <p className="text-sm leading-relaxed text-ink-secondary">
             Unified projects, sprints, Kanban, GitHub intelligence, strict multi-tenant RBAC, and
             human-approved multi-agent orchestration.
           </p>
-          <div className="grid grid-cols-1 gap-3 pt-2">
+          <div className="grid grid-cols-1 gap-2.5 pt-2">
             {[
             { icon: ShieldCheck, text: 'Strict tenant isolation & 7-role RBAC enforcement' },
             { icon: Zap, text: 'Real-time Socket.IO sync across workspaces & boards' },
             { icon: Lock, text: 'Human-in-the-loop approval for consequential AI actions' },
-        ].map(({ icon: Icon, text }) => (<div key={text} className="flex items-center gap-3 rounded-xl border border-border-subtle bg-surface/60 px-4 py-3 text-xs text-slate-300 backdrop-blur-sm">
-                <Icon className="h-4 w-4 text-accent-cyan shrink-0"/>
+        ].map(({ icon: Icon, text }) => (<div key={text} className="tech-panel flex items-center gap-3 rounded-sm px-4 py-3 text-xs text-ink-secondary">
+                <Icon className="h-4 w-4 text-core-cyan shrink-0"/>
                 {text}
               </div>))}
           </div>
         </div>
 
-        <p className="relative z-10 font-mono text-[11px] text-slate-500">
-          OpsPilot Platform • MERN + FastAPI + LangGraph
+        <p className="relative z-10 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+          OPSPILOT // MERN + FASTAPI + LANGGRAPH + GEMINI LIVE
         </p>
       </div>
 
       {/* Right Auth Form */}
       <div className="flex items-center justify-center p-6">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass-panel w-full max-w-md rounded-2xl p-8 shadow-2xl">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="tech-panel tech-brackets w-full max-w-md rounded-md p-8">
           <div className="mb-6">
             <h2 className="text-xl font-semibold text-white">
               {mode === 'login' ? 'Sign in to OpsPilot' : 'Create your organization'}
