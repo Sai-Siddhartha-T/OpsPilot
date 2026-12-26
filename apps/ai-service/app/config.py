@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     default_embedding_provider: str = "gemini"
 
     gemini_api_key: str | None = None
+    gemini_live_model: str | None = None
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
     ollama_base_url: str = "http://localhost:11434"

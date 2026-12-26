@@ -27,9 +27,11 @@ export function JarvisVoicePanel({ onTranscript }) {
                 ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                 : status === 'speaking'
                   ? 'border-accent-cyan/40 bg-accent-cyan/10 text-accent-cyan'
-                  : status === 'error'
-                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                    : 'text-slate-400'
+                  : status === 'connecting'
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    : status === 'error'
+                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                      : 'text-slate-400'
             }
           >
             Voice: {status}

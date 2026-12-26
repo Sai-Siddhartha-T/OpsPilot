@@ -76,9 +76,18 @@ voiceRouter.post(
           ephemeralToken: tokenData.token,
           model: tokenData.model,
           expiresAt: tokenData.expiresAt,
+          newSessionExpiresAt: tokenData.newSessionExpiresAt,
+          responseModalities: tokenData.responseModalities || ['AUDIO'],
+          systemInstruction: tokenData.systemInstruction || '',
           maxSessionSeconds: 600,
           inactivityTimeoutSeconds: 120,
-          audioFormat: tokenData.audioFormat || { sampleRate: 16000, channels: 1, encoding: 'pcm16' },
+          audioFormat: tokenData.audioFormat || {
+            sampleRate: 16000,
+            inputSampleRate: 16000,
+            outputSampleRate: 24000,
+            channels: 1,
+            encoding: 'pcm16',
+          },
         },
       });
     } catch (err) {

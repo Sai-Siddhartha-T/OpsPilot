@@ -87,45 +87,71 @@ class VoiceTokenRequest(BaseModel):
     user_id: str | None = None
 
 
+SERVER_VOICE_SYSTEM_INSTRUCTION = (
+    "You are OpsPilot JARVIS, a concise, helpful engineering operations voice assistant. "
+    "Answer clearly in short conversational sentences. "
+    "In this Phase 1 voice session, do not claim to execute write actions, deployments, "
+    "code changes, or pull request merges."
+)
+
+
 @app.post("/v1/voice/token", dependencies=[Depends(verify_internal_token)])
 async def create_voice_token(req: VoiceTokenRequest) -> dict:
-    """Issues a short-lived constrained ephemeral Gemini Live token via google-genai auth_tokens."""
-    import os
+    """Issues a short-lived constrained ephemeral Gemini Live token via google-genai auth_tokens (v1beta)."""
     from datetime import timedelta
 
-    live_model = os.getenv("GEMINI_LIVE_MODEL", "").strip()
+    raw_model = (settings.gemini_live_model or "").strip()
     if not settings.gemini_api_key:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured")
-    if not live_model:
+    if not raw_model:
         raise HTTPException(
             status_code=503,
             detail="GEMINI_LIVE_MODEL is not configured. Set a Live-capable model in .env.",
         )
 
+    normalized_model = raw_model if raw_model.startswith("models/") else f"models/{raw_model}"
     session_id = f"voice_{uuid.uuid4().hex[:12]}"
-    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+    now = datetime.now(timezone.utc)
+    new_session_expires_at = (now + timedelta(seconds=60)).isoformat()
+    expires_at = (now + timedelta(minutes=10)).isoformat()
 
     try:
         from google import genai
 
         client = genai.Client(
             api_key=settings.gemini_api_key,
-            http_options={"api_version": "v1alpha"},
+            http_options={"api_version": "v1beta"},
         )
         tok = client.auth_tokens.create(
             config={
                 "uses": 1,
+                "new_session_expire_time": new_session_expires_at,
                 "expire_time": expires_at,
-                "live_connect_constraints": {"model": live_model},
+                "live_connect_constraints": {
+                    "model": normalized_model,
+                    "config": {
+                        "response_modalities": ["AUDIO"],
+                        "system_instruction": SERVER_VOICE_SYSTEM_INSTRUCTION,
+                    },
+                },
             }
         )
         token_name = getattr(tok, "name", None) or str(tok)
         return {
             "sessionId": session_id,
             "token": token_name,
-            "model": live_model,
+            "model": normalized_model,
             "expiresAt": expires_at,
-            "audioFormat": {"sampleRate": 16000, "channels": 1, "encoding": "pcm16"},
+            "newSessionExpiresAt": new_session_expires_at,
+            "responseModalities": ["AUDIO"],
+            "systemInstruction": SERVER_VOICE_SYSTEM_INSTRUCTION,
+            "audioFormat": {
+                "sampleRate": 16000,
+                "inputSampleRate": 16000,
+                "outputSampleRate": 24000,
+                "channels": 1,
+                "encoding": "pcm16",
+            },
         }
     except Exception as exc:
         raise HTTPException(
