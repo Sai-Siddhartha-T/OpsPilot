@@ -234,6 +234,21 @@ export async function dispatchTool({
       ip,
     });
 
+    const evidence = {
+      toolName: tool.name,
+      executionId: String(execution._id),
+      sourceModule: tool.category,
+      retrievedAt: new Date().toISOString(),
+      status: 'succeeded',
+      provenance:
+        tool.operation === 'navigate'
+          ? 'router-intent'
+          : tool.name === 'github.get_repo_readme'
+            ? 'github-api'
+            : 'mongodb',
+      recordCount: data?.count ?? data?.projectCount ?? data?.memberCount ?? undefined,
+    };
+
     return {
       httpStatus: 200,
       deduplicated: false,
@@ -241,6 +256,7 @@ export async function dispatchTool({
       toolName: tool.name,
       risk: tool.risk,
       status: 'succeeded',
+      evidence,
       data,
       durationMs: Date.now() - startedAt,
     };

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { dispatchTool } from '../jarvis/toolDispatcher.js';
+import { runEngineeringWorkflow } from '../jarvis/workflows.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -77,6 +78,7 @@ voiceRouter.post(
           newSessionExpiresAt: tokenData.newSessionExpiresAt,
           responseModalities: tokenData.responseModalities || ['AUDIO'],
           systemInstruction: tokenData.systemInstruction || '',
+          tools: tokenData.tools || [],
           maxSessionSeconds: 600,
           inactivityTimeoutSeconds: 120,
           audioFormat: tokenData.audioFormat || {
@@ -114,10 +116,7 @@ voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'),
       throw Errors.badRequest('toolName is required');
     }
 
-    const result = await dispatchTool({
-      name: toolName,
-      args,
-      idempotencyKey,
+    const baseCtx = {
       source: 'voice',
       threadId: threadId || null,
       workspaceId: workspaceId || null,
@@ -125,6 +124,46 @@ voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'),
       auth: req.auth,
       requestId: req.requestId,
       ip: req.ip,
+    };
+
+    // Route Gemini Live underscore function aliases through the exact governed dispatcher/workflows
+    if (toolName === 'ops_analyze_risks') {
+      const wf = await runEngineeringWorkflow({ workflow: 'ops.analyze_risks', args: {}, ctx: baseCtx });
+      return res.status(200).json({ data: { status: 'succeeded', toolName: 'ops.analyze_risks', evidence: wf.evidence, result: wf } });
+    }
+
+    if (toolName === 'workflow_run') {
+      const wfName = String(args.workflow || '');
+      const wf = await runEngineeringWorkflow({ workflow: wfName, args, ctx: baseCtx });
+      return res.status(200).json({ data: { status: 'succeeded', toolName: wfName, evidence: wf.evidence || wf.stepsCompleted, result: wf } });
+    }
+
+    let resolvedName = toolName;
+    let resolvedArgs = args;
+
+    if (toolName === 'github_list_repositories') resolvedName = 'github.list_repositories';
+    else if (toolName === 'github_get_repo_readme') resolvedName = 'github.get_repo_readme';
+    else if (toolName === 'nav_open_route') {
+      resolvedName = 'nav.open_route';
+      resolvedArgs = {
+        route: args.route,
+        ...(args.repo ? { query: { repo: String(args.repo) } } : {}),
+      };
+    } else if (toolName === 'opspilot_query') {
+      resolvedName = String(args.toolName || '');
+      const { toolName: _ignored, ...rest } = args;
+      resolvedArgs = rest;
+    } else if (toolName === 'propose_action') {
+      resolvedName = String(args.toolName || '');
+      const { toolName: _ignored, ...rest } = args;
+      resolvedArgs = rest;
+    }
+
+    const result = await dispatchTool({
+      name: resolvedName,
+      args: resolvedArgs,
+      idempotencyKey,
+      ...baseCtx,
     });
 
     if (result.status === 'awaiting_approval') {
@@ -144,6 +183,7 @@ voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'),
         status: 'allowed_read',
         toolName: result.toolName,
         executionId: result.executionId,
+        evidence: result.evidence,
         result: result.data,
         note: 'Read-only voice query executed via governed tool dispatcher.',
       },

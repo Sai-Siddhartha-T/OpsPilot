@@ -202,6 +202,44 @@ describe('Phase 1 Gemini Live Voice — GeminiLiveClient', () => {
     client2.disconnect();
     assert.equal(manualCloseCalled, false);
   });
+
+  it('sends tools in setup, parses toolCall & cancellation, and sends toolResponse', () => {
+    let calls = [];
+    let cancelled = [];
+    const client = new GeminiLiveClient({
+      ephemeralToken: 'auth_tokens/test_tok',
+      model: 'models/gemini-live-1',
+      tools: [{ functionDeclarations: [{ name: 'github_list_repositories' }] }],
+      WebSocketImpl: MockWebSocket,
+      onToolCall: (fnCalls) => {
+        calls = fnCalls;
+      },
+      onToolCallCancellation: (ids) => {
+        cancelled = ids;
+      },
+    });
+    client.connect();
+    const ws = MockWebSocket.lastInstance;
+    ws.onopen();
+    assert.equal(ws.sent[0].setup.tools[0].functionDeclarations[0].name, 'github_list_repositories');
+
+    ws.onmessage({ data: JSON.stringify({ setupComplete: {} }) });
+    ws.onmessage({
+      data: JSON.stringify({
+        toolCall: { functionCalls: [{ id: 'call_1', name: 'github_list_repositories', args: {} }] },
+      }),
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].id, 'call_1');
+
+    const sentOk = client.sendToolResponse([{ id: 'call_1', name: 'github_list_repositories', response: { ok: true } }]);
+    assert.equal(sentOk, true);
+    assert.equal(ws.sent[1].toolResponse.functionResponses[0].id, 'call_1');
+
+    ws.onmessage({ data: JSON.stringify({ toolCallCancellation: { ids: ['call_1'] } }) });
+    assert.deepEqual(cancelled, ['call_1']);
+    client.disconnect();
+  });
 });
 
 describe('Phase 2 JARVIS Voice — Transcript Turn Manager & Message Converter', () => {

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Mic, MicOff, PhoneOff, RefreshCw, Square } from 'lucide-react';
+import { api } from '@/lib/api';
 import { Badge, Button } from '@/components/ui/primitives';
 import { useJarvisStore } from '../JarvisStore.js';
+import { useJarvisNavigator } from '../navigation/useJarvisNavigator.js';
 import { useJarvisVoice } from './useJarvisVoice.js';
 import { createVoiceTranscriptManager } from './voiceTranscriptManager.js';
 
@@ -21,6 +23,7 @@ export function JarvisVoicePanel({ onTranscript }) {
   const activeConvId = useJarvisStore((s) => s.activeConversationId);
   const appendMessage = useJarvisStore((s) => s.appendMessage);
   const updateMessage = useJarvisStore((s) => s.updateMessage);
+  const { executeNavigation } = useJarvisNavigator();
 
   const activeConvIdRef = useRef(activeConvId);
   const modelRef = useRef(null);
@@ -60,6 +63,33 @@ export function JarvisVoicePanel({ onTranscript }) {
     transcriptManager.endTurn();
   }, [transcriptManager]);
 
+  const handleExecuteTool = useCallback(
+    async ({ name, args }) => {
+      const res = await api.post('/api/v1/voice/tool-call', { toolName: name, args });
+      const payload = res?.data;
+
+      if (name === 'nav_open_route' && payload?.result?.navigationIntent) {
+        const navOutcome = executeNavigation(payload.result.navigationIntent);
+        return {
+          ok: navOutcome.ok,
+          status: navOutcome.ok ? 'navigated' : 'navigation_rejected',
+          evidence: payload.evidence,
+          navigatedTo: navOutcome.target || null,
+          reason: navOutcome.reason || null,
+        };
+      }
+
+      return {
+        ok: true,
+        status: payload?.status || 'succeeded',
+        executionId: payload?.executionId || null,
+        evidence: payload?.evidence || null,
+        data: payload?.result ?? payload?.action ?? null,
+      };
+    },
+    [executeNavigation]
+  );
+
   const {
     status,
     error,
@@ -73,6 +103,7 @@ export function JarvisVoicePanel({ onTranscript }) {
     onTranscript: handleTranscript,
     onInterrupted: handleInterrupted,
     onTurnComplete: handleTurnComplete,
+    onExecuteTool: handleExecuteTool,
   });
 
   if (sessionInfo?.model) {

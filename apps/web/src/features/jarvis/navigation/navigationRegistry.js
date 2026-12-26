@@ -66,7 +66,10 @@ export function resolveNavigationIntent(intent) {
 export function matchNavigationCommand(text) {
   if (typeof text !== 'string') return null;
   const lower = text.trim().toLowerCase();
-  if (!/(navigate|go to|open|show me|take me to)\b/.test(lower)) {
+  // Require a leading navigation verb or explicit phrase so adjectives like "open incidents"
+  // inside analytical prompts never hijack into route navigation.
+  const isNavIntent = /^(please\s+)?(navigate\s+to|go\s+to|take\s+me\s+to|open|switch\s+to)\b/.test(lower);
+  if (!isNavIntent) {
     return null;
   }
   for (const entry of NAVIGATION_ROUTES) {

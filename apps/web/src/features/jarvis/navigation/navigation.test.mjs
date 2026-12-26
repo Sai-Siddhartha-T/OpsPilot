@@ -38,5 +38,9 @@ describe('Phase 5 JARVIS — Controlled Navigation Registry', () => {
     assert.equal(matchNavigationCommand('Open GitHub Intelligence')?.route, '/github');
     assert.equal(matchNavigationCommand('Go to incidents')?.route, '/incidents');
     assert.equal(matchNavigationCommand('What is the weather today?'), null);
+    assert.equal(
+      matchNavigationCommand('Analyze my active projects, unresolved bugs, sprint progress, and open incidents'),
+      null
+    );
   });
 });

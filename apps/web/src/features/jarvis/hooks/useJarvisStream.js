@@ -1,7 +1,10 @@
 import { useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useJarvisStore } from '../JarvisStore.js';
+import { matchNavigationCommand } from '../navigation/navigationRegistry.js';
+import { useJarvisNavigator } from '../navigation/useJarvisNavigator.js';
 import { createSseParser } from '../runtime/sseParser.js';
 
 /**
@@ -24,6 +27,7 @@ export function useJarvisStream() {
   const setStreaming = useJarvisStore((s) => s.setStreaming);
   const appendMessage = useJarvisStore((s) => s.appendMessage);
   const updateMessage = useJarvisStore((s) => s.updateMessage);
+  const { executeNavigation } = useJarvisNavigator();
 
   const stop = () => {
     abortRef.current?.abort();
@@ -72,6 +76,137 @@ export function useJarvisStream() {
     const controller = new AbortController();
     abortRef.current = controller;
     setStreaming(true, 'Routing request...', runId);
+
+    // Autonomous OpsPilot command router (shared governed backend tools + React Router bridge)
+    const lower = trimmed.toLowerCase();
+    const navMatch = matchNavigationCommand(trimmed);
+    const wantsRepos = /\b(list|show|get|what are)\b.*\brepos(itor(y|ies))?\b/.test(lower);
+    const wantsRisks = /\b(risk|risks)\b/.test(lower) || (/\b(analyze|assess)\b/.test(lower) && /\b(project|bug|sprint|incident)\b/.test(lower));
+    const wantsOverview = /\b(command center|overview|summary)\b/.test(lower) && /\b(show|give|get|what)\b/.test(lower);
+
+    if (navMatch || wantsRepos || wantsRisks || wantsOverview) {
+      try {
+        if (wantsRisks) {
+          setStreaming(true, 'Analyzing live projects, bugs, sprints, and incidents...', runId);
+          const res = await api.post('/api/v1/jarvis/workflows/run', {
+            workflow: 'ops.analyze_risks',
+            args: {},
+            source: 'text',
+            threadId,
+          });
+          const wf = res.data;
+          const counts = wf.counts || {};
+          const riskLines =
+            (wf.topRisks || []).length === 0
+              ? ['- No active incidents, unresolved bugs, or sprint risks found in current organization records.']
+              : wf.topRisks.map(
+                  (r) =>
+                    `${r.rank}. **[${String(r.severity).toUpperCase()}]** ${r.title}${r.recordRefs?.length ? ` (refs: ${r.recordRefs.map((x) => `\`${x}\``).join(', ')})` : ''}`
+                );
+          const evLine = (wf.evidence || []).map((e) => `\`${e.toolName}:${e.executionId?.slice(-6)}\``).join(', ');
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Operations Risk Analyst',
+            provider: 'opspilot',
+            model: 'workflow-engine',
+            content:
+              `**Live Operational Risk Analysis** (\`${wf.status}\`)\n\n` +
+              `- Active projects: **${counts.activeProjects ?? 0}**\n` +
+              `- Unresolved bugs: **${counts.unresolvedBugs ?? 0}** (high/critical: **${counts.highOrCriticalBugs ?? 0}**)\n` +
+              `- Active sprints: **${counts.activeSprints ?? 0}**\n` +
+              `- Open incidents: **${counts.openIncidents ?? 0}**\n\n` +
+              `**Top Evidence-Backed Risks**\n${riskLines.join('\n')}\n\n` +
+              `_Evidence: ${evLine || 'none'}_`,
+          }));
+          return;
+        }
+
+        if (wantsRepos) {
+          setStreaming(true, 'Querying connected GitHub repositories...', runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'github.list_repositories',
+            args: {},
+            source: 'text',
+            threadId,
+          });
+          const repos = res.data?.data?.repositories || [];
+          const execId = res.data?.executionId || 'n/a';
+          const lines =
+            repos.length === 0
+              ? ['No GitHub repositories are currently connected to this organization.']
+              : repos.map(
+                  (r) =>
+                    `- **${r.fullName}** (${r.defaultBranch || 'unknown'}) — sync: \`${r.syncState}\`, last synced: \`${r.lastSyncedAt || 'unknown'}\``
+                );
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'GitHub Intelligence',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content: `**Connected GitHub Repositories (${repos.length})**\n\n${lines.join('\n')}\n\n_Evidence: \`github.list_repositories\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+
+        if (navMatch) {
+          setStreaming(true, `Navigating to ${navMatch.label}...`, runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'nav.open_route',
+            args: { route: navMatch.route },
+            source: 'text',
+            threadId,
+          });
+          const outcome = executeNavigation(res.data?.data?.navigationIntent);
+          const execId = res.data?.executionId || 'n/a';
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'JARVIS Navigator',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content: outcome.ok
+              ? `Opened **${outcome.label}** (\`${outcome.target}\`).\n\n_Evidence: \`nav.open_route\` • execution \`${execId}\` • provenance \`router-intent\`_`
+              : `Navigation rejected: ${outcome.reason}`,
+          }));
+          return;
+        }
+
+        if (wantsOverview) {
+          setStreaming(true, 'Querying Command Center overview...', runId);
+          const res = await api.post('/api/v1/jarvis/tools/execute', {
+            toolName: 'command.get_overview',
+            args: {},
+            source: 'text',
+            threadId,
+          });
+          const d = res.data?.data || {};
+          const execId = res.data?.executionId || 'n/a';
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Command Center',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content:
+              `**Organization Overview**\n\n` +
+              `- Projects: **${d.projects ?? 0}**\n- Open work items: **${d.openItems ?? 0}** (bugs: **${d.unresolvedBugs ?? 0}**)\n` +
+              `- Repositories: **${d.repos ?? 0}** (open PRs: **${d.openPrs ?? 0}**)\n` +
+              `- Open incidents: **${d.openIncidents ?? 0}**\n- Pending approvals: **${d.pendingApprovals ?? 0}**\n\n` +
+              `_Evidence: \`command.get_overview\` • execution \`${execId}\` • provenance \`mongodb\`_`,
+          }));
+          return;
+        }
+      } catch (err) {
+        updateMessage(convId, assistantMsgId, (m) => ({
+          ...m,
+          error: err?.message || 'Autonomous tool execution failed',
+        }));
+        return;
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setStreaming(false, null, null);
+        }
+      }
+    }
 
     const isStale = (envelope) => {
       const currentActiveRun = useJarvisStore.getState().activeRunId;

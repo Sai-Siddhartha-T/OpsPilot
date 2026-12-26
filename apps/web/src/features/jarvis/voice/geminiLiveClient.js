@@ -15,10 +15,13 @@ export class GeminiLiveClient {
     model,
     systemInstruction = '',
     responseModalities = ['AUDIO'],
+    tools = [],
     WebSocketImpl = typeof WebSocket !== 'undefined' ? WebSocket : null,
     onReady,
     onAudioChunk,
     onTranscript,
+    onToolCall,
+    onToolCallCancellation,
     onInterrupted,
     onTurnComplete,
     onError,
@@ -32,11 +35,14 @@ export class GeminiLiveClient {
     this.model = model.startsWith('models/') ? model : `models/${model}`;
     this.systemInstruction = systemInstruction;
     this.responseModalities = responseModalities;
+    this.tools = Array.isArray(tools) ? tools : [];
     this.WebSocketImpl = WebSocketImpl;
 
     this.onReady = onReady;
     this.onAudioChunk = onAudioChunk;
     this.onTranscript = onTranscript;
+    this.onToolCall = onToolCall;
+    this.onToolCallCancellation = onToolCallCancellation;
     this.onInterrupted = onInterrupted;
     this.onTurnComplete = onTurnComplete;
     this.onError = onError;
@@ -65,6 +71,9 @@ export class GeminiLiveClient {
         setup.systemInstruction = {
           parts: [{ text: this.systemInstruction }],
         };
+      }
+      if (this.tools.length > 0) {
+        setup.tools = this.tools;
       }
       ws.send(JSON.stringify({ setup }));
     };
@@ -121,6 +130,16 @@ export class GeminiLiveClient {
       return;
     }
 
+    if (msg.toolCall?.functionCalls && Array.isArray(msg.toolCall.functionCalls)) {
+      if (this.onToolCall) this.onToolCall(msg.toolCall.functionCalls);
+      return;
+    }
+
+    if (msg.toolCallCancellation?.ids && Array.isArray(msg.toolCallCancellation.ids)) {
+      if (this.onToolCallCancellation) this.onToolCallCancellation(msg.toolCallCancellation.ids);
+      return;
+    }
+
     const content = msg.serverContent;
     if (!content) return;
 
@@ -167,6 +186,20 @@ export class GeminiLiveClient {
             mimeType: `audio/pcm;rate=${sampleRate}`,
             data: base64Data,
           },
+        },
+      })
+    );
+    return true;
+  }
+
+  sendToolResponse(functionResponses) {
+    if (!this.ws || !this.setupComplete || this.closed || this.ws.readyState !== 1) {
+      return false;
+    }
+    this.ws.send(
+      JSON.stringify({
+        toolResponse: {
+          functionResponses,
         },
       })
     );

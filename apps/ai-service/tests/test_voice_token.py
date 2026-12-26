@@ -49,6 +49,10 @@ def test_voice_token_issues_constrained_v1beta_token(monkeypatch, caplog):
     assert cfg["live_connect_constraints"]["model"] == "models/gemini-live-1"
     assert cfg["live_connect_constraints"]["config"]["response_modalities"] == ["AUDIO"]
     assert cfg["live_connect_constraints"]["config"]["system_instruction"] == app_main.SERVER_VOICE_SYSTEM_INSTRUCTION
+    declared_tools = cfg["live_connect_constraints"]["config"]["tools"][0]["function_declarations"]
+    declared_names = {t["name"] for t in declared_tools}
+    assert {"github_list_repositories", "github_get_repo_readme", "ops_analyze_risks", "nav_open_route", "session_disconnect"}.issubset(declared_names)
+    assert res["tools"][0]["functionDeclarations"] == declared_tools
 
     # Verify expiration windows (~60s new session, ~10m expire)
     new_exp = datetime.fromisoformat(cfg["new_session_expire_time"])

@@ -136,11 +136,16 @@ export const JARVIS_TOOLS = [
       limit: z.number().int().min(1).max(100).optional(),
     }).default({}),
     async handler({ args, context }) {
-      const repositories = await Repository.find({ orgId: context.orgId })
+      const rows = await Repository.find({ orgId: context.orgId })
         .select('fullName name owner isPrivate defaultBranch language stars htmlUrl lastSyncedAt')
         .sort({ lastSyncedAt: -1 })
         .limit(args.limit ?? 50)
         .lean();
+      const repositories = rows.map((r) => ({
+        ...r,
+        syncState: r.lastSyncedAt ? 'synced' : 'unknown',
+        lastSyncedAt: r.lastSyncedAt ? new Date(r.lastSyncedAt).toISOString() : null,
+      }));
       return { count: repositories.length, repositories };
     },
   },

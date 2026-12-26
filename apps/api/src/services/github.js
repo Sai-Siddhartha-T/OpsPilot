@@ -107,6 +107,32 @@ export async function fetchRepositoryPullRequests(installationId, owner, repo) {
     return (await res.json());
 }
 
+export async function fetchRepositoryReadme(installationId, owner, repo) {
+    const token = await getInstallationToken(installationId);
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/readme`, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+    });
+    if (!res.ok) {
+        return { found: false, status: res.status, content: null, htmlUrl: null, sha: null };
+    }
+    const data = await res.json();
+    const decoded = data.content && data.encoding === 'base64'
+        ? Buffer.from(data.content, 'base64').toString('utf8').slice(0, 4000)
+        : '';
+    return {
+        found: true,
+        status: 200,
+        path: data.path || 'README.md',
+        sha: data.sha || null,
+        htmlUrl: data.html_url || null,
+        content: decoded,
+    };
+}
+
 export async function fetchAppMetadata() {
     const appJwt = createAppJwt();
     const res = await fetch(`${GITHUB_API}/app`, {

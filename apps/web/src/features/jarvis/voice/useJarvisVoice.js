@@ -13,7 +13,7 @@ const RECONNECT_BACKOFF_MS = [1000, 2000];
  * - Handles tab visibilitychange, pagehide/beforeunload, devicechange, unmount, and bounded reconnect.
  * - Preserves Phase 1 generationRef anti-stale guard, AudioWorklet, and 24 kHz playback scheduler.
  */
-export function useJarvisVoice({ onTranscript, onInterrupted, onTurnComplete } = {}) {
+export function useJarvisVoice({ onTranscript, onInterrupted, onTurnComplete, onExecuteTool } = {}) {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState(null);
   const [transcript, setTranscript] = useState('');
@@ -36,9 +36,11 @@ export function useJarvisVoice({ onTranscript, onInterrupted, onTurnComplete } =
   const onTranscriptRef = useRef(onTranscript);
   const onInterruptedRef = useRef(onInterrupted);
   const onTurnCompleteRef = useRef(onTurnComplete);
+  const onExecuteToolRef = useRef(onExecuteTool);
   onTranscriptRef.current = onTranscript;
   onInterruptedRef.current = onInterrupted;
   onTurnCompleteRef.current = onTurnComplete;
+  onExecuteToolRef.current = onExecuteTool;
 
   const cleanupResources = useCallback(() => {
     generationRef.current += 1;
@@ -220,6 +222,7 @@ export function useJarvisVoice({ onTranscript, onInterrupted, onTurnComplete } =
           model: session.model,
           systemInstruction: session.systemInstruction || '',
           responseModalities: session.responseModalities || ['AUDIO'],
+          tools: session.tools || [],
           onReady: () => {
             if (myGen !== generationRef.current) return;
             reconnectAttemptsRef.current = 0;
@@ -271,6 +274,46 @@ export function useJarvisVoice({ onTranscript, onInterrupted, onTurnComplete } =
                 setStatus((prev) => (prev === 'interrupted' ? 'listening' : prev));
               }
             }, 350);
+          },
+          onToolCall: async (functionCalls) => {
+            if (myGen !== generationRef.current || !clientRef.current) return;
+            setStatus('processing');
+            resetInactivity(timeoutMs);
+            const responses = [];
+            let shouldDisconnectAfter = false;
+
+            for (const call of functionCalls) {
+              try {
+                if (call.name === 'session_disconnect') {
+                  shouldDisconnectAfter = true;
+                  responses.push({
+                    id: call.id,
+                    name: call.name,
+                    response: { ok: true, status: 'disconnecting' },
+                  });
+                  continue;
+                }
+                const out = onExecuteToolRef.current
+                  ? await onExecuteToolRef.current({ id: call.id, name: call.name, args: call.args || {} })
+                  : { ok: false, error: 'Tool executor is not configured' };
+                responses.push({ id: call.id, name: call.name, response: out });
+              } catch (err) {
+                responses.push({
+                  id: call.id,
+                  name: call.name,
+                  response: { ok: false, error: err?.message || 'Tool execution failed' },
+                });
+              }
+            }
+
+            if (myGen === generationRef.current && clientRef.current) {
+              clientRef.current.sendToolResponse(responses);
+            }
+            if (shouldDisconnectAfter) {
+              disconnect();
+            } else if (myGen === generationRef.current) {
+              setStatus((prev) => (prev === 'processing' ? 'listening' : prev));
+            }
           },
           onTurnComplete: () => {
             if (myGen !== generationRef.current) return;

@@ -138,6 +138,98 @@ export const ENGINEERING_WORKFLOWS = {
     };
   },
 
+  'ops.analyze_risks': async (_rawArgs, ctx) => {
+    const settled = await Promise.allSettled([
+      runStep('project.list', { limit: 50 }, ctx),
+      runStep('workitem.list', { type: 'bug', limit: 100 }, ctx),
+      runStep('sprint.list', { limit: 50 }, ctx),
+      runStep('incident.list', { limit: 50 }, ctx),
+    ]);
+
+    const labels = ['projects', 'unresolvedBugs', 'sprints', 'incidents'];
+    const coverage = {};
+    const evidence = [];
+    const failures = [];
+    const results = {};
+
+    settled.forEach((s, idx) => {
+      const label = labels[idx];
+      if (s.status === 'fulfilled') {
+        coverage[label] = 'retrieved';
+        results[label] = s.value.data;
+        evidence.push({ source: label, toolName: s.value.toolName, executionId: s.value.executionId });
+      } else {
+        coverage[label] = 'failed';
+        failures.push({ source: label, error: s.reason?.message || 'Retrieval failed' });
+      }
+    });
+
+    const projects = results.projects?.projects || [];
+    const bugs = (results.unresolvedBugs?.items || []).filter((b) => b.status !== 'done');
+    const highBugs = bugs.filter((b) => b.priority === 'critical' || b.priority === 'high');
+    const sprints = results.sprints?.sprints || [];
+    const activeSprints = sprints.filter((s) => s.status === 'active');
+    const openIncidents = (results.incidents?.incidents || []).filter((i) => i.status !== 'resolved');
+
+    // Derive ONLY evidence-backed risks — never invent incidents or metrics
+    const risks = [];
+    if (openIncidents.length > 0) {
+      risks.push({
+        rank: risks.length + 1,
+        severity: 'high',
+        title: `${openIncidents.length} open operational incident(s)`,
+        recordRefs: openIncidents.slice(0, 5).map((i) => i.title),
+        metric: { openIncidents: openIncidents.length },
+      });
+    }
+    if (highBugs.length > 0) {
+      risks.push({
+        rank: risks.length + 1,
+        severity: 'high',
+        title: `${highBugs.length} unresolved high/critical bug(s)`,
+        recordRefs: highBugs.slice(0, 5).map((b) => b.issueKey || b.title),
+        metric: { highOrCriticalBugs: highBugs.length, totalUnresolvedBugs: bugs.length },
+      });
+    } else if (bugs.length > 0) {
+      risks.push({
+        rank: risks.length + 1,
+        severity: 'medium',
+        title: `${bugs.length} unresolved bug(s) in backlog`,
+        recordRefs: bugs.slice(0, 5).map((b) => b.issueKey || b.title),
+        metric: { totalUnresolvedBugs: bugs.length },
+      });
+    }
+    if (projects.length > 0 && activeSprints.length === 0 && coverage.sprints === 'retrieved') {
+      risks.push({
+        rank: risks.length + 1,
+        severity: 'low',
+        title: `${projects.length} project(s) with no active sprint`,
+        recordRefs: projects.slice(0, 5).map((p) => p.key || p.name),
+        metric: { projects: projects.length, activeSprints: 0 },
+      });
+    }
+
+    return {
+      workflow: 'ops.analyze_risks',
+      status: failures.length > 0 ? 'partially_succeeded' : 'succeeded',
+      coverage,
+      partialFailures: failures,
+      evidence,
+      counts: {
+        activeProjects: projects.length,
+        unresolvedBugs: bugs.length,
+        highOrCriticalBugs: highBugs.length,
+        activeSprints: activeSprints.length,
+        openIncidents: openIncidents.length,
+      },
+      topRisks: risks.slice(0, 3),
+      note:
+        risks.length === 0
+          ? 'No active incidents, unresolved bugs, or sprint risks found in current organization records.'
+          : null,
+    };
+  },
+
   'task.plan_batch': async (rawArgs, ctx) => {
     const parsed = taskBatchInput.safeParse(rawArgs);
     if (!parsed.success) {

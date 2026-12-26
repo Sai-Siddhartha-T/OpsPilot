@@ -5,7 +5,7 @@ import { Project, Sprint, WorkItem } from '../models/engineering.js';
 import { Commit, GitHubInstallation, PullRequest, Repository, WebhookEvent } from '../models/github.js';
 import { AuditLog, Membership, Team } from '../models/identity.js';
 import { isRedisReady } from '../queues/githubQueue.js';
-import { isGitHubAppConfigured } from '../services/github.js';
+import { fetchRepositoryReadme, isGitHubAppConfigured } from '../services/github.js';
 
 const getModel = (name) => mongoose.models[name] || null;
 const limitSchema = z.object({ limit: z.number().int().min(1).max(100).optional() }).default({});
@@ -531,6 +531,40 @@ export const PHASE4_MODULE_TOOLS = [
         WorkItem.aggregate([{ $match: { orgId } }, { $group: { _id: '$priority', count: { $sum: 1 } } }]),
       ]);
       return { byStatus, byType, byPriority };
+    },
+  },
+  {
+    name: 'github.get_repo_readme',
+    description: 'Fetch the actual README documentation and metadata for a connected GitHub repository.',
+    category: 'github',
+    operation: 'read',
+    permissions: ['github:read'],
+    tenantScoped: true,
+    resourceScoped: true,
+    risk: 'R0',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 10000,
+    inputSchema: z.object({
+      repoFullName: z.string().min(3),
+    }),
+    async handler({ args, context }) {
+      const repo = await Repository.findOne({ orgId: context.orgId, fullName: args.repoFullName }).lean();
+      if (!repo) {
+        return { found: false, repoFullName: args.repoFullName, reason: 'Repository is not connected to this organization.' };
+      }
+      const installation = await GitHubInstallation.findOne({ orgId: context.orgId, status: 'active' }).lean();
+      if (!installation) {
+        return { found: false, repoFullName: repo.fullName, reason: 'No active GitHub App installation found for this organization.' };
+      }
+      const readme = await fetchRepositoryReadme(installation.installationId, repo.owner, repo.name);
+      return {
+        repoFullName: repo.fullName,
+        defaultBranch: repo.defaultBranch || 'unknown',
+        description: repo.description || null,
+        lastSyncedAt: repo.lastSyncedAt || null,
+        readme,
+      };
     },
   },
   {
