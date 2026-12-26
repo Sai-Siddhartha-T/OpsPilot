@@ -92,11 +92,16 @@ export function useJarvisStream() {
     const repoMentionMatch = trimmed.match(/\b([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+)\b/);
     const wantsPrInPrompt = /\b(pr|pull request|draft pr)\b/i.test(lower);
     const wantsRepos = /\b(list|show|get|what are)\b.*\brepos(itor(y|ies))?\b/.test(lower);
-    const wantsRisks = /\b(risk|risks)\b/.test(lower) || (/\b(analyze|assess)\b/.test(lower) && /\b(project|bug|sprint|incident)\b/.test(lower));
+    const wantsRepoReport =
+      (/\b(inspect|audit|review)\b/i.test(lower) && /\brepo(sitory)?\b/i.test(lower)) ||
+      /\bengineering\s+report\b/i.test(lower) ||
+      (/\brecent\s+engineering\s+activity\b/i.test(lower) && /\b(report|analyze|inspect|issues?)\b/i.test(lower));
+    const wantsRisks = !wantsRepoReport && (/\b(risk|risks)\b/.test(lower) || (/\b(analyze|assess)\b/.test(lower) && /\b(project|bug|sprint|incident)\b/.test(lower)));
     const wantsOverview = /\b(command center|overview|summary)\b/.test(lower) && /\b(show|give|get|what)\b/.test(lower);
 
     if (
       wantsCoderLaunch ||
+      wantsRepoReport ||
       createProjectMatch ||
       createTaskMatch ||
       createSprintMatch ||
@@ -109,6 +114,129 @@ export function useJarvisStream() {
       wantsOverview
     ) {
       try {
+        if (wantsRepoReport) {
+          const explicitRepo =
+            repoMentionMatch?.[1] ||
+            trimmed.match(/\b(?:inspect|audit|review)\s+(?:my\s+)?([a-zA-Z0-9_.-]+)\s+repo(?:sitory)?\b/i)?.[1] ||
+            '';
+          setStreaming(
+            true,
+            `Inspecting live repository${explicitRepo ? ` "${explicitRepo}"` : ''}, commits, PRs, coding sessions & risks...`,
+            runId
+          );
+
+          const [inspectRes, risksRes, coderRes] = await Promise.allSettled([
+            api.post('/api/v1/jarvis/tools/execute', {
+              toolName: 'github.inspect_repository',
+              args: explicitRepo ? { repoFullName: explicitRepo } : {},
+              source: 'text',
+              threadId,
+            }),
+            api.post('/api/v1/jarvis/workflows/run', {
+              workflow: 'ops.analyze_risks',
+              args: {},
+              source: 'text',
+              threadId,
+            }),
+            api.post('/api/v1/jarvis/tools/execute', {
+              toolName: 'coder.list_sessions',
+              args: { limit: 10 },
+              source: 'text',
+              threadId,
+            }),
+          ]);
+
+          const inspectData = inspectRes.status === 'fulfilled' ? inspectRes.value.data?.data : null;
+          const inspectExec = inspectRes.status === 'fulfilled' ? inspectRes.value.data?.executionId : null;
+          const risksData = risksRes.status === 'fulfilled' ? risksRes.value.data : null;
+          const sessionsRaw = coderRes.status === 'fulfilled' ? coderRes.value.data?.data?.sessions || [] : [];
+          const coderExec = coderRes.status === 'fulfilled' ? coderRes.value.data?.executionId : null;
+
+          const repoName = inspectData?.repository?.fullName || explicitRepo || 'connected repository';
+          const repoSessions = inspectData?.found
+            ? sessionsRaw.filter((s) => String(s.repoFullName || '').toLowerCase() === repoName.toLowerCase())
+            : sessionsRaw;
+          const failedSessions = repoSessions.filter((s) => s.status === 'failed' || s.status === 'policy_blocked');
+          const openedPrSessions = repoSessions.filter((s) => s.status === 'pr_opened');
+
+          const lines = [`**Prioritized Live Engineering Report — ${repoName}**\n`];
+
+          if (inspectData?.found) {
+            const r = inspectData.repository;
+            const c = inspectData.counts;
+            lines.push(
+              `**1. Repository Snapshot**`,
+              `- Default branch: \`${r.defaultBranch}\` • Language: \`${r.language || 'n/a'}\` • Open GitHub issues: **${r.openIssuesCount}** • Last synced: \`${r.lastSyncedAt || 'unknown'}\``,
+              `- Recent commits: **${c.commits}** • Pull requests: **${c.pullRequests}** (open: **${c.openPullRequests}**, failing checks: **${c.failingChecksPrs}**)`,
+              `- Webhook deliveries: **${c.recentWebhookEvents}** (failed: **${c.failedWebhookEvents}**)\n`
+            );
+          } else {
+            lines.push(
+              `**1. Repository Snapshot**`,
+              `- Could not locate \`${explicitRepo || 'default'}\` in connected repositories.${inspectData?.availableRepositories?.length ? ` Available: ${inspectData.availableRepositories.map((x) => `\`${x}\``).join(', ')}` : ''}\n`
+            );
+          }
+
+          lines.push(`**2. Recent Engineering Activity**`);
+          if (inspectData?.commits?.length) {
+            inspectData.commits.slice(0, 5).forEach((cm) => {
+              lines.push(`- Commit \`${cm.sha}\` on \`${cm.branch}\` by **${cm.authorName}**: ${cm.message}`);
+            });
+          } else {
+            lines.push(`- No persisted commits found yet for \`${repoName}\`.`);
+          }
+          if (inspectData?.pullRequests?.length) {
+            inspectData.pullRequests.slice(0, 5).forEach((pr) => {
+              lines.push(`- PR **#${pr.number}** [${pr.state}${pr.draft ? ', draft' : ''}]: ${pr.title} (checks: \`${pr.checksStatus}\`)`);
+            });
+          } else {
+            lines.push(`- No pull requests synced yet for \`${repoName}\`.`);
+          }
+          lines.push(`- Dev Workforce sessions: **${repoSessions.length}** total (**${openedPrSessions.length}** PR opened, **${failedSessions.length}** failed/policy-blocked)`);
+          repoSessions.slice(0, 4).forEach((s) => {
+            lines.push(`  - \`${s.status}\` — ${String(s.taskPrompt || '').slice(0, 80)}${s.pullRequestNumber ? ` (PR #${s.pullRequestNumber})` : ''}`);
+          });
+          lines.push('');
+
+          const findings = [];
+          if (inspectData?.counts?.failedWebhookEvents > 0) {
+            findings.push(`**[P1]** ${inspectData.counts.failedWebhookEvents} failed GitHub webhook delivery event(s) detected.`);
+          }
+          if (inspectData?.counts?.failingChecksPrs > 0) {
+            findings.push(`**[P1]** ${inspectData.counts.failingChecksPrs} pull request(s) have failing checks.`);
+          }
+          (risksData?.topRisks || []).forEach((rk) => {
+            findings.push(`**[${String(rk.severity).toUpperCase()}]** ${rk.title}${rk.recordRefs?.length ? ` (refs: ${rk.recordRefs.map((x) => `\`${x}\``).join(', ')})` : ''}`);
+          });
+          if (failedSessions.length > 0) {
+            findings.push(`**[P2]** ${failedSessions.length} Dev Workforce session(s) failed or were policy-blocked — review error messages and retry/clean up.`);
+          }
+          if (inspectData?.counts?.openPullRequests > 0) {
+            findings.push(`**[P3]** ${inspectData.counts.openPullRequests} open pull request(s) awaiting review or merge.`);
+          }
+
+          lines.push(`**3. Prioritized Issues & Operational Risks**`);
+          if (findings.length === 0) {
+            lines.push(`- No active P1/P2 failures, open incidents, or failing PR checks found in live records.`);
+          } else {
+            findings.slice(0, 6).forEach((f, idx) => lines.push(`${idx + 1}. ${f}`));
+          }
+
+          const evParts = [];
+          if (inspectExec) evParts.push(`\`github.inspect_repository:${String(inspectExec).slice(-6)}\``);
+          (risksData?.evidence || []).forEach((e) => evParts.push(`\`${e.toolName}:${String(e.executionId || '').slice(-6)}\``));
+          if (coderExec) evParts.push(`\`coder.list_sessions:${String(coderExec).slice(-6)}\``);
+          lines.push('', `_Evidence: ${evParts.join(', ') || 'none'} • provenance \`mongodb\`_`);
+
+          updateMessage(convId, assistantMsgId, (m) => ({
+            ...m,
+            agentTitle: 'Engineering Intelligence Reporter',
+            provider: 'opspilot',
+            model: 'tool-dispatcher',
+            content: lines.join('\n'),
+          }));
+          return;
+        }
         if (wantsCoderLaunch) {
           let repoFullName = repoMentionMatch?.[1] || '';
           if (!repoFullName) {

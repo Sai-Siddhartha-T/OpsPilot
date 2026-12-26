@@ -295,11 +295,142 @@ export const PHASE4_MODULE_TOOLS = [
       const CodingSession = getModel('CodingSession');
       if (!CodingSession) return { count: 0, sessions: [] };
       const sessions = await CodingSession.find({ orgId: context.orgId })
-        .select('prompt repoFullName branch status testsPassed createdAt')
+        .select('taskPrompt repoFullName branchName status pullRequestNumber pullRequestUrl policyReport errorMessage model createdAt')
         .sort({ createdAt: -1 })
         .limit(args.limit ?? 25)
         .lean();
       return { count: sessions.length, sessions };
+    },
+  },
+  {
+    name: 'github.inspect_repository',
+    description: 'Inspect a connected GitHub repository with live commits, pull requests, and webhook health strictly scoped to the authenticated organization.',
+    category: 'github',
+    operation: 'read',
+    permissions: ['github:read'],
+    tenantScoped: true,
+    resourceScoped: true,
+    risk: 'R0',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 8000,
+    inputSchema: z.object({
+      repoFullName: z.string().max(160).optional(),
+    }).default({}),
+    async handler({ args, context }) {
+      const Repository = getModel('Repository');
+      const Commit = getModel('Commit');
+      const PullRequest = getModel('PullRequest');
+      const WebhookEvent = getModel('WebhookEvent');
+      if (!Repository) return { found: false, reason: 'Repository model unavailable' };
+
+      const allRepos = await Repository.find({ orgId: context.orgId })
+        .select('fullName name owner isPrivate defaultBranch language description openIssuesCount stars htmlUrl lastSyncedAt')
+        .sort({ lastSyncedAt: -1 })
+        .lean();
+
+      const query = String(args.repoFullName || '').trim();
+      let repo = null;
+      if (query) {
+        const lower = query.toLowerCase();
+        const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        repo =
+          allRepos.find((r) => r.fullName.toLowerCase() === lower) ||
+          allRepos.find((r) => r.name.toLowerCase() === lower.split('/').pop()) ||
+          allRepos.find((r) => new RegExp(escaped, 'i').test(r.fullName));
+      } else {
+        repo = allRepos[0] || null;
+      }
+
+      if (!repo) {
+        return {
+          found: false,
+          requested: query || null,
+          availableRepositories: allRepos.map((r) => r.fullName),
+        };
+      }
+
+      const [commits, pullRequests, webhookEvents] = await Promise.all([
+        Commit
+          ? Commit.find({ orgId: context.orgId, repoFullName: repo.fullName })
+              .select('sha branch message authorName committedAt htmlUrl')
+              .sort({ committedAt: -1 })
+              .limit(10)
+              .lean()
+          : [],
+        PullRequest
+          ? PullRequest.find({ orgId: context.orgId, repoFullName: repo.fullName })
+              .select('number title state draft authorLogin headBranch baseBranch checksStatus htmlUrl updatedAtRemote')
+              .sort({ updatedAtRemote: -1 })
+              .limit(10)
+              .lean()
+          : [],
+        WebhookEvent
+          ? WebhookEvent.find({ orgId: context.orgId, repositoryFullName: repo.fullName })
+              .select('deliveryId event action status error receivedAt processedAt')
+              .sort({ receivedAt: -1 })
+              .limit(20)
+              .lean()
+          : [],
+      ]);
+
+      const failedWebhooks = webhookEvents.filter((e) => e.status === 'failed');
+      const openPrs = pullRequests.filter((p) => p.state === 'open');
+      const failingChecksPrs = pullRequests.filter((p) => p.checksStatus === 'failure');
+
+      return {
+        found: true,
+        repository: {
+          fullName: repo.fullName,
+          defaultBranch: repo.defaultBranch || 'main',
+          language: repo.language || null,
+          isPrivate: Boolean(repo.isPrivate),
+          stars: repo.stars ?? 0,
+          openIssuesCount: repo.openIssuesCount ?? 0,
+          htmlUrl: repo.htmlUrl || null,
+          lastSyncedAt: repo.lastSyncedAt ? new Date(repo.lastSyncedAt).toISOString() : null,
+        },
+        counts: {
+          commits: commits.length,
+          pullRequests: pullRequests.length,
+          openPullRequests: openPrs.length,
+          failingChecksPrs: failingChecksPrs.length,
+          recentWebhookEvents: webhookEvents.length,
+          failedWebhookEvents: failedWebhooks.length,
+        },
+        commits: commits.map((c) => ({
+          sha: String(c.sha || '').slice(0, 7),
+          fullSha: c.sha,
+          branch: c.branch || repo.defaultBranch || 'main',
+          message: String(c.message || '').split('\n')[0].slice(0, 120),
+          authorName: c.authorName || 'unknown',
+          committedAt: c.committedAt ? new Date(c.committedAt).toISOString() : null,
+        })),
+        pullRequests: pullRequests.map((p) => ({
+          number: p.number,
+          title: p.title,
+          state: p.state,
+          draft: Boolean(p.draft),
+          checksStatus: p.checksStatus || 'unknown',
+          headBranch: p.headBranch,
+          baseBranch: p.baseBranch,
+          htmlUrl: p.htmlUrl,
+        })),
+        failedWebhooks: failedWebhooks.slice(0, 5).map((e) => ({
+          deliveryId: e.deliveryId,
+          event: e.event,
+          action: e.action || null,
+          error: e.error || null,
+          receivedAt: e.receivedAt ? new Date(e.receivedAt).toISOString() : null,
+        })),
+        recentWebhooks: webhookEvents.slice(0, 5).map((e) => ({
+          deliveryId: e.deliveryId,
+          event: e.event,
+          action: e.action || null,
+          status: e.status,
+          receivedAt: e.receivedAt ? new Date(e.receivedAt).toISOString() : null,
+        })),
+      };
     },
   },
   {
