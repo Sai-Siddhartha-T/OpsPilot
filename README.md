@@ -1,10 +1,41 @@
+<div align="center">
+
 # OpsPilot
 
 **AI-Native Engineering Operations & Autonomous Intelligence Platform**
 
-OpsPilot is an enterprise-ready engineering operating system that unifies **project management**, **GitHub intelligence**, an **autonomous developer workforce**, **multi-agent LangGraph orchestration**, **Company Brain RAG**, **predictive ML**, **SRE/DevOps observability**, **workflow automation**, and a persistent **JARVIS** command center (text **and** full-duplex Gemini Live voice) governed by **server-authorized Human-in-the-Loop (HITL) approvals**.
+*One command surface for project delivery, GitHub intelligence, multi-agent LangGraph orchestration, an autonomous SOC 2-aligned developer workforce, live Gemini voice, and human-governed execution.*
+
+<p>
+  <img src="https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-38BDF8?style=flat-square&logo=react&logoColor=white" alt="React 18 + Vite" />
+  <img src="https://img.shields.io/badge/Control%20Plane-Node.js%20%2B%20Express-10B981?style=flat-square&logo=node.js&logoColor=white" alt="Node.js + Express" />
+  <img src="https://img.shields.io/badge/AI%20Plane-Python%203.12%20%2B%20FastAPI-6366F1?style=flat-square&logo=fastapi&logoColor=white" alt="Python 3.12 + FastAPI" />
+  <img src="https://img.shields.io/badge/Agents-LangGraph%20(8%20Specialists)-22D3EE?style=flat-square" alt="LangGraph 8 Agents" />
+  <img src="https://img.shields.io/badge/Voice-Gemini%20Live%20v1beta-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live v1beta" />
+  <img src="https://img.shields.io/badge/Governance-SOC%202%20CC6.8%20%2B%20HITL-F59E0B?style=flat-square" alt="SOC 2 + HITL" />
+  <img src="https://img.shields.io/badge/E2E-Playwright%205%2F5-34D399?style=flat-square&logo=playwright&logoColor=white" alt="Playwright 5/5" />
+  <img src="https://img.shields.io/badge/Security%20Audit-284%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
+</p>
+
+[Architecture](#architecture-overview) · [Crystal Glass UI](#crystal-glass-command-center--design-system) · [JARVIS (Text + Voice)](#jarvis-autonomous-command-center-text--live-voice) · [Dev Workforce](#enterprise-autonomous-developer-workforce-soc-2-aligned) · [Quick Start](#quick-start--local-development) · [Verified Evidence](#verified-production-evidence)
+
+</div>
+
+---
 
 > **Core Security Invariant:** Autonomous agents may investigate, plan, navigate, generate code, and run safe policy checks — while **the Node.js API and authorized human reviewers remain the sole authority** for tenant isolation, RBAC enforcement, consequential writes, and external GitHub operations.
+
+## Why OpsPilot?
+
+Most AI coding tools sit *outside* your engineering platform as disconnected chat boxes. OpsPilot embeds a **real, governed multi-agent operating layer directly inside** the control plane that owns your sprints, incidents, repositories, audit logs, and approvals:
+
+| Challenge | Traditional Chatbots / Bolt-ons | OpsPilot |
+| --- | --- | --- |
+| **Hallucinated repo status** | Summarizes stale context or guesses | Evidence-backed tool calls (`github.inspect_repository`, `ops.analyze_risks`, `coder.list_sessions`) with `_Evidence:_` citations |
+| **Unsafe autonomous writes** | Executes side effects with shared tokens | Single-authority Node.js RBAC + mandatory HITL approvals with canonical SHA-256 `payloadHash` & atomic CAS |
+| **Blind coding agents** | Dumps unverified snippets into chat | Full **4-pane Workforce IDE (`/coder`)**, deterministic **SOC 2 CC6.8** secret/path gate, empty-repo bootstrap & GitHub App Draft PRs |
+| **Disconnected voice** | Separate STT/TTS wrappers | Full-duplex **Gemini Live `v1beta`** (`AudioWorklet`, 16 kHz in / 24 kHz out) sharing the exact same RBAC dispatcher & live query cache |
+| **Generic SaaS dashboards** | Flat dark cards & cramped drawers | **Unblurred optical Crystal Glass Command Center**, bespoke aerospace emblem, 60fps 3D particle canvas & non-overlapping `Cmd/Ctrl+J` drawer |
 
 ---
 
@@ -12,6 +43,7 @@ OpsPilot is an enterprise-ready engineering operating system that unifies **proj
 
 - [At a Glance](#at-a-glance)
 - [Architecture Overview](#architecture-overview)
+- [Crystal Glass Command Center & Design System](#crystal-glass-command-center--design-system)
 - [Repository Structure](#repository-structure)
 - [Core Platform Capabilities](#core-platform-capabilities)
 - [JARVIS Autonomous Command Center (Text + Live Voice)](#jarvis-autonomous-command-center-text--live-voice)
@@ -39,7 +71,8 @@ OpsPilot is an enterprise-ready engineering operating system that unifies **proj
 | **Voice Stack** | Google Gemini Live API (`v1beta` constrained ephemeral tokens, 16 kHz PCM16 in / 24 kHz out) |
 | **Real-Time & Async** | Socket.IO authenticated org/project rooms + BullMQ & Redis workers |
 | **AI & Data Layer** | Google Gemini SDK (`gemini-3.5-flash-lite` primary; OpenAI/Anthropic/Ollama adapters), MongoDB Atlas + Vector Search |
-| **Automated Test Suites** | **25** Vitest API suites · **10** pytest suites (**26** tests) · **2** `node --test` suites (**15** tests) · **3** Playwright E2E specs |
+| **Automated Test Suites** | **26+** Vitest API suites · **10** pytest suites (**26** tests) · **2** `node --test` suites (**15** tests) · **3** Playwright E2E specs |
+| **Frontend Design System** | Zero-blur optical **Crystal Glass Command Center**, bespoke SVG brand emblem, 60fps HiDPI 3D particle canvas, `17px` crisp typography |
 | **CI/CD Pipelines** | `ci.yml` + `nightly-live-evals.yml` (secret audit, env check, build, tests, evals, Compose validation) |
 | **Repo Hygiene** | **284** tracked files passing `scripts/security-audit.js`; engineering invariants codified in `AGENTS.md` |
 
@@ -102,6 +135,25 @@ flowchart LR
 
 ---
 
+## Crystal Glass Command Center & Design System
+
+OpsPilot ships a bespoke, high-contrast command-center interface engineered for long engineering sessions — **zero WebGL/Three.js bundle overhead** (`0` chunk-size warnings):
+
+- **Redesigned Brand Emblem (`OpsPilotLogo.jsx`):** Faceted hexagonal crystal frame, dashed orbital precision ring, calibration ticks, glowing aerospace delta chevron, and luminous core beacon rendered as crisp inline SVG in both the sidebar and background stage.
+- **Unblurred Optical Crystal Glass (`index.css`, `CrystalCard.jsx`):**
+  - Pure see-through panes (`backdrop-filter: none`, whisper-thin specular fill) so living background geometry stays **100% razor-sharp** straight through every card — zero muddy frosting.
+  - Shining ice-blue beveled edges, zero-re-render cursor-tracked `--mouse-x`/`--mouse-y` border gleam, diagonal hover sheen, and semantic status edge tones (`crimson` for open incidents, `emerald`, `amber`).
+- **60fps HiDPI 3D Particle Sculpture & Movable Emblem (`CrystalBackdrop.jsx`):**
+  - **~1,200-particle Fibonacci neural shell** with harmonic breathing wave and depth-sorted sizing/alpha.
+  - **~340-particle trailing dispersion plume** + **prismatic rainbow caustic arc** sweeping beneath the lower contour.
+  - **Precision obsidian-indigo architectural grid** with calibration dots and damped cursor parallax.
+  - **Giant movable 3D-tilting OpsPilot emblem** floating cleanly behind secondary routes (`/github`, `/coder`, `/workflows`, etc.) and **automatically hidden on `/`** so it never clashes with the centered `JarvisIntelligenceCore` orbital radar core.
+  - Fully respects `prefers-reduced-motion: reduce`.
+- **High-Contrast Typography & Responsive Layout:** Global `17px` root scale, pure `#FFFFFF` primary ink, lifted slate secondary tokens, `Inter` + `Space Grotesk` + `JetBrains Mono` with `tabular-nums`, and tight sidebar pacing so all 6 navigation groups (including `INFRASTRUCTURE`) fit cleanly without clipping.
+- **Workforce IDE (`/coder`):** 4-pane Cursor/VS Code/Antigravity-style workspace with `layoutId="editor-tab"` spring transitions, Explorer file tree, live Sessions rail, code viewer with Copy & line count, Terminal/Trace/Plan/SOC 2 drawer, and copy-on-click branch & SHA-256 chips.
+
+---
+
 ## Repository Structure
 
 ```text
@@ -130,7 +182,13 @@ OpsPilot/
 │   │   │                            # githubActions, repoTools, sandbox, sandboxStream
 │   │   └── *.test.js                # 25 Vitest integration, security, HITL, MCP, SRE & policy suites
 │   ├── web/src/                     # React 18 / Vite / Tailwind / TanStack Query / Zustand / assistant-ui
-│   │   ├── components/layout/       # AppShell (responsive --jarvis-offset), CommandPalette (Cmd/Ctrl+K)
+│   │   ├── index.css                # Zero-blur optical .crystal-card system & high-contrast typography tokens
+│   │   ├── components/
+│   │   │   ├── brand/               # OpsPilotLogo.jsx (hexagonal prism & delta chevron SVG emblem)
+│   │   │   ├── crystal/             # CrystalBackdrop.jsx (3D particles + movable emblem), CrystalCard.jsx
+│   │   │   ├── jarvis/              # JarvisIntelligenceCore.jsx (orbital command orb)
+│   │   │   ├── layout/              # AppShell (responsive --jarvis-offset), CommandPalette (Cmd/Ctrl+K)
+│   │   │   └── visualization/       # TelemetryGauge.jsx (crystal radial neon-gradient gauges)
 │   │   ├── features/
 │   │   │   ├── jarvis/              # JarvisDrawer, JarvisHeader, JarvisThread, JarvisComposer,
 │   │   │   │                        # JarvisRuntimeProvider, JarvisStore, hooks/useJarvisStream,
@@ -197,6 +255,7 @@ Toggleable anywhere via **`Cmd/Ctrl+J`** (preserving **`Cmd/Ctrl+K`** for the Co
   - `AudioWorklet` captures 16 kHz PCM16 LE mono input; playback scheduler renders 24 kHz PCM16 output with barge-in flushing and bounded reconnect.
   - `voiceTranscriptManager.js` accumulates/deduplicates partial & final transcripts directly into the shared `useJarvisStore` thread.
   - `POST /api/v1/voice/tool-call` enforces the exact same RBAC/tenant dispatcher and immediately invalidates TanStack Query caches so created entities render live without refreshing.
+- **Evidence-Backed Repository Inspection (`wantsRepoReport`):** Prompts like *"JARVIS, inspect my OpsPilot repository, analyze its recent engineering activity, identify potential issues, and prepare a prioritized engineering report"* execute `github.inspect_repository`, `ops.analyze_risks`, and `coder.list_sessions` in parallel — returning live commits, PRs, failed coding sessions, open incidents, and a full `_Evidence:_` provenance footer rather than generic advice.
 - **Zero Hijacking of HITL Stream:** Direct R2 `createTaskMatch` requires an explicit `called|named|titled|:` delimiter so natural-language requests like `"Create task to harden JWT rotation"` continue routing through LangGraph's `approval.required` HITL proposal stream.
 
 ---
@@ -342,8 +401,10 @@ All items below have been verified directly against live services or automated r
 | --- | --- | --- |
 | **Autonomous Dev Workforce (API + Policy)** | ✅ Pass | `12/12` tests passing (`coder.test.js`, `coder.e2e.test.js`, `coder.policy.test.js`) |
 | **JARVIS Direct R2 Actions** | ✅ Pass | `jarvis.actions.test.js` (`2/2`) + live voice/text creation with dynamic cache refresh |
+| **JARVIS Live Repo Report** | ✅ Pass | `jarvis.repoReport.test.js` (`2/2`) + verified live in Chrome returning real commits, PRs, failed sessions, incident `Smoke Latency Check` & `_Evidence:_` footer |
 | **Python AI Service & LangGraph** | ✅ Pass | `26/26` pytest passing (`apps/ai-service/.venv`), incl. interrupt/resume & MongoDB checkpoint restart |
-| **Frontend Unit Tests & Build** | ✅ Pass | `15/15` `node --test` passing; `npm run build:web` clean (`0` chunk-size warnings) |
+| **Frontend Unit Tests & Build** | ✅ Pass | `15/15` `node --test` passing; `npm run build:web` clean (`0` chunk-size warnings; `index-CHPXEX6V.js` `396.51 kB` / `118.63 kB` gzip) |
+| **Crystal Glass Command Center UI** | ✅ Pass | Live Chrome QA across `/`, `/coder`, `/workflows`, and `/github` — **`0` console errors**, unblurred razor-sharp see-through glass, clean `JarvisIntelligenceCore` hero stage, movable 3D OpsPilot emblem & crisp typography |
 | **Playwright Chromium E2E** | ✅ Pass | `e2e/jarvis-hitl.spec.js` **`5/5` passing** (`56.9s`: auth, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
 | **Security & Secret Audit** | ✅ Pass | `node scripts/security-audit.js` — **`284` tracked files clean**, zero secret literals |
 | **Live GitHub Webhook E2E (Smee)** | ✅ Pass | Genuine `push` SHA `847f96cad47e73602496cfcfdebb2064b9718bf5` & PR #3 `opened`/`closed`/`merged` persisted under org `6b2ec78395f2da70873f3371` (`docs/GITHUB_WEBHOOK_E2E_VALIDATION.md`) |
