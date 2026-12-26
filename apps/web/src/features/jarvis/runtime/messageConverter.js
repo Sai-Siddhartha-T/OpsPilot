@@ -11,6 +11,11 @@ export function convertJarvisMessage(msg) {
       role: 'user',
       content: [{ type: 'text', text: msg.content || '' }],
       createdAt,
+      metadata: {
+        custom: {
+          source: msg.source || 'text',
+        },
+      },
     };
   }
 
@@ -52,6 +57,8 @@ export function convertJarvisMessage(msg) {
         error: msg.error || null,
         runId: msg.runId || null,
         threadId: msg.threadId || null,
+        source: msg.source || 'text',
+        interrupted: Boolean(msg.interrupted),
       },
     },
   };

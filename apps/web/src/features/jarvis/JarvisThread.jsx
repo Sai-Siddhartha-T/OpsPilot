@@ -6,10 +6,20 @@ import { AgentStatusToolUI } from './tools/AgentStatusToolUI.jsx';
 import { jarvisToolRenderers } from './tools/jarvisToolkit.js';
 
 function UserMessage() {
+  const meta = useAuiState((s) => s.message?.metadata?.custom) || {};
   return (
     <div className="flex justify-end gap-2">
-      <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-accent-indigo/30 bg-accent-indigo/15 px-3.5 py-2.5 text-xs text-slate-100 whitespace-pre-wrap">
-        <MessagePrimitive.Parts />
+      <div className="max-w-[85%] space-y-1">
+        {meta.source === 'voice' && (
+          <div className="flex justify-end">
+            <Badge className="font-mono text-[9px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
+              Voice
+            </Badge>
+          </div>
+        )}
+        <div className="rounded-2xl rounded-tr-sm border border-accent-indigo/30 bg-accent-indigo/15 px-3.5 py-2.5 text-xs text-slate-100 whitespace-pre-wrap">
+          <MessagePrimitive.Parts />
+        </div>
       </div>
       <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-300">
         <User className="h-3.5 w-3.5" />
@@ -39,6 +49,16 @@ function AssistantMessage() {
         <span className="text-[11px] font-semibold text-slate-200">
           {meta.agentTitle || 'JARVIS'}
         </span>
+        {meta.source === 'voice' && (
+          <Badge className="font-mono text-[9px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
+            Voice
+          </Badge>
+        )}
+        {meta.interrupted && (
+          <Badge className="font-mono text-[9px] border-amber-500/30 bg-amber-500/10 text-amber-300">
+            Interrupted
+          </Badge>
+        )}
         {meta.provider && (
           <Badge className="font-mono text-[9px]">
             {meta.provider}/{meta.model}

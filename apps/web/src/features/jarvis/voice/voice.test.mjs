@@ -8,6 +8,8 @@ import {
   resampleLinear,
 } from './audioUtils.js';
 import { GEMINI_LIVE_WS_ENDPOINT, GeminiLiveClient } from './geminiLiveClient.js';
+import { createVoiceTranscriptManager } from './voiceTranscriptManager.js';
+import { convertJarvisMessage } from '../runtime/messageConverter.js';
 
 class MockWebSocket {
   static lastInstance = null;
@@ -162,5 +164,119 @@ describe('Phase 1 Gemini Live Voice — GeminiLiveClient', () => {
       { role: 'model', text: 'Hi there!' },
     ]);
     client.disconnect();
+  });
+
+  it('reports unexpected close metadata vs manual disconnect', () => {
+    let closeEvt = null;
+    const client = new GeminiLiveClient({
+      ephemeralToken: 'auth_tokens/test_tok',
+      model: 'models/gemini-live-1',
+      WebSocketImpl: MockWebSocket,
+      onClose: (evt) => {
+        closeEvt = evt;
+      },
+    });
+    client.connect();
+    const ws = MockWebSocket.lastInstance;
+    ws.onopen();
+    ws.onmessage({ data: JSON.stringify({ setupComplete: {} }) });
+    ws.close(1011, 'server restart');
+
+    assert.ok(closeEvt);
+    assert.equal(closeEvt.manual, false);
+    assert.equal(closeEvt.wasSetup, true);
+    assert.equal(closeEvt.code, 1011);
+
+    // Manual disconnect suppresses onClose
+    let manualCloseCalled = false;
+    const client2 = new GeminiLiveClient({
+      ephemeralToken: 'auth_tokens/test_tok',
+      model: 'models/gemini-live-1',
+      WebSocketImpl: MockWebSocket,
+      onClose: () => {
+        manualCloseCalled = true;
+      },
+    });
+    client2.connect();
+    MockWebSocket.lastInstance.onopen();
+    client2.disconnect();
+    assert.equal(manualCloseCalled, false);
+  });
+});
+
+describe('Phase 2 JARVIS Voice — Transcript Turn Manager & Message Converter', () => {
+  function makeMockStore() {
+    const messages = [];
+    return {
+      messages,
+      getConvId: () => 'conv-1',
+      getModel: () => 'models/gemini-live-1',
+      appendMessage: (_id, msg) => messages.push(msg),
+      updateMessage: (_id, msgId, updater) => {
+        const idx = messages.findIndex((m) => m.id === msgId);
+        if (idx >= 0) messages[idx] = updater(messages[idx]);
+      },
+    };
+  }
+
+  it('accumulates partials, suppresses duplicates, and preserves multi-turn order', () => {
+    const store = makeMockStore();
+    const mgr = createVoiceTranscriptManager(store);
+
+    // Turn 1
+    mgr.handleTranscript({ role: 'user', text: 'Check API' });
+    mgr.handleTranscript({ role: 'user', text: 'Check API' }); // duplicate
+    mgr.handleTranscript({ role: 'user', text: 'Check API status' }); // cumulative update
+    mgr.handleTranscript({ role: 'model', text: 'All systems' });
+    mgr.handleTranscript({ role: 'model', text: 'are healthy.' });
+    mgr.endTurn();
+
+    // Turn 2
+    mgr.handleTranscript({ role: 'user', text: 'Great thanks' });
+    mgr.handleTranscript({ role: 'model', text: 'Happy to help.' });
+    mgr.endTurn();
+
+    assert.equal(store.messages.length, 4);
+    assert.equal(store.messages[0].role, 'user');
+    assert.equal(store.messages[0].content, 'Check API status');
+    assert.equal(store.messages[0].source, 'voice');
+    assert.equal(store.messages[1].role, 'assistant');
+    assert.equal(store.messages[1].content, 'All systems are healthy.');
+    assert.equal(store.messages[1].interrupted, false);
+    assert.equal(store.messages[2].role, 'user');
+    assert.equal(store.messages[2].content, 'Great thanks');
+    assert.equal(store.messages[3].role, 'assistant');
+    assert.equal(store.messages[3].content, 'Happy to help.');
+  });
+
+  it('marks interrupted assistant messages and starts a clean next turn', () => {
+    const store = makeMockStore();
+    const mgr = createVoiceTranscriptManager(store);
+
+    mgr.handleTranscript({ role: 'user', text: 'Explain Redis' });
+    mgr.handleTranscript({ role: 'model', text: 'Redis is an in-memory' });
+    mgr.markInterrupted();
+
+    assert.equal(store.messages[1].interrupted, true);
+
+    mgr.handleTranscript({ role: 'user', text: 'Nevermind stop' });
+    assert.equal(store.messages.length, 3);
+    assert.equal(store.messages[2].role, 'user');
+    assert.equal(store.messages[2].content, 'Nevermind stop');
+  });
+
+  it('convertJarvisMessage preserves text messages and exposes voice/interrupted metadata', () => {
+    const textMsg = convertJarvisMessage({ id: 't1', role: 'user', content: 'hi' });
+    assert.equal(textMsg.metadata.custom.source, 'text');
+
+    const voiceMsg = convertJarvisMessage({
+      id: 'v1',
+      role: 'assistant',
+      content: 'Stopped.',
+      source: 'voice',
+      interrupted: true,
+    });
+    assert.equal(voiceMsg.metadata.custom.source, 'voice');
+    assert.equal(voiceMsg.metadata.custom.interrupted, true);
   });
 });

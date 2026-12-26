@@ -93,15 +93,24 @@ export class GeminiLiveClient {
 
     ws.onclose = (event) => {
       const wasSetup = this.setupComplete;
+      const manual = this.closed;
       this.setupComplete = false;
       this.ws = null;
-      if (this.closed) return;
+      if (manual) return;
       this.closed = true;
       if (!wasSetup && this.onError) {
         const reason = event?.reason ? `: ${event.reason}` : '';
         this.onError(new Error(`Gemini Live session closed before setup completed${reason}`));
       }
-      if (this.onClose) this.onClose(event);
+      if (this.onClose) {
+        this.onClose({
+          code: event?.code ?? 1006,
+          reason: event?.reason ?? '',
+          wasClean: Boolean(event?.wasClean),
+          manual: false,
+          wasSetup,
+        });
+      }
     };
   }
 
@@ -164,7 +173,7 @@ export class GeminiLiveClient {
     return true;
   }
 
-  disconnect() {
+  disconnect(code = 1000, reason = 'client_disconnect') {
     this.closed = true;
     this.setupComplete = false;
     if (this.ws) {
@@ -173,7 +182,7 @@ export class GeminiLiveClient {
         this.ws.onmessage = null;
         this.ws.onerror = null;
         this.ws.onclose = null;
-        this.ws.close();
+        this.ws.close(code, reason);
       } catch {
         // ignore close errors
       }

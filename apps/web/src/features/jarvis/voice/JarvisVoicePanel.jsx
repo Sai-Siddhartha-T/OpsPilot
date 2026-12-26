@@ -1,8 +1,65 @@
-import { Mic, MicOff, PhoneOff, Square } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Mic, MicOff, PhoneOff, RefreshCw, Square } from 'lucide-react';
 import { Badge, Button } from '@/components/ui/primitives';
+import { useJarvisStore } from '../JarvisStore.js';
 import { useJarvisVoice } from './useJarvisVoice.js';
+import { createVoiceTranscriptManager } from './voiceTranscriptManager.js';
+
+const STATUS_STYLE = {
+  idle: 'text-slate-400',
+  connecting: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  reconnecting: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  listening: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  processing: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300',
+  speaking: 'border-accent-cyan/40 bg-accent-cyan/10 text-accent-cyan',
+  interrupted: 'border-orange-500/40 bg-orange-500/10 text-orange-300',
+  disconnected: 'border-slate-600/50 bg-slate-700/30 text-slate-300',
+  error: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+};
 
 export function JarvisVoicePanel({ onTranscript }) {
+  const activeConvId = useJarvisStore((s) => s.activeConversationId);
+  const appendMessage = useJarvisStore((s) => s.appendMessage);
+  const updateMessage = useJarvisStore((s) => s.updateMessage);
+
+  const activeConvIdRef = useRef(activeConvId);
+  const modelRef = useRef(null);
+  activeConvIdRef.current = activeConvId;
+
+  const transcriptManager = useMemo(
+    () =>
+      createVoiceTranscriptManager({
+        getConvId: () => activeConvIdRef.current,
+        appendMessage,
+        updateMessage,
+        getModel: () => modelRef.current,
+      }),
+    [appendMessage, updateMessage]
+  );
+
+  // Reset turn tracker when switching conversations
+  useEffect(() => {
+    transcriptManager.reset();
+  }, [activeConvId, transcriptManager]);
+
+  const handleTranscript = useCallback(
+    (evt) => {
+      if (!evt?.text) return;
+      if (evt.model) modelRef.current = evt.model;
+      transcriptManager.handleTranscript({ role: evt.role, text: evt.text });
+      if (onTranscript) onTranscript(evt.text, evt.role);
+    },
+    [transcriptManager, onTranscript]
+  );
+
+  const handleInterrupted = useCallback(() => {
+    transcriptManager.markInterrupted();
+  }, [transcriptManager]);
+
+  const handleTurnComplete = useCallback(() => {
+    transcriptManager.endTurn();
+  }, [transcriptManager]);
+
   const {
     status,
     error,
@@ -12,32 +69,38 @@ export function JarvisVoicePanel({ onTranscript }) {
     connect,
     disconnect,
     interrupt,
-  } = useJarvisVoice({ onTranscript });
+  } = useJarvisVoice({
+    onTranscript: handleTranscript,
+    onInterrupted: handleInterrupted,
+    onTurnComplete: handleTurnComplete,
+  });
 
-  const isActive = status !== 'idle' && status !== 'error';
-  const formatTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  if (sessionInfo?.model) {
+    modelRef.current = sessionInfo.model;
+  }
+
+  const isActive =
+    status === 'connecting' ||
+    status === 'reconnecting' ||
+    status === 'listening' ||
+    status === 'processing' ||
+    status === 'speaking' ||
+    status === 'interrupted';
+
+  const formatTime = (s) =>
+    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   return (
     <div className="border-b border-border-subtle bg-canvas/70 px-4 py-2.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Badge
-            className={
-              status === 'listening'
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                : status === 'speaking'
-                  ? 'border-accent-cyan/40 bg-accent-cyan/10 text-accent-cyan'
-                  : status === 'connecting'
-                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                    : status === 'error'
-                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                      : 'text-slate-400'
-            }
-          >
+          <Badge className={STATUS_STYLE[status] || STATUS_STYLE.idle}>
             Voice: {status}
           </Badge>
           {isActive && (
-            <span className="font-mono text-[10px] text-slate-400">{formatTime(sessionSeconds)}</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {formatTime(sessionSeconds)}
+            </span>
           )}
           {sessionInfo?.model && (
             <span className="hidden sm:inline font-mono text-[9px] text-slate-500">
@@ -60,8 +123,21 @@ export function JarvisVoicePanel({ onTranscript }) {
             </Button>
           ) : (
             <Button type="button" size="sm" variant="cyan" onClick={() => void connect()}>
-              {status === 'error' ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-              Live Voice
+              {status === 'disconnected' || status === 'error' ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Reconnect
+                </>
+              ) : (
+                <>
+                  {status === 'error' ? (
+                    <MicOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Mic className="h-3.5 w-3.5" />
+                  )}
+                  Live Voice
+                </>
+              )}
             </Button>
           )}
         </div>
@@ -72,7 +148,9 @@ export function JarvisVoicePanel({ onTranscript }) {
           {error}
         </p>
       )}
-      {transcript && <p className="text-[11px] text-slate-300 italic">{transcript}</p>}
+      {transcript && isActive && (
+        <p className="truncate text-[11px] text-slate-400 italic">{transcript}</p>
+      )}
     </div>
   );
 }
