@@ -166,7 +166,7 @@ sequenceDiagram
   API-->>Web: Emit Socket.IO event + inline approval card
   User->>Web: Review diff & click Approve
   Web->>API: POST /api/v1/ai/actions/:id/approve
-  API->>DB: Atomic CAS transition (pending_approval -> executing; loser gets 409)
+  API->>DB: Atomic CAS transition (pending_approval → executing, loser gets 409)
   API->>API: Verify payloadHash & re-run SOC 2 CC6.8 evaluateCoderPolicy()
   API->>GH: Execute using server-side GitHub App installation token
   GH-->>API: Draft PR URL & commit SHA
