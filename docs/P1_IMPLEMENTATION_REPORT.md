@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-27  
 **Baseline:** `main` at `e6b45a4`, clean worktree before implementation  
-**Current state:** Local implementation, automated verification, Compose rebuild, service health, and browser verification complete.
+**Current HEAD:** `ef853c8` (`overall upgrades`)
+**Current state:** Local architecture and visual changes, automated verification, Compose rebuild, service health, and browser verification complete.
 
 ## Status and level
 
@@ -39,6 +40,13 @@ This is an engineering maturity assessment, not a score: **integrated P1 foundat
 - JARVIS run-completed messages retain tool results, evidence, and replanning count. Tool activity UI surfaces tool status, risk, evidence names, and replanning count.
 - Added shared schemas for internal agent execution requests, evidence, and tool results.
 
+### Visual system
+
+- Preserved the existing local infrastructure artwork used by the command-center hero and shared empty states; no remote image dependency was added.
+- Removed the CSS grid overlay and lower-left glow. The backdrop now uses two restrained static blue/cyan radial washes over the obsidian base.
+- Raised the remaining explicit 10–11px JSX labels to 12px, including navigation group labels, hero/core labels, and JARVIS evidence text. The 16px root size and existing elevated card, button, input, KPI, and workspace styles remain the shared visual foundation.
+- Reviewed the requested design references: Linear, Vercel Observability, Sentry, and Raycast.
+
 ## Requirement status
 
 | Area | Status | Notes |
@@ -50,6 +58,7 @@ This is an engineering maturity assessment, not a score: **integrated P1 foundat
 | Approval executor coverage | Partial | 5 of 7 approval action types have concrete behavior; rollback and project deletion fail honestly pending required product integrations/policy. |
 | MCP validation, RBAC, audit, rate limit | Implemented | Shared registry and dispatcher. |
 | Voice/text authorization parity | Implemented | Dynamic voice declarations; shared Node dispatcher enforces at call time. |
+| Shared visual system and artwork | Implemented | Obsidian surfaces, larger text, cyan/blue accents, local hero/empty-state artwork, no grid overlay. |
 | Evidence and factuality | Partial | Tool evidence/results and errors persist through completed runs; facts/inference distinction is prompted but not verified per claim. |
 | Live progress and reconnect recovery | Partial | Completed-run activity is visible and reconnect invalidates current queries. Tool execution events are not streamed as each call happens. |
 | Durable realtime ordering/replay | Not implemented | Transactional outbox, event IDs/versions, replay cursor, and durable consumer idempotency remain. |
@@ -61,12 +70,13 @@ This is an engineering maturity assessment, not a score: **integrated P1 foundat
 - `npm run test:api`: **103 passed** across 36 test files.
 - `apps/ai-service/.venv/Scripts/python.exe -m pytest -v`: **57 passed**. One upstream LangGraph serializer deprecation warning was emitted.
 - `npm run lint -w @opspilot/api`: passed.
+- No standalone web test files exist under `apps/web`; the web test command from the brief had no suite to run.
 - Deterministic `evals/run_evals.py`: **1.00 overall** on 23 dataset cases (routing 10, collaboration 2, HITL 7, tenant isolation 4); each reported metric was 1.00. This is a deterministic local evaluation, not a live provider evaluation.
 - Canonical registry schemas: valid JSON Schema conversion for all **58 tools**.
 - `npm run build:web`: passed; no chunk-size warnings. Rollup emitted two dependency-source annotation warnings from Zod, and removed those comments from the bundle.
 - `docker compose -f infra/docker/docker-compose.yml up -d --build ai-service api web`: passed; only the three requested OpsPilot services were rebuilt.
 - Runtime checks: API `/health`, AI `/health`, AI `/ready`, and web `/` all returned HTTP 200. Compose reports `ai-service`, `api`, and `web` healthy.
-- Browser check: reloaded the existing `http://localhost:5173/coder` tab after rebuild; the application shell and coder workspace loaded with existing project/session data. The header continues to display an **Offline** badge even while the HTTP health endpoints and Compose health checks are green. This needs investigation as a realtime/presence signal; it did not prevent the page from loading.
+- Browser check: inspected `/`, `/github`, `/coder`, `/projects`, and `/board`. The local hero artwork is visible; the coder status bar is unclipped; route layouts load with the refreshed card surfaces; opening JARVIS reduces workspace width without overlap. The final overview header shows **Live**, and the browser console error count was **0**. An intermediate reload briefly showed Offline while Socket.IO reconnected after the service restart.
 
 ## Remaining work to call this P1 production-complete
 
@@ -78,4 +88,4 @@ This is an engineering maturity assessment, not a score: **integrated P1 foundat
 
 ## Change boundary
 
-Changes remain local and unstaged. Nothing was committed, pushed, merged, deployed, or provisioned. Only the `ai-service`, `api`, and `web` OpsPilot services are in scope for the local rebuild.
+The current repository HEAD is `ef853c8` (`overall upgrades`). I did not run a commit or push command during this pass. Final working-tree inspection also found a modified `README.md` and an untracked `docs/assets/opspilot-workflow-demo.mp4`; I left both untouched while updating this report. No deploy or infrastructure provisioning was performed. The local rebuild covered the `ai-service`, `api`, and `web` OpsPilot services.

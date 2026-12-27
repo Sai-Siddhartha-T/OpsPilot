@@ -1,4 +1,5 @@
 import { useAuthStore } from '@/store/useAuthStore';
+import { createAuthenticatedFetcher } from './authenticatedFetch.js';
 export class ApiError extends Error {
     status;
     code;
@@ -10,54 +11,25 @@ export class ApiError extends Error {
         this.details = details;
     }
 }
-let refreshPromise = null;
+const authFetcher = createAuthenticatedFetcher({
+    getAuthState: () => {
+        const { accessToken, orgId } = useAuthStore.getState();
+        return { accessToken, orgId };
+    },
+    setAccessToken: (accessToken) => useAuthStore.getState().setAccessToken(accessToken),
+    clearSession: () => useAuthStore.getState().clearSession(),
+    fetchImpl: (...args) => fetch(...args),
+});
 
-async function tryRefreshToken() {
-    if (!refreshPromise) {
-        refreshPromise = (async () => {
-            try {
-                const res = await fetch('/api/v1/auth/refresh', {
-                    method: 'POST',
-                    credentials: 'include',
-                });
-                if (!res.ok) return null;
-                const data = await res.json();
-                if (data.accessToken) {
-                    useAuthStore.getState().setAccessToken(data.accessToken);
-                    return data.accessToken;
-                }
-                return null;
-            } finally {
-                refreshPromise = null;
-            }
-        })();
-    }
-    return refreshPromise;
-}
-export async function apiRequest(path, options = {}, retry = true) {
-    const { accessToken, orgId, clearSession } = useAuthStore.getState();
-    const headers = new Headers(options.headers);
-    if (!headers.has('Content-Type') && options.body) {
-        headers.set('Content-Type', 'application/json');
-    }
-    if (accessToken) {
-        headers.set('Authorization', `Bearer ${accessToken}`);
-    }
-    if (orgId) {
-        headers.set('x-org-id', orgId);
-    }
-    const res = await fetch(path, {
-        ...options,
-        headers,
-        credentials: 'include',
-    });
-    if (res.status === 401 && retry && !path.includes('/auth/login') && !path.includes('/auth/register')) {
-        const newToken = await tryRefreshToken();
-        if (newToken) {
-            return apiRequest(path, options, false);
-        }
-        clearSession();
-    }
+export const refreshAccessToken = async () => {
+    const token = await authFetcher.refreshAccessToken();
+    if (!token) useAuthStore.getState().clearSession();
+    return token;
+};
+export const apiFetch = (path, options = {}) => authFetcher.authenticatedFetch(path, options);
+
+export async function apiRequest(path, options = {}) {
+    const res = await authFetcher.authenticatedFetch(path, options);
     if (!res.ok) {
         let payload = {};
         try {

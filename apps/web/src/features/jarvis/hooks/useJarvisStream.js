@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useJarvisStore } from '../JarvisStore.js';
 import { matchNavigationCommand } from '../navigation/navigationRegistry.js';
@@ -671,7 +671,7 @@ export function useJarvisStream() {
     });
 
     try {
-      const res = await fetch('/api/v1/ai/stream', {
+      const res = await apiFetch('/api/v1/ai/stream', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

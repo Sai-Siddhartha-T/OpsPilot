@@ -8,7 +8,7 @@ export async function registerOrgViaUi(page, { name, orgName, email, password = 
   await page.getByPlaceholder('you@company.com').fill(email);
   await page.getByPlaceholder('••••••••').fill(password);
   await page.getByRole('button', { name: 'Create organization' }).click();
-  await page.getByRole('button', { name: 'JARVIS', exact: true }).waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByRole('banner').getByRole('button', { name: /^(Open )?JARVIS$/i }).waitFor({ state: 'visible', timeout: 15_000 });
 }
 
 export async function loginViaUi(page, { email, password = 'Password123!' }) {
@@ -16,7 +16,7 @@ export async function loginViaUi(page, { email, password = 'Password123!' }) {
   await page.getByPlaceholder('you@company.com').fill(email);
   await page.getByPlaceholder('••••••••').fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-  await page.getByRole('button', { name: 'JARVIS', exact: true }).waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByRole('banner').getByRole('button', { name: /^(Open )?JARVIS$/i }).waitFor({ state: 'visible', timeout: 15_000 });
 }
 
 export async function getAuthFromPage(page) {

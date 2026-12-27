@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { io } from 'socket.io-client';
@@ -6,6 +6,7 @@ import { SOCKET_EVENTS } from '@opspilot/shared';
 import { useJarvisStore } from '@/features/jarvis/JarvisStore.js';
 import { useAuthStore } from '@/store/useAuthStore';
 import { invalidateMutationQueries } from './queryInvalidation.js';
+import { refreshAccessToken } from '@/lib/api';
 
 /**
  * Single Socket.IO listener syncing TanStack Query approval & engineering caches.
@@ -17,6 +18,9 @@ export function useRealtimeEvents() {
   const activeProjectId = useAuthStore((s) => s.activeProjectId);
   const setSocketStatus = useAuthStore((s) => s.setSocketStatus);
   const queryClient = useQueryClient();
+  const socketRef = useRef(null);
+  const activeProjectIdRef = useRef(activeProjectId);
+  activeProjectIdRef.current = activeProjectId;
 
   useEffect(() => {
     if (!accessToken) {
@@ -30,10 +34,12 @@ export function useRealtimeEvents() {
       auth: { token: accessToken },
       transports: ['websocket', 'polling'],
     });
+    socketRef.current = socket;
 
     const upsertApproval = (record) => {
       if (!record?._id) {
         void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+        void queryClient.invalidateQueries({ queryKey: ['approval'] });
         void queryClient.invalidateQueries({ queryKey: ['ai'] });
         return;
       }
@@ -58,20 +64,27 @@ export function useRealtimeEvents() {
           .syncToolCallStatusByRequestId(record._id, record.status, resultPayload);
       }
       void queryClient.invalidateQueries({ queryKey: ['approvals', orgId] });
+      void queryClient.invalidateQueries({ queryKey: ['approval', record._id] });
       void queryClient.invalidateQueries({ queryKey: ['ai'] });
     };
 
     socket.on('connect', () => {
       setSocketStatus('connected');
-      if (activeProjectId) {
-        socket.emit(SOCKET_EVENTS.JOIN_ROOM, { scope: 'project', id: activeProjectId });
+      if (activeProjectIdRef.current) {
+        socket.emit(SOCKET_EVENTS.JOIN_ROOM, { scope: 'project', id: activeProjectIdRef.current });
       }
-      // Recover authoritative state after reconnect
+      // Recover authoritative state after reconnect (including inline JARVIS approval cards)
       void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+      void queryClient.invalidateQueries({ queryKey: ['approval'] });
     });
 
     socket.on('disconnect', () => setSocketStatus('disconnected'));
-    socket.on('connect_error', () => setSocketStatus('disconnected'));
+    socket.on('connect_error', (error) => {
+      setSocketStatus('disconnected');
+      if (/unauthorized/i.test(String(error?.message || ''))) {
+        void refreshAccessToken();
+      }
+    });
 
     const invalidateItems = () => void queryClient.invalidateQueries({ queryKey: ['work-items'] });
     const invalidateSprints = () => void queryClient.invalidateQueries({ queryKey: ['sprints'] });
@@ -121,8 +134,15 @@ export function useRealtimeEvents() {
     socket.on(SOCKET_EVENTS.AI_ACTION_UPDATED, upsertApproval);
 
     return () => {
+      socketRef.current = null;
       socket.disconnect();
       setSocketStatus('disconnected');
     };
-  }, [accessToken, orgId, activeProjectId, queryClient, setSocketStatus]);
+  }, [accessToken, orgId, queryClient, setSocketStatus]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket || !socket.connected || !activeProjectId) return;
+    socket.emit(SOCKET_EVENTS.JOIN_ROOM, { scope: 'project', id: activeProjectId });
+  }, [activeProjectId]);
 }

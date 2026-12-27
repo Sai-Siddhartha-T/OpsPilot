@@ -150,3 +150,25 @@ def test_langgraph_does_not_expose_write_tools_without_explicit_mutation(monkeyp
     assert executed == []
     assert result["toolResults"] == []
     assert result["content"] == "No write was performed."
+
+
+def test_explicit_project_inventory_request_overrides_security_router_choice(monkeypatch):
+    router_calls = []
+
+    class MisroutingProvider:
+        async def generate_structured(self, **kwargs):
+            router_calls.append(kwargs)
+            return {"data": {"primary_agent": "security", "collaborators": []}}
+
+    monkeypatch.setattr(graph, "get_llm_provider", lambda _provider: MisroutingProvider())
+
+    targets = asyncio.run(
+        graph.classify_agent_async(
+            'JARVIS, list all projects I am authorized to access.',
+            llm_provider="gemini",
+            collaborative=False,
+        )
+    )
+
+    assert targets == ["engineering_manager"]
+    assert router_calls == []

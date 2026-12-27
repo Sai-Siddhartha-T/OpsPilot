@@ -111,6 +111,11 @@ _PR_COMMENT_INTENT_RE = re.compile(
     r"\b(?:comment|reply|post\s+(?:a\s+)?(?:review|comment))\s+(?:on\s+|to\s+)?(?:the\s+)?(?:pr|pull\s+request|github)\b",
     re.IGNORECASE,
 )
+_PROJECT_LIST_INTENT_RE = re.compile(
+    r"\b(?:list|show|get|retrieve|find|display|summarize|overview(?:\s+of)?)\b"
+    r".{0,100}\bprojects?\b|\bprojects?\b.{0,100}\b(?:list|show|get|retrieve|find|display|summarize)\b",
+    re.IGNORECASE,
+)
 _EXPLICIT_WRITE_RE = re.compile(
     r"^\s*(?:please\s+|go\s+ahead\s+and\s+)?(?:create|add|move|assign|reassign|update|change|resolve|archive|delete|post|comment|sync|deploy|rollback|roll\s+back|start|launch|close|edit)\b",
     re.IGNORECASE,
@@ -217,6 +222,13 @@ async def classify_agent_async(
     """Fast structured LLM router with deterministic word-boundary regex fallback."""
     if requested_agent and requested_agent in AGENT_SPECS:
         return [requested_agent]
+
+    # Explicit project inventory requests belong to the engineering data domain.
+    # Security wording such as "projects I am authorized to access" describes
+    # the scope of the read; it must not hide project tools behind the security
+    # specialist's narrower allowlist.
+    if _PROJECT_LIST_INTENT_RE.search(prompt):
+        return ["engineering_manager"]
 
     try:
         llm = get_llm_provider(llm_provider)

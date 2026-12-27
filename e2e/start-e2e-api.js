@@ -166,7 +166,7 @@ async function main() {
   const { createApp } = await import('../apps/api/src/app.js');
   const { initSocketServer } = await import('../apps/api/src/realtime/socket.js');
   const { Membership, User } = await import('../apps/api/src/models/identity.js');
-  const { AIActionRequest } = await import('../apps/api/src/routes/ai.js');
+  const { AIActionRequest } = await import('../apps/api/src/models/ai.js');
 
   await connectDatabase(process.env.MONGODB_URI);
 

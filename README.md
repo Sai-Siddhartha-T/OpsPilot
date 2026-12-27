@@ -100,6 +100,14 @@ All screenshots below were captured directly from the live Docker Compose deploy
 
 ### Short Demonstration — Zero-Refresh Autonomous JARVIS Workflow
 
+<p align="center">
+  <video src="docs/assets/opspilot-workflow-demo.mp4" controls muted playsinline width="100%">
+    <a href="docs/assets/opspilot-workflow-demo.mp4">Watch OpsPilot Workflow Demo (MP4, 5.68 MB)</a>
+  </video>
+</p>
+
+> Direct file link: [docs/assets/opspilot-workflow-demo.mp4](docs/assets/opspilot-workflow-demo.mp4) (`5.68 MB` unedited live Chrome recording — `00:00` Command Center → `00:06` Open JARVIS → `00:50` Live KPI `3 → 4` → `01:10` `/projects` (`Jarvis Live QA`) → `01:30–01:40` `/board` auto-select + `JARV-1` zero-refresh render → `02:10` `/sprints` → `02:30` `/incidents`). *Note: `ffmpeg` is not installed in this local environment to trim the clip to 45s; the full unedited recording is attached under `6 MB`.*
+
 This real end-to-end run demonstrates JARVIS operating OpsPilot **without a single manual page refresh**:
 
 1. **Create a project via JARVIS:** Open the drawer (`Cmd/Ctrl+J` or top-right **JARVIS** button) and issue *"Create a project called Jarvis Live QA"*. The Node API executes `project.create` via `toolDispatcher`, writes an immutable `AuditLog` entry, broadcasts `entity:mutated` over Socket.IO, increments the **Projects** KPI live, and auto-selects the new project context — **`Jarvis Live QA` (`JARV`)** immediately appears on `/projects`.
