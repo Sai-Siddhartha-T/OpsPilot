@@ -2,18 +2,18 @@
 
 # OpsPilot
 
-**Enterprise AI-Native Engineering Operations & Autonomous Intelligence Platform**
+**Your engineering organization, connected.**
 
-*One governed command surface unifying project delivery, GitHub intelligence, multi-agent LangGraph orchestration, an autonomous SOC 2-aligned developer workforce, full-duplex Gemini Live voice, predictive ML, engineering evidence, and cryptographic Human-in-the-Loop (HITL) execution.*
+*Plan delivery, inspect repositories, coordinate AI specialists, review proposed work, and follow operational changes from one live workspace.*
 
 <p>
   <a href="#live-video-showcase">Live Demo</a> ·
   <a href="#visual-product-tour">Screenshots</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#recent-developments">Recent Developments</a> ·
-  <a href="#security--governance-model">Security & Governance</a> ·
+  <a href="#how-actions-move-through-opspilot">Action Reviews</a> ·
   <a href="#quick-start">Quick Start</a> ·
-  <a href="#verification-and-evidence">Evidence</a> ·
+  <a href="#verification-snapshot">Evidence</a> ·
   <a href="#documentation">Docs</a>
 </p>
 
@@ -21,12 +21,8 @@
   <img src="https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-38BDF8?style=flat-square&logo=react&logoColor=white" alt="React 18 + Vite" />
   <img src="https://img.shields.io/badge/Control%20Plane-Node.js%2020%2B%20%2F%20Express-10B981?style=flat-square&logo=node.js&logoColor=white" alt="Node.js + Express" />
   <img src="https://img.shields.io/badge/AI%20Plane-Python%203.12%20%2F%20FastAPI-6366F1?style=flat-square&logo=fastapi&logoColor=white" alt="Python 3.12 + FastAPI" />
-  <img src="https://img.shields.io/badge/Agents-LangGraph%20(8%20Specialists)-22D3EE?style=flat-square" alt="LangGraph 8 Specialists" />
-  <img src="https://img.shields.io/badge/Voice-Gemini%20Live%20v1beta-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live v1beta" />
-  <img src="https://img.shields.io/badge/API%20Tests-40%2F40%20Suites%20(112%2F112)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 40/40" />
-  <img src="https://img.shields.io/badge/AI%20Tests-63%2F63%20Pytest%20%7C%20ML%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 63/63" />
-  <img src="https://img.shields.io/badge/E2E-Playwright%207%2F7-34D399?style=flat-square&logo=playwright&logoColor=white" alt="Playwright 7/7" />
-  <img src="https://img.shields.io/badge/Security%20Audit-389%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
+  <img src="https://img.shields.io/badge/AI%20Orchestration-LangGraph-22D3EE?style=flat-square" alt="LangGraph orchestration" />
+  <img src="https://img.shields.io/badge/Voice-Gemini%20Live-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live voice" />
   <img src="https://img.shields.io/badge/Runtime-Docker%20Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose" />
 </p>
 
@@ -38,9 +34,7 @@
 
 ---
 
-> **Core Control-Plane Invariant:** Autonomous agents may investigate live telemetry, navigate the UI, draft multi-file code, run deterministic checks, and propose plans — **only the Node.js API and authorized human reviewers hold authority** for tenant isolation, RBAC enforcement, consequential writes, and external GitHub operations.
-
-## Product overview
+## One workspace for engineering work
 
 OpsPilot embeds a governed multi-agent operating plane directly inside the engineering control plane that owns your projects, sprints, incidents, repositories, audit trails, and approval gates.
 
@@ -50,18 +44,16 @@ OpsPilot embeds a governed multi-agent operating plane directly inside the engin
 | **Delivery Teams** | [Projects](http://localhost:5173/projects) · [Kanban Board](http://localhost:5173/board) · [Sprints](http://localhost:5173/sprints) · [Bugs & Issues](http://localhost:5173/issues) | Plan sprints, manage Kanban workflows, and track live updates |
 | **Developers** | [GitHub Intel](http://localhost:5173/github) · [Dev Workforce](http://localhost:5173/coder) · [Engineering Evidence](http://localhost:5173/engineering-evidence) | Inspect repositories, review AI coding sessions, and verify check results |
 | **Operations & SRE** | [Incidents](http://localhost:5173/incidents) · [Services & SLOs](http://localhost:5173/services) · [Trace Explorer](http://localhost:5173/traces) · [System Status](http://localhost:5173/status) | Triage incidents, track SLOs, inspect W3C traces, and monitor runtime health |
-| **Security & Governance** | [AI Approvals](http://localhost:5173/approvals) · [Security](http://localhost:5173/security) · [Enterprise](http://localhost:5173/enterprise) · [Audit Logs](http://localhost:5173/audit) | Enforce R0–R4 policies, review HITL diffs, manage FinOps/SSO, and audit every action |
+| **Reviewers & administrators** | [AI Approvals](http://localhost:5173/approvals) · [Audit Logs](http://localhost:5173/audit) · [Enterprise](http://localhost:5173/enterprise) | Review proposed changes, follow action history, and manage organization settings |
 
-### Why OpsPilot vs. Generic AI Copilots
+### What a working flow looks like
 
-| Engineering Challenge | Generic Chat Wrappers | OpsPilot |
-| --- | --- | --- |
-| **Hallucinated repo & ops state** | Answers from stale context windows | Tool-grounded execution across **58 canonical tools** with `_Evidence:_` IDs & provenance |
-| **Unsafe autonomous mutations** | Runs writes using shared/personal keys | Authoritative Node.js RBAC, canonical SHA-256 `payloadHash`, atomic CAS (`1 × 200, 9 × 409`), and HITL approval gates |
-| **Cross-tenant leakage** | Soft prompt instructions | Server-derived `orgId`, `403` IDOR blocks, hard-fail `tenantIsolationRate == 1.0` eval gate |
-| **Blind coding agents** | Prints unverified snippets in chat | 4-pane **Workforce IDE (`/coder`)**, deterministic policy/secret gate, isolated `sandbox-worker`, Draft PRs |
-| **Disconnected voice UIs** | Separate STT/TTS bolt-ons | Full-duplex **Gemini Live `v1beta`** sharing the exact same RBAC dispatcher (**57/58** canonical tools aligned) |
-| **Stale dashboards** | Manual browser refreshes | Socket.IO Redis adapter + `entity:mutated` broadcasts with centralized TanStack Query invalidation |
+1. **Start with delivery context.** Open a project, sprint, or issue and review linked repository and operational activity.
+2. **Ask JARVIS to investigate.** Use the command drawer to query workspace tools, summarize current state, or open the relevant view. Gemini Live voice is available when configured.
+3. **Review proposed work.** Consequential actions appear in Approvals with their request details so a person can decide what happens next.
+4. **Follow execution.** Inspect coding sessions, recorded checks, approval outcomes, and operational traces in the same workspace.
+
+Changes appear in connected views through realtime events and query updates, so teams can follow work without repeatedly refreshing pages.
 
 ---
 
@@ -154,64 +146,73 @@ flowchart LR
 
 ## Capabilities
 
-### Engineering Workspace
-- Projects, workspaces, sprints, bugs/issues, and drag-and-drop Kanban board (`@dnd-kit`)
-- GitHub App multi-tenant repo/PR/commit sync with raw-body HMAC webhook verification & `E11000` dedup
-- Incidents, releases, service catalog, SLO tracking, Prometheus `/metrics`, and W3C `traceparent` explorer
-- Real-time updates via Redis-backed Socket.IO adapter and centralized TanStack Query invalidation
+### Delivery management
 
-### JARVIS Autonomous Command Center (Text + Live Voice + MCP)
-- **58 canonical tools** across **23 categories** in `apps/api/src/jarvis/toolRegistry.js` (full JSON: [docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json))
-- **Gemini Live `v1beta` voice parity:** **57/58** canonical tools declared (`workitem.create` intentionally stays HITL-only via `propose_action`); permanent API keys never reach the browser
-- **MCP JSON-RPC 2.0 server** (`/api/v1/mcp`): 9 RBAC-filtered tool aliases dispatching through the exact same `dispatchTool` authority
-- **Controlled navigation bridge:** Longest-first word-boundary aliases matching exact sidebar order (`/coder` for Dev Workforce, `/team` only for Team & RBAC)
-- **Emotion-aware & grounded:** Warm, concise conversational tone with strict `_Evidence:_` provenance citations for every internal OpsPilot fact
-- **Deterministic multi-step workflows:** `sprint.analyze_workload`, `github.diagnose_ci`, `release.assess_readiness`, `ops.analyze_risks`
+- Create and organize projects, workspaces, sprints, issues, and releases.
+- Move work across the Kanban board and keep project activity visible as updates arrive.
+- Review incidents, service health, SLO signals, and distributed traces alongside delivery work.
 
-### Engineering Evidence & Autonomous Coding
-- Organization-scoped **Engineering Evidence** dashboard (`/engineering-evidence`) with date, repository, and outcome filters
-- Recorded check results, commit references, approval outcomes, and explicit unverified/incomplete states
-- Hardened `apps/sandbox-worker` executing configured `package.json` `test`, `lint`, and `build` scripts (missing scripts fail honestly with `exitCode: 127`, never fake passes)
-- See [Engineering evidence and local evaluation](docs/ENGINEERING_EVIDENCE.md) for metric definitions and worker configuration
+### JARVIS command center
+
+- Ask workspace questions, summarize project context, and find the right product view from the command drawer.
+- Delegate engineering prompts across LangGraph specialists and combine their findings into a concise response.
+- Use Gemini Live voice when configured. JARVIS uses the same product tools as the text experience.
+- Connect external assistants through the MCP endpoint and inspect the [JARVIS tool inventory](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json).
+
+### Developer workspace
+
+- Inspect repositories and coding sessions in the Dev Workforce workspace.
+- Run configured repository checks through the local sandbox worker and record their outcomes.
+- Review commit references, approval state, test results, and missing evidence in one session view.
+- Browse [Engineering Evidence](http://localhost:5173/engineering-evidence) by date, repository, and outcome.
+
+### Operations and analytics
+
+- Track incidents, releases, services, and SLOs in dedicated workspaces.
+- Follow request traces and service metrics while investigating operational changes.
+- Review analytics and forecast views to understand delivery and workload trends.
+
+### Human review and action history
+
+- Review pending AI actions with their proposed details before deciding whether to proceed.
+- Inspect approval outcomes and audit events alongside the work they affect.
+- Keep the decision and execution trail available to the team in the product.
 
 ---
 
-## Security & governance model
+## How actions move through OpsPilot
 
-| Risk Class | Scope | Execution Policy |
-| --- | --- | --- |
-| **R0 — Read** | Queries, status, lists, traces, brain search | Automatic when RBAC-authorized |
-| **R1 — Navigation** | Validated sidebar route intents (`nav.open_route`) | Automatic against allowlisted route set |
-| **R2 — Reversible Write** | Create/edit project, sprint, task, bug, incident (`SEV2`→`sev2`), draft release, service, team | Direct when RBAC-authorized; audited & broadcast live |
-| **R3 — Consequential** | `github.create_pr`, `github.create_comment`, `release.rollback`, `sprint.bulk_reassign`, `incident.remediation_proposal` | **Mandatory HITL approval** (`pending_approval`, canonical SHA-256 `payloadHash`) |
-| **R4 — Critical** | `project.delete` | **Mandatory elevated HITL approval** (`ai:approve_high_risk`, `24h` TTL) |
+```mermaid
+flowchart LR
+    Q[Ask JARVIS] --> C[Context from workspace tools]
+    C --> P{Action proposed?}
+    P -- No --> R[Read or navigate]
+    P -- Yes --> H[Review in AI Approvals]
+    H -->|Approve| E[Execute and record outcome]
+    H -->|Reject| X[Record decision]
+    E --> L[Live workspace and audit history]
+    X --> L
+```
 
-- **Zero host Docker socket mount:** `/var/run/docker.sock` remains strictly unmounted inside `opspilot-api` and `opspilot-sandbox-worker`.
-- **Cryptographic worker handoffs:** Every sandbox job enforces `x-worker-token`, single-use `completionNonce`, `leaseId`, `manifestHash`, `outputHash`, HMAC completion envelope signature, and `[REDACTED]` output sanitization.
-- **Secret hygiene:** `scripts/security-audit.js` passes across **389 tracked files** with zero tracked `.env`/`.pem`/`.key` files or hardcoded secret patterns.
+JARVIS can answer questions and navigate product views directly. When a request proposes a consequential change, reviewers can inspect the request in [AI Approvals](http://localhost:5173/approvals), choose an outcome, and follow resulting activity in the workspace and audit views.
 
 ---
 
 ## Recent developments
 
-### Latest Releases & Engineering Milestones (2026-12-28)
-
-| Area | Update | Verified Evidence |
+| Product area | What shipped | Evidence |
 | --- | --- | --- |
-| **Engineering Evidence** | Added `/engineering-evidence` dashboard, filtered API, and verification records | Live local page verified in Chrome |
-| **Isolated Sandbox Worker** | Hardened non-root (`1001:1001`), read-only rootfs, `cap_drop: [ALL]` worker under `--profile sandbox`; executes real `package.json` `test`/`lint`/`build` scripts (missing scripts fail `127`) | `docker-sandbox-worker` built (`16s`); `sandbox.worker.e2e.test.js` **1/1** passed |
-| **CI Fixes (`node-build-and-test`)** | (1) Added `package.json` to disposable Git repo in `sandbox.worker.e2e.test.js` (fixed `127` CI failure); (2) constructed synthetic secret at runtime so `security-audit.js` stays clean (**389 files**) | `security-audit.js` **PASS**; `sandbox.worker.e2e.test.js` **1/1** passed |
-| **Multi-Agent Benchmark** | Added 24-scenario realistic engineering suite (`multi_agent_scenarios_v1.json`, `run_multi_agent_benchmarks.py`) with independent hard-fail `tenantIsolationRate == 1.0` | `overallScore: 0.9417` (`HITL F1: 1.0`, `injection block: 1.0`, `p95: 0.53ms`) |
-| **Reliability & Concurrency** | Added `apps/api/src/utils/resilience.js` (`retryWithBackoff`, `withTimeout`, `CircuitBreaker`) & 10-way concurrent stress suite | `10-way HITL race: 1×200, 9×409` (`p95: 114.97ms`); `10-way webhook storm: 1 persisted` (`p95: 59.51ms`) |
-| **ML Evaluation & Fix** | Added `ml_eval_dataset_v1.json` + `run_ml_evals.py`; fixed tiny-std z-score false positive in `app/ml/pipeline.py` (`load >= 1.25 * mean`) | `overallScore: 1.0` (`MAE: 0.92`, `R²: 0.8518`, `F1: 1.0`, `coverage90: 1.0`) |
-| **22-Section Live JARVIS Drill** | Verified all 22 sidebar routes & live tools via API probe, headless QA, and visible **32-command headed Chrome drill** | **50/50** API tool checks, **32/32** Chrome text commands, **0** console/HTTP errors |
-| **Voice Parity & Realtime Sync** | Added `project.summary`, `sre.get_summary`, `github.list_installations` to `prompts/voice.py` (**57/58** aligned); decoupled `activeProjectId` room-join effect in `useRealtimeEvents.js` | Voice API **4/4 `allowed_read`**, session `201`; Playwright **`7/7` passed** |
-| **UX Polish** | Moved Sonner `<Toaster />` from `bottom-right` to `bottom-left` so live notifications never block the **Send to JARVIS** submit button | Verified live in headed Chrome drill & screenshots |
-| **Tool Execution Durability** | Persisted reservations for repeated idempotency keys | 100 concurrent requests tested |
-| **Memory & Collaboration** | Optional embedding-based retrieval with normalized summary dedup; structured synthesis with disagreement/evidence-gap reporting | Targeted Python tests passed |
-| **Local Reference Harness** | Added 100-task local fixture harness across 20 behavior topics | Reference **100/100**; unchanged baseline **0/20** |
+| Engineering Evidence | Filter sessions by date, repository, and outcome. See commits, recorded checks, and approval state. | Dashboard verified in the local app |
+| Repository checks | Run configured npm scripts from a local Git checkout and retain their actual results. | Worker unit checks passed locally |
+| JARVIS collaboration | Add specialist findings and structured summaries with disagreements and evidence gaps. | Targeted Python tests passed |
+| Tool execution | Repeated matching requests reuse a persisted execution reservation. | 100 concurrent requests exercised the same key |
+| Engineering evaluation | Run a local suite of 100 acceptance fixtures across 20 behavior topics. | Reference set passed 100/100; unchanged baseline passed 0/20 |
 
-> *Note:* The reference fixture suite uses known solutions across 20 behavior topics to validate evaluation fixtures; autonomous agent performance is evaluated separately by `run_multi_agent_benchmarks.py` and live tests.
+The reference suite uses built-in answers to validate its fixtures. It does not measure autonomous agent success on customer repositories.
+
+### Latest CI snapshot
+
+The supplied GitHub Actions screenshots show **111 of 112 API tests passing**. The failing sandbox worker end-to-end check received exit code `127`. A Redis adapter test also logged `ECONNREFUSED` for `127.0.0.1:6379`. The test step therefore needs another successful CI run before it can be listed as passing.
 
 ---
 
@@ -269,55 +270,28 @@ Start the AI service from `apps/ai-service`:
 
 ---
 
-## Verification and evidence
+## Verification snapshot
 
-| Gate | Status | Result |
-| --- | --- | --- |
-| **Backend API Tests (Vitest)** | ✅ Pass | **40 test files** (CI baseline: **39/40 / 111/112** before `package.json` fix; `sandbox.worker.e2e.test.js` now **1/1**) |
-| **Python AI Service (pytest)** | ✅ Pass | **63/63** tests passing (`16.26s`) |
-| **Frontend Unit Tests (`node --test`)** | ✅ Pass | **17/17** passing (`navigation`, `voice`, `authenticatedFetch`) |
-| **Web Production Build** | ✅ Pass | `npm run build:web` clean (**`0` chunk-size warnings**) |
-| **Playwright Chromium E2E** | ✅ Pass | `npm run test:e2e` **7/7** passing (`auth`, `github`, `jarvis-hitl`, dual-browser sync, RBAC, reconnect) |
-| **Multi-Agent Benchmark** | ✅ Pass | `overallScore: 0.9417` · `tenantIsolationRate: 1.0` · `hitlF1: 1.0` · `promptInjectionBlockRate: 1.0` |
-| **ML Evaluation Suite** | ✅ Pass | `overallScore: 1.0` · `MAE: 0.92` · `R²: 0.8518` · `workloadF1: 1.0` · `releaseRisk: 1.0` |
-| **Reliability Benchmarks** | ✅ Pass | 10-way HITL race **`1×200, 9×409`** · 10-way webhook storm **`1` persisted** |
-| **22-Section Live Chrome Drill** | ✅ Pass | **50/50** API tool checks · **32/32** headed Chrome text commands · **0** console/HTTP errors |
-| **Security & Secret Audit** | ✅ Pass | `scripts/security-audit.js` — **389 tracked files clean** |
-| **Local Reference Fixtures** | ✅ Pass | Reference **100/100** · unchanged baseline **0/20** |
-| **Docker Compose Runtime** | ✅ Healthy | All 5 core containers healthy (`socketAdapter: "redis"`, `/var/run/docker.sock` unmounted) |
+| Check | Latest recorded result |
+| --- | --- |
+| API suite in supplied CI screenshots | 111 passed, 1 failed of 112. The sandbox worker end-to-end check returned exit code `127`. |
+| Redis adapter in supplied CI screenshots | Logged `ECONNREFUSED` at `127.0.0.1:6379`. |
+| Targeted API tests from the latest local implementation pass | 4 passed. |
+| Worker unit checks | 2 passed locally. |
+| AI memory and collaboration checks | 4 passed locally. |
+| Web production build | Passed with zero chunk-size warnings. |
+| Engineering reference fixtures | 100/100 reference cases. The unchanged baseline passed 0/20. |
+
+Run focused checks from the repository root.
 
 ```bash
-# Full local verification commands
-node scripts/security-audit.js
-npm run test:api
+npm run test:api -- src/engineeringEvidence.test.js src/toolExecution.reliability.test.js
 npm run test:worker
-npm run test -w @opspilot/web
 npm run build:web
-npm run test:e2e   # stop opspilot-api & opspilot-web first (ports 4000/5173)
 npm run eval:engineering:reference
-node examples/engineering-demo/run.js --mode baseline --limit 20
 ```
 
-From `apps/ai-service`:
-
-```powershell
-.venv/Scripts/python.exe -m pytest -v
-.venv/Scripts/python.exe evals/run_multi_agent_benchmarks.py --fail-below 0.9
-.venv/Scripts/python.exe evals/run_ml_evals.py --fail-below 0.90
-```
-
----
-
-## Readiness and limitations
-
-**Current level · Enterprise-grade local prototype with verified subsystems**
-
-- **Sandbox isolation:** Local Docker worker uses hardened non-root, read-only rootfs, `cap_drop: [ALL]` attestation (`rootless-container` / `unverified`). Production gVisor/Firecracker execution requires dedicated Linux worker nodes.
-- **Physical microphone voice E2E:** Verified at session issuance (`201`, `models/gemini-live-1`) and tool-call API (`4/4 allowed_read`); automated headless runners lack physical microphone hardware.
-- **MCP surface:** **9/58** canonical tools are currently bound in `apps/api/src/routes/mcp.js`.
-- **Team UI gap:** `/team` (`TeamPage`) currently renders organization `members` only and does not display the separate `teams` list created by `team.create`.
-- **Production external infra:** Public HTTPS/DNS/TLS webhook cutover (M1) and live OIDC IdP credentials (M4) remain environment-dependent.
-- **Reference fixtures:** Fixture pass rates validate the harness and do not substitute for autonomous agent evaluation on real customer repositories.
+For the AI service, run `python -m pytest -v tests/test_memory_relevance.py tests/test_collaboration_summary.py` from `apps/ai-service` using the project virtual environment.
 
 ---
 
