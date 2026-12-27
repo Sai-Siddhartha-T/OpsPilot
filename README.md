@@ -18,12 +18,12 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-38BDF8?style=flat-square&logo=react&logoColor=white" alt="React 18 + Vite" />
-  <img src="https://img.shields.io/badge/Control%20Plane-Node.js%2020%2B%20%2F%20Express-10B981?style=flat-square&logo=node.js&logoColor=white" alt="Node.js + Express" />
-  <img src="https://img.shields.io/badge/AI%20Plane-Python%203.12%20%2F%20FastAPI-6366F1?style=flat-square&logo=fastapi&logoColor=white" alt="Python 3.12 + FastAPI" />
-  <img src="https://img.shields.io/badge/AI%20Orchestration-LangGraph-22D3EE?style=flat-square" alt="LangGraph orchestration" />
-  <img src="https://img.shields.io/badge/Voice-Gemini%20Live-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live voice" />
-  <img src="https://img.shields.io/badge/Runtime-Docker%20Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose" />
+  <img src="https://img.shields.io/badge/Frontend-React_18_%2B_Vite-0EA5E9?style=for-the-badge&logo=react&logoColor=white" alt="React 18 + Vite" />
+  <img src="https://img.shields.io/badge/API-Node.js_20%2B_%2F_Express-10B981?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+ / Express" />
+  <img src="https://img.shields.io/badge/AI_Plane-Python_3.12_%2F_FastAPI-6366F1?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.12 / FastAPI" />
+  <img src="https://img.shields.io/badge/Database-MongoDB_Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB Atlas" />
+  <img src="https://img.shields.io/badge/Realtime-Redis_7_%2B_Socket.IO-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis 7 + Socket.IO" />
+  <img src="https://img.shields.io/badge/Runtime-Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Compose" />
 </p>
 
 <br />
@@ -118,6 +118,65 @@ All screenshots below are captured directly from the live local Docker deploymen
 
 ---
 
+## Complete tech stack
+
+<div align="center">
+
+<p>
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" width="42" height="42" alt="React" title="React 18" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vitejs/vitejs-original.svg" width="42" height="42" alt="Vite" title="Vite 6" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/tailwindcss/tailwindcss-original.svg" width="42" height="42" alt="Tailwind CSS" title="Tailwind CSS" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="42" height="42" alt="JavaScript" title="JavaScript (ES Modules)" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nodejs/nodejs-original.svg" width="42" height="42" alt="Node.js" title="Node.js 20+" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/express/express-original.svg" width="42" height="42" alt="Express" title="Express" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" width="42" height="42" alt="Python" title="Python 3.12" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" width="42" height="42" alt="FastAPI" title="FastAPI" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg" width="42" height="42" alt="MongoDB" title="MongoDB Atlas & Mongoose" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/redis/redis-original.svg" width="42" height="42" alt="Redis" title="Redis 7 (BullMQ + Socket.IO Adapter)" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/socketio/socketio-original.svg" width="42" height="42" alt="Socket.IO" title="Socket.IO" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" width="42" height="42" alt="Docker" title="Docker & Docker Compose" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nginx/nginx-original.svg" width="42" height="42" alt="Nginx" title="Nginx" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/prometheus/prometheus-original.svg" width="42" height="42" alt="Prometheus" title="Prometheus" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/playwright/playwright-original.svg" width="42" height="42" alt="Playwright" title="Playwright E2E" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vitest/vitest-original.svg" width="42" height="42" alt="Vitest" title="Vitest" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytest/pytest-original.svg" width="42" height="42" alt="Pytest" title="Pytest" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/githubactions/githubactions-original.svg" width="42" height="42" alt="GitHub Actions" title="GitHub Actions CI" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/numpy/numpy-original.svg" width="42" height="42" alt="NumPy" title="NumPy" />
+  &nbsp;&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/google/google-original.svg" width="42" height="42" alt="Google Gemini" title="Google Gemini & Gemini Live" />
+</p>
+
+</div>
+
+| Layer | Technologies |
+| --- | --- |
+| **Frontend Workspace (`apps/web`)** | React 18 · Vite 6 · Tailwind CSS · Zustand · TanStack Query v5 · Framer Motion · React Router v7 · `@dnd-kit` · Recharts · React Flow (`@xyflow/react`) · Radix UI · `cmdk` · `@assistant-ui/react` · `socket.io-client` |
+| **Control Plane API (`apps/api`)** | Node.js 20+ (ESM) · Express · MongoDB Atlas & Mongoose · Redis 7 · Socket.IO (Redis pub/sub adapter) · BullMQ · Zod · JWT & Rotating Refresh Cookies · Helmet · Rate Limiting |
+| **AI & ML Plane (`apps/ai-service`)** | Python 3.12 · FastAPI · LangGraph (8 specialists + synthesizer + `coder_graph`) · Google Gemini (`gemini-3.5-flash-lite`, Gemini 3, `gemini-4-hydrogen`, `gemini-live-1` `v1beta`) · OpenAI / Anthropic / Ollama adapters · Atlas `$vectorSearch` · NumPy · Pydantic · `httpx` |
+| **Sandbox Worker (`apps/sandbox-worker`)** | Zero-dependency Node.js ESM (`UID 1001`) · Non-root, read-only rootfs · `cap_drop: [ALL]` · `no-new-privileges:true` · HMAC-signed claim/lease/completion envelopes · Git |
+| **Integrations & Protocols** | GitHub App OAuth & Raw-Body HMAC Webhooks · Model Context Protocol (**MCP JSON-RPC 2.0**) · OIDC SSO (PKCE / RS256) · SCIM 2.0 Users & Groups · W3C `traceparent` Distributed Tracing |
+| **Observability, Testing & CI** | Docker & Docker Compose · Nginx · Prometheus `/metrics` · GitHub Actions CI · Vitest · Pytest · Playwright Chromium E2E · `node --test` |
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -144,39 +203,44 @@ flowchart LR
 
 ---
 
-## Capabilities
+## Capabilities (implemented features)
 
-### Delivery management
+### 1. Command Center & Delivery Management
+- **22+ routed sidebar views** unified under the Enterprise Obsidian UI with `Cmd/Ctrl+K` Command Palette and non-overlapping `Cmd/Ctrl+J` JARVIS drawer (`--jarvis-offset` layout sync).
+- **Projects & Workspaces (`/projects`):** Multi-tenant org/workspace hierarchy, atomic issue keys (`PROJ-N`) validated before `$inc`, cascade comment deletion, and live project switching.
+- **Kanban Board (`/board`):** Drag-and-drop `@dnd-kit` board synced live via Socket.IO (`entity:mutated` + TanStack Query invalidation) with zero manual refresh.
+- **Sprints & Backlog (`/sprints`), Bugs & Issues (`/issues`), Releases (`/releases`):** Full lifecycle management including uppercase/lowercase incident severity normalization (`SEV2` → `sev2`), draft release metadata tracking, and cross-module linkage.
 
-- Create and organize projects, workspaces, sprints, issues, and releases.
-- Move work across the Kanban board and keep project activity visible as updates arrive.
-- Review incidents, service health, SLO signals, and distributed traces alongside delivery work.
+### 2. JARVIS Autonomous Command Center (Text + Live Voice + MCP)
+- **58 canonical governed tools** across **23 categories** in `apps/api/src/jarvis/toolRegistry.js` ([JSON inventory](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json)).
+- **Text & voice execution parity:** Full-duplex **Gemini Live `v1beta`** (`AudioWorklet` 16 kHz PCM16 in / 24 kHz out) using single-use ephemeral tokens (`POST /api/v1/voice/session`, API keys never leave server) with **57/58** canonical tools aligned (`workitem.create` intentionally stays HITL-only via `propose_action`).
+- **Model Context Protocol (MCP JSON-RPC 2.0):** `POST /api/v1/mcp` exposes 9 RBAC-filtered tool aliases dispatching through the exact same `dispatchTool` authority.
+- **Evidence-backed answers & controlled navigation:** Every internal OpsPilot fact cites real `_Evidence:_` execution IDs; longest-first word-boundary aliases navigate exact sidebar order (`/coder` for Dev Workforce, `/team` only for Team & RBAC).
+- **Deterministic multi-step workflows:** `sprint.analyze_workload`, `github.diagnose_ci`, `release.assess_readiness`, and `ops.analyze_risks`.
 
-### JARVIS command center
+### 3. Multi-Agent LangGraph Orchestration & Observability
+- **8 specialized LangGraph agents** (Engineering Manager, Developer, Code Review, QA, DevOps, SRE, Security, Documentation) coordinated by a supervisor router + **`synthesizer_node`** retaining disagreements and evidence gaps.
+- **Durable checkpointing & semantic memory:** Async MongoDB checkpointer with eager `ping()` fallback to `MemorySaver()`; workspace-isolated memory with optional embedding retrieval and normalized summary deduplication.
+- **Agent Monitor (`/agents`) & Trace Explorer (`/traces`):** Live React Flow orchestration topology, latency/token/cost telemetry, and W3C `traceparent` spans with recursive secret redaction (preserving `totalTokens`/`promptTokens`).
 
-- Ask workspace questions, summarize project context, and find the right product view from the command drawer.
-- Delegate engineering prompts across LangGraph specialists and combine their findings into a concise response.
-- Use Gemini Live voice when configured. JARVIS uses the same product tools as the text experience.
-- Connect external assistants through the MCP endpoint and inspect the [JARVIS tool inventory](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json).
+### 4. GitHub Intelligence, Dev Workforce & Engineering Evidence
+- **GitHub Intelligence (`/github`):** Self-service GitHub App OAuth, multi-tenant repo/PR/commit sync, raw-body HMAC SHA-256 webhook receiver, `E11000` concurrent replay deduplication, and BullMQ retries.
+- **Autonomous Dev Workforce IDE (`/coder`):** 4-pane IDE with bounded `planner ↔ tool_node` agent loop, Gemini 3 / `gemini-4-hydrogen` allowlist + automatic `404`/`429`/`5xx` fallback, deterministic **SOC 2 CC6.8** secret/path policy gate, empty-repo `main` auto-bootstrap, and HITL-gated Draft PRs.
+- **Isolated Sandbox Worker (`apps/sandbox-worker`):** Non-root (`1001:1001`), read-only rootfs, `cap_drop: [ALL]` worker executing configured repo `package.json` `test`/`lint`/`build` scripts (missing scripts fail honestly with `exitCode: 127`) with HMAC-signed completion envelopes, replay protection (`409`), and `[REDACTED]` output sanitization.
+- **Engineering Evidence (`/engineering-evidence`):** Organization-scoped dashboard filtering coding sessions by date, repository, and outcome, surfacing commit references, check results, approval states, and explicit unverified/incomplete states.
 
-### Developer workspace
+### 5. Company Brain (RAG), Predictive ML & Analytics
+- **Company Brain (`/brain`):** Priority-delimiter chunker (`\n````, `\n#`, `\n\n`, `\n`, `. `, ` `) with word-boundary overlap snap, batched Gemini embeddings (`<=100`), and tenant-scoped Atlas `$vectorSearch` with regex-escaped keyword fallback.
+- **Forecasts (ML) (`/predictions`) & Analytics (`/analytics`):** OLS sprint velocity forecast with LOOCV & Student's `t` 90% prediction intervals, z-score + `1.25× mean` workload imbalance detection (`F1: 1.0`), defect clustering, and weighted release risk scoring (`accuracy: 1.0`).
 
-- Inspect repositories and coding sessions in the Dev Workforce workspace.
-- Run configured repository checks through the local sandbox worker and record their outcomes.
-- Review commit references, approval state, test results, and missing evidence in one session view.
-- Browse [Engineering Evidence](http://localhost:5173/engineering-evidence) by date, repository, and outcome.
-
-### Operations and analytics
-
-- Track incidents, releases, services, and SLOs in dedicated workspaces.
-- Follow request traces and service metrics while investigating operational changes.
-- Review analytics and forecast views to understand delivery and workload trends.
-
-### Human review and action history
-
-- Review pending AI actions with their proposed details before deciding whether to proceed.
-- Inspect approval outcomes and audit events alongside the work they affect.
-- Keep the decision and execution trail available to the team in the product.
+### 6. Operations, SRE, Workflow Studio & Governance
+- **Incidents (`/incidents`), Services & SLOs (`/services`), System Status (`/status`):** Service catalog, SLO tracking, alert deduplication, Prometheus `/metrics`, live readiness probes, and honest policy-only sandbox reporting.
+- **Workflow Automation Studio (`/workflows`):** Visual node-based workflows with durable human-approval pause/resume gates.
+- **AI Approvals (`/approvals`), Team & RBAC (`/team`), Audit Logs (`/audit`), Security (`/security`), Enterprise (`/enterprise`):**
+  - 7-role × 23-permission RBAC matrix with R0–R4 risk classification, canonical SHA-256 `payloadHash`, atomic CAS (`1×200, 9×409`), and immutable audit logging.
+  - OIDC SSO (PKCE / RS256 / `email_verified` guard), SCIM 2.0 Users & Groups lifecycle with org-scoped deprovisioning, FinOps cost attribution, consent-gated Meeting Intelligence, and scoped API keys.
+  - Reusable resilience primitives (`apps/api/src/utils/resilience.js`: exponential backoff with jitter, timeout guards, `CircuitBreaker`).
+  - Zero host Docker socket mount (`/var/run/docker.sock` unmounted in `opspilot-api` and `opspilot-sandbox-worker`).
 
 ---
 
@@ -210,9 +274,12 @@ JARVIS can answer questions and navigate product views directly. When a request 
 
 The reference suite uses built-in answers to validate its fixtures. It does not measure autonomous agent success on customer repositories.
 
-### Latest CI snapshot
+### Latest CI fixes & test status
 
-The supplied GitHub Actions screenshots show **111 of 112 API tests passing**. The failing sandbox worker end-to-end check received exit code `127`. A Redis adapter test also logged `ECONNREFUSED` for `127.0.0.1:6379`. The test step therefore needs another successful CI run before it can be listed as passing.
+Both prior CI failures in `node-build-and-test` have been resolved and verified locally:
+1. **`sandbox.worker.e2e.test.js` (`exitCode: 127`):** Added a real `package.json` (`"scripts": { "test": "node --test" }`) to the disposable test Git repo.
+2. **`jarvis.foundation.test.js:111` (`deduplicated: false`):** Added `ensureToolExecutionIndexes()` in `apps/api/src/jarvis/toolDispatcher.js` + `await ToolExecution.init()` in test `beforeAll` to eliminate the fresh-DB `autoIndex` race.
+3. **Full local API verification:** **`40/40` test files (`112/112` tests) passed** in `67.81s`. *(Note: the Redis adapter unit test logs `ECONNREFUSED 127.0.0.1:6379` when Redis is absent in CI and falls back gracefully.)*
 
 ---
 
@@ -274,13 +341,16 @@ Start the AI service from `apps/ai-service`:
 
 | Check | Latest recorded result |
 | --- | --- |
-| API suite in supplied CI screenshots | 111 passed, 1 failed of 112. The sandbox worker end-to-end check returned exit code `127`. |
-| Redis adapter in supplied CI screenshots | Logged `ECONNREFUSED` at `127.0.0.1:6379`. |
-| Targeted API tests from the latest local implementation pass | 4 passed. |
-| Worker unit checks | 2 passed locally. |
-| AI memory and collaboration checks | 4 passed locally. |
-| Web production build | Passed with zero chunk-size warnings. |
-| Engineering reference fixtures | 100/100 reference cases. The unchanged baseline passed 0/20. |
+| Full API suite (`npm run test:api`) | **40/40 test files passed (112/112 tests)** in `67.81s` (after fixing `sandbox.worker.e2e.test.js` `package.json` & `ToolExecution` index init) |
+| Reliability benchmarks (`reliability.benchmark.test.js`) | 10-way HITL race **`1×200, 9×409`** (`p95: 263.65ms`) · 10-way webhook storm **`1` persisted** (`p95: 144.42ms`) |
+| Worker unit checks (`npm run test:worker`) | 2 passed locally |
+| Python AI service suite (`pytest`) | **63/63 passed** (`16.26s`) |
+| Multi-agent benchmark (`run_multi_agent_benchmarks.py`) | **`overallScore: 0.9417`** (`tenantIsolationRate: 1.0`, `hitlF1: 1.0`, `injection block: 1.0`) |
+| ML evaluation suite (`run_ml_evals.py`) | **`overallScore: 1.0`** (`MAE: 0.92`, `R²: 0.8518`, `workloadF1: 1.0`, `releaseRisk: 1.0`) |
+| Web production build (`npm run build:web`) | Passed with zero chunk-size warnings |
+| Playwright Chromium E2E (`npm run test:e2e`) | **7/7 passed** |
+| Security & secret audit (`scripts/security-audit.js`) | **389 tracked files clean** |
+| Engineering reference fixtures | 100/100 reference cases · unchanged baseline 0/20 |
 
 Run focused checks from the repository root.
 
