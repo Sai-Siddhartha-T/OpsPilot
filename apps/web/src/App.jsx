@@ -130,7 +130,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AppRoutes />
-        <Toaster position="bottom-right" theme="dark" richColors closeButton />
+        <Toaster position="bottom-left" theme="dark" richColors closeButton />
       </BrowserRouter>
     </QueryClientProvider>
   );

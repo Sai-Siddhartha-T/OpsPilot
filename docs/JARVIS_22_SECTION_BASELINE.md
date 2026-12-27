@@ -1,43 +1,74 @@
-# JARVIS 22-Section Acceptance Baseline
+# OpsPilot JARVIS — 22-Section Baseline & Environment Discovery
 
-**Captured:** 2026-12-27 (local runtime)
-**Repository:** `E:\OpsPilot`
-**Branch / HEAD:** `main` / `ef853c8` (`overall upgrades`)
+**Captured:** 2026-12-27T23:59+05:30
+**Repository:** `E:\OpsPilot` (`Sai-Siddhartha-T/OpsPilot`)
+**Branch:** `main` (HEAD `2847fbe overall upgrades`)
 
-## Preservation state
+## 1. Preserved Working Tree State
+Existing uncommitted work preserved untouched:
+- `M apps/ai-service/app/agents/graph.py`
+- `M apps/ai-service/app/config.py`
+- `M apps/ai-service/app/providers/factory.py`
+- `M apps/ai-service/app/routes/health.py`
+- `M apps/ai-service/tests/test_agent_tools.py`
+- `M infra/docker/docker-compose.yml`
+- `?? apps/ai-service/tests/test_ollama_config.py`
+- `?? docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json`
 
-- Initial `git status --short`: `M README.md`, `M docs/P1_IMPLEMENTATION_REPORT.md`, and `?? docs/assets/opspilot-workflow-demo.mp4`.
-- These pre-existing changes were preserved. No files were staged, and no commit, push, merge, deployment, or cloud provisioning was performed.
-- Working baseline includes the P1 implementation and visual refresh already present at HEAD. This acceptance pass starts from that runtime and does not reset or overwrite user work.
+No destructive Git commands, staging, commits, pushes, or deployments performed.
 
-## Running environment
+## 2. Live Running Services & Health Baseline
 
-| Component | Observed state | Evidence |
-|---|---|---|
-| Web | HTTP 200 at `http://localhost:5173/`; existing authenticated app session | Browser tab title `OPSPILOT // JARVIS Intelligence Core`; signed-in UI shows account `Sai Siddharth t`, role `OWNER` |
-| API | `/health` 200; `/ready` reports `ready` | MongoDB `up`, Redis `up`, Socket.IO Redis adapter; GitHub App and Gemini configuration flags true |
-| AI service | `/health` 200; `/ready` reports `ready` | MongoDB `up`; Gemini SDK available and configured; default model reported as `gemini-3.5-flash-lite` |
-| Redis | Container healthy; `redis-cli ping` returned `PONG` | `opspilot-redis` |
-| MongoDB | API and AI readiness report `up` | No direct database mutation or credential inspection performed |
-| Socket.IO | Engine.IO polling handshake returned HTTP 200 and advertised websocket upgrade | `http://localhost:4000/socket.io/?EIO=4&transport=polling` |
-| Docker API socket | Not mounted in the API container | `docker inspect opspilot-api` mount destinations contained no `/var/run/docker.sock` |
-| API, AI service, web containers | Compose reports all three healthy | `docker compose -f infra/docker/docker-compose.yml ps` |
+| Service | Container | Port | Status | Key Checks |
+|---|---|---|---|---|
+| Web UI | `opspilot-web` | `http://localhost:5173` | healthy | HTTP `200` |
+| API | `opspilot-api` | `http://localhost:4000` | healthy | `mongodb: up`, `redis: up`, `socketAdapter: redis`, `githubAppConfigured: true`, `geminiConfigured: true` |
+| AI Service | `opspilot-ai-service` | `http://localhost:8010` | healthy | `defaultLlmProvider: gemini`, `defaultGeminiModel: gemini-3.5-flash-lite`, `ollamaDefaultModel: llama3.2:latest`, `mongodbStatus: up` |
+| Redis | `opspilot-redis` | `6379` | healthy | Connected by API & Socket.IO Redis adapter |
+| Prometheus | `opspilot-prometheus` | `9091` | healthy | Metrics scrape ready |
 
-Provider configuration was checked only through boolean/status metadata. No credentials or environment values were read or printed. A configured provider flag does not by itself prove a live model request succeeds.
+Secrets were **never** printed or exposed.
 
-## Available application and test paths
+## 3. Authoritative Sidebar Sections (22 Total)
 
-- The existing Chrome session is authenticated normally; no auth bypass or credential entry was used.
-- The visible sidebar has 22 routes: Command Center `/`, Projects `/projects`, Kanban Board `/board`, Sprints `/sprints`, Bugs & Issues `/issues`, Incidents `/incidents`, Agent Monitor `/agents`, Trace Explorer `/traces`, Company Brain `/brain`, Forecasts `/predictions`, Analytics `/analytics`, GitHub Intelligence `/github`, Dev Workforce `/coder`, Workflows `/workflows`, Releases `/releases`, AI Approvals `/approvals`, Team & RBAC `/team`, Audit Logs `/audit`, Security `/security`, Enterprise `/enterprise`, Services & SLOs `/services`, and System Status `/status`.
-- The app exposes the JARVIS command field on Command Center, the JARVIS drawer, voice controls, and API routes for `/api/v1/jarvis`, `/api/v1/voice`, and `/api/v1/mcp`. Their live behavior is not yet certified by this baseline.
-- API tests use Vitest (`npm run test:api`); the AI service has pytest; the web package defines a production build but no web test script. Browser E2E scripts are present at the repository root.
-- Current UI summary shows 4 projects, 3 work items, 1 incident, 0 active sprints, and 0 pending approvals. This is existing application data; it is not an acceptance-test fixture.
-- Before any write test, the existing project/work-item/incident lists must be checked for the `JARVIS Acceptance Test` prefix. No acceptance records have been created by this pass at baseline time.
+The actual sidebar (`apps/web/src/components/layout/AppShell.jsx`) defines **22 sections** — Command Center (`/`) plus the 21 module sections:
 
-## Initial blockers and unverified areas
+| # | Section | Route | Category / Group | Primary Canonical Read Tools | Primary Canonical Write / Proposal Tools |
+|---|---|---|---|---|---|
+| 1 | Command Center | `/` | Command | `command.get_overview` | `nav.open_route` |
+| 2 | Projects | `/projects` | Engineering | `project.list`, `project.summary` | `project.create`, `workspace.create`, `project.delete` (R4 HITL) |
+| 3 | Kanban Board | `/board` | Engineering | `workitem.list` | `workitem.create_direct`, `workitem.update`, `workitem.update_status`, `workitem.create` (HITL) |
+| 4 | Sprints | `/sprints` | Engineering | `sprint.list` | `sprint.create`, `sprint.update`, `sprint.bulk_reassign` (R3 HITL) |
+| 5 | Bugs & Issues | `/issues` | Engineering | `workitem.list` (`type: 'bug'`) | `workitem.create_direct`, `workitem.update`, `workitem.update_status` |
+| 6 | Incidents | `/incidents` | Engineering | `incident.list`, `sre.get_summary` | `incident.create`, `incident.update`, `incident.remediation_proposal` (R3 HITL) |
+| 7 | Agent Monitor | `/agents` | Intelligence | `agents.list_runs` | `agents.dispatch_run` |
+| 8 | Trace Explorer | `/traces` | Intelligence | `trace.list` | — (read-only) |
+| 9 | Company Brain | `/brain` | Intelligence | `brain.list_documents`, `brain.search` | — (read-only via JARVIS) |
+| 10 | Forecasts (ML) | `/predictions` | Intelligence | `predictions.get_status` | — (read-only) |
+| 11 | Analytics | `/analytics` | Intelligence | `analytics.get_summary` | — (read-only) |
+| 12 | GitHub Intel | `/github` | Development | `github.list_repositories`, `github.list_pull_requests`, `github.list_commits`, `github.list_webhook_events`, `github.list_installations`, `github.inspect_repository`, `github.get_repo_readme` | `github.sync_now`, `github.create_comment` (R3 HITL), `github.create_pr` (R3 HITL) |
+| 13 | Dev Workforce | `/coder` | Development | `coder.list_sessions` | `coder.launch_session` (PR remains R3 HITL) |
+| 14 | Workflows | `/workflows` | Development | `workflow.list` | `POST /api/v1/jarvis/workflows/run` (4 deterministic workflows) |
+| 15 | Releases | `/releases` | Development | `release.list` | `release.create`, `release.update`, `release.rollback` (R3 HITL) |
+| 16 | AI Approvals | `/approvals` | Governance | `approvals.list` | Human approve/reject via `/api/v1/ai/actions/:id/{approve,reject}` |
+| 17 | Team & RBAC | `/team` | Governance | `team.list_members` | `team.create` |
+| 18 | Audit Logs | `/audit` | Governance | `audit.list_logs` | — (immutable) |
+| 19 | Security | `/security` | Governance | `security.list_findings` | `security.create_finding`, `security.update_finding` |
+| 20 | Enterprise | `/enterprise` | Governance | `enterprise.get_summary` | — (read-only; SSO/SCIM config protected) |
+| 21 | Services & SLOs | `/services` | Infrastructure | `service.list`, `alert.list` | `service.create`, `service.update` |
+| 22 | System Status | `/status` | Infrastructure | `system.get_status` | — (read-only) |
 
-- Authentication works in the already-open authorized local browser session. An additional user or lower-privilege account is not available from the observed UI yet, so viewer and cross-tenant tests may be limited to existing automated security tests unless a controlled test identity is discoverable.
-- Text JARVIS, microphone-based voice, live external GitHub behavior, MCP client authentication, full 22-section data behavior, workflows, and cross-module execution have not yet been tested at baseline.
-- Gemini is reported configured, but live inference, voice-session credential flow, and external provider reachability remain unverified.
-- Remote sandbox must be checked through backend status before any coder session. No remote execution is assumed.
-- R3/R4 approvals will not be approved by the initiating AI. Destructive cleanup, releases, real security remediation, RBAC changes, GitHub writes, and infrastructure changes are outside this test run.
+## 4. Available Execution Paths
+- **Text JARVIS UI:** `apps/web/src/features/jarvis/hooks/useJarvisStream.js`
+  - Direct governed tool routing via `POST /api/v1/jarvis/tools/execute` and `POST /api/v1/jarvis/workflows/run` for matched intents.
+  - Fallback streaming orchestration via `POST /api/v1/ai/stream` (LangGraph).
+- **Voice JARVIS (Gemini Live):** `POST /api/v1/voice/session` → Gemini Live ephemeral token → `POST /api/v1/voice/tool-call` → canonical `dispatchTool`.
+- **MCP JSON-RPC 2.0:** `POST /api/v1/mcp` (`initialize`, `tools/list`, `tools/call`) → 9 bound aliases dispatched through canonical `dispatchTool`.
+- **Canonical Tool Registry:** 58 tools in `apps/api/src/jarvis/toolRegistry.js` (detailed JSON inventory in `docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json`).
+
+## 5. Initial Gaps & Environment Blockers Identified
+1. **Text Router Coverage (`useJarvisStream.js`):** Regex router currently handles create/nav/repo-report/risks/overview, but does not directly dispatch many R0 reads (`traces`, `brain`, `analytics`, `audit`, `team`, `enterprise`, `status`, `services`, `security`, `predictions`, `workflows`, `approvals`) or R2 updates (`workitem.update`, `sprint.update`, `incident.update`, `release.update`, `security.create_finding/update_finding`, `service.create/update`) — those rely on LangGraph `/api/v1/ai/stream`. Will be tested live and fixed if LangGraph fails to invoke tools!
+2. **MCP Coverage:** Only 9/58 canonical tools are bound in `apps/api/src/routes/mcp.js`.
+3. **Physical Microphone (Voice E2E):** Automated browser sessions typically lack physical microphone hardware; voice backend dispatch (`POST /api/v1/voice/tool-call`), session issuance (`POST /api/v1/voice/session`), and schema parity (`apps/ai-service/app/prompts/voice.py`) will be tested directly, and physical mic interaction will be honestly marked `BLOCKED` if unavailable.
+4. **Remote Sandbox Isolation:** Remains policy-only (no gVisor/Firecracker/Docker socket inside `opspilot-api`).
+5. **Existing Unverified State:** Live acceptance tests across all 22 sections and Workflows A–F have not yet been executed in this run.

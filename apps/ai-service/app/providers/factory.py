@@ -616,8 +616,10 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
     default_model = "llama3.1"
     default_embed_model = "nomic-embed-text"
 
-    def __init__(self, base_url: str):
+    def __init__(self, base_url: str, default_model: str | None = None):
         self.base_url = base_url.rstrip("/")
+        if default_model and default_model.strip():
+            self.default_model = default_model.strip()
 
     async def generate(
         self,
@@ -766,7 +768,7 @@ def get_llm_provider(name: str | None = None) -> LLMProvider:
     if target == "ollama":
         if not settings.ollama_base_url:
             raise ValueError("OLLAMA_BASE_URL is not configured")
-        return OllamaProvider(settings.ollama_base_url)
+        return OllamaProvider(settings.ollama_base_url, settings.ollama_model)
     raise ValueError(f"Unsupported LLM provider: {target}")
 
 
@@ -785,5 +787,5 @@ def get_embedding_provider(name: str | None = None) -> EmbeddingProvider:
     if target == "ollama":
         if not settings.ollama_base_url:
             raise ValueError("OLLAMA_BASE_URL is not configured")
-        return OllamaProvider(settings.ollama_base_url)
+        return OllamaProvider(settings.ollama_base_url, settings.ollama_model)
     raise ValueError(f"Unsupported embedding provider: {target}")

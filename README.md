@@ -12,11 +12,11 @@
   <img src="https://img.shields.io/badge/AI%20Plane-Python%203.12%20%2B%20FastAPI-6366F1?style=flat-square&logo=fastapi&logoColor=white" alt="Python 3.12 + FastAPI" />
   <img src="https://img.shields.io/badge/Agents-LangGraph%20(8%20Specialists)-22D3EE?style=flat-square" alt="LangGraph 8 Agents" />
   <img src="https://img.shields.io/badge/Voice-Gemini%20Live%20v1beta-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live v1beta" />
-  <img src="https://img.shields.io/badge/API%20Tests-35%2F35%20Suites%20(100%2F100)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 100/100" />
-  <img src="https://img.shields.io/badge/AI%20Tests-54%2F54%20Pytest%20%7C%20Eval%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 54/54" />
-  <img src="https://img.shields.io/badge/E2E-Playwright%205%2F5-34D399?style=flat-square&logo=playwright&logoColor=white" alt="Playwright 5/5" />
+  <img src="https://img.shields.io/badge/API%20Tests-36%2F36%20Suites%20(103%2F103)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 103/103" />
+  <img src="https://img.shields.io/badge/AI%20Tests-60%2F60%20Pytest%20%7C%20Eval%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 60/60" />
+  <img src="https://img.shields.io/badge/E2E-Playwright%207%2F7-34D399?style=flat-square&logo=playwright&logoColor=white" alt="Playwright 7/7" />
   <img src="https://img.shields.io/badge/Governance-SOC%202%20CC6.8%20%2B%20HITL-F59E0B?style=flat-square" alt="SOC 2 + HITL" />
-  <img src="https://img.shields.io/badge/Security%20Audit-339%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
+  <img src="https://img.shields.io/badge/Security%20Audit-360%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
 </p>
 
 [Screenshots & Demo](#screenshots--live-demonstration) · [Architecture](#architecture-overview) · [AI Dev Experience (Code0)](#ai-development-experience--building-with-code0) · [Security Model](#security-multi-tenancy--compliance-model) · [JARVIS (Text + Voice)](#jarvis-autonomous-command-center-text--live-voice) · [Dev Workforce](#enterprise-autonomous-developer-workforce-soc-2-aligned) · [Quick Start](#quick-start--local-development)
@@ -76,11 +76,24 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 | **Backend API (`apps/api`)** | **16+** Express domain routers · **14** centralized Mongoose model modules · Redis Socket.IO adapter · OIDC/SCIM 2.0 · Remote sandbox control plane |
 | **AI Service (`apps/ai-service`)** | **6** modular FastAPI routers · **8** LangGraph specialists + `coder_graph` · shared `MongoClient` pool |
 | **RBAC Matrix** | **7** roles × **23** granular permissions (`@opspilot/shared`) |
-| **JARVIS Agent Platform** | **26** R0 read + **19** R2 autonomous action voice tools (plus R3/R4 HITL tools) · **9** MCP JSON-RPC 2.0 tools · **22**-route navigation bridge |
+| **JARVIS Agent Platform** | **58** canonical tools across **23** categories (**57/58** declared in Gemini Live voice; `workitem.create` HITL-only via `propose_action`) · **9** MCP JSON-RPC 2.0 tools · **22**-route navigation bridge |
 | **LLM Providers** | Google Gemini (**`gemini-3.5-flash-lite`** default + live-verified **Gemini 3 & `gemini-4-hydrogen`** fallback chain; `gemini-live-1` `v1beta` for voice) + OpenAI / Anthropic / Ollama adapters |
-| **Automated Test Suites** | **35** Vitest API suites (**100/100** baseline) · **54/54** pytest · **2** `node --test` suites (**15/15** tests) · **3** Playwright specs (**5/5** passing) |
+| **Automated Test Suites** | **36** Vitest API suites (**103/103** passing) · **60/60** pytest · **5** `node --test` suites (**17/17** tests) · **3** Playwright specs (**7/7** passing) |
 | **AI Evaluation Gate** | `golden_dataset_v1.json` — **`overallScore: 1.0`**, independent hard-fail **`tenant_isolation_rate == 1.0`** |
-| **Security & Repo Hygiene** | **339** tracked files passing `scripts/security-audit.js` · `0` high/critical prod `npm audit` findings · invariants codified in `AGENTS.md` |
+| **Security & Repo Hygiene** | **360** tracked files passing `scripts/security-audit.js` · `0` high/critical prod `npm audit` findings · invariants codified in `AGENTS.md` |
+
+---
+
+## Recent Developments (2026-12-28)
+
+All existing capabilities above remain intact, with the following latest reliability, parity, UI, and live verification upgrades:
+
+- **22-Section Live Autonomous Acceptance & 32-Command Headed Chrome Drill:** Verified **22/22** sidebar sections via both live API probe (**50/50** tool checks passing, **4/4** deterministic workflows, **3/3** MCP JSON-RPC 2.0 checks, **6/6** security/adversarial checks) and a **32/32** natural-language headed Chromium JARVIS text drill (**32/32** real `_Evidence:_` execution IDs, **0** navigation mismatches, **0** console errors, **0** failed HTTP ≥ 400 requests).
+- **Gemini Live Voice Schema Parity (`apps/ai-service/app/prompts/voice.py`):** Added 3 missing R0 read tools (`project.summary`, `sre.get_summary`, `github.list_installations`) to `READ_TOOL_NAMES` so **57/58** canonical tools are aligned between text and voice (`workitem.create` intentionally stays HITL-only via `propose_action`). Verified live via `POST /api/v1/voice/session` (`201`, `models/gemini-live-1`) and `POST /api/v1/voice/tool-call` (`4/4 allowed_read`, unknown tool rejected `404`).
+- **Socket.IO Realtime Approval Sync Fix (`apps/web/src/features/shared/useRealtimeEvents.js`):** Decoupled `activeProjectId` room joins from the main `io()` connection `useEffect` using a `socketRef` so mid-execution `ENTITY_MUTATED` updates no longer tear down the socket and drop `AI_EXECUTION_COMPLETED`; added singular `['approval']` cache invalidation alongside `['approvals']` on reconnect and upsert.
+- **Playwright E2E CI Recovery (`e2e/helpers.js`, `e2e/start-e2e-api.js`):** Scoped header JARVIS trigger locators to `page.getByRole('banner')` (matching `aria-label="Open JARVIS"`) and updated the stale M2 `AIActionRequest` import to `apps/api/src/models/ai.js`, bringing `npm run test:e2e` to **`7/7` passing**.
+- **JARVIS Drawer Toast Overlap Fix (`apps/web/src/App.jsx`):** Moved Sonner `<Toaster />` from `bottom-right` to `bottom-left` so live notifications never cover the right-hand JARVIS Command Center drawer's **Send to JARVIS** submit button.
+- **Honest Newly Documented Gaps:** Physical microphone voice E2E remains `BLOCKED` in automated headless environments; `TeamPage` (`/team`) currently renders `members` only and does not display the `teams` collection created by `team.create`; remote sandbox execution remains `policy-only` (`/var/run/docker.sock` unmounted in `opspilot-api`).
 
 ---
 
@@ -493,12 +506,13 @@ npm run webhook:test
 | Gate | Status | Verified Evidence |
 | --- | --- | --- |
 | **API Lint** | ✅ Pass | `npm run lint -w @opspilot/api` exit `0` |
-| **Backend API Tests (Vitest)** | ✅ Pass | **`35/35` suites · `100/100` tests** baseline; latest targeted **`7/7` suites (`23/23` tests)** covering `voice`, `mcp`, `jarvis.*`, `security.stage5`, `coder.policy` |
-| **Python AI Service (pytest)** | ✅ Pass | **`54/54` tests** passing (incl. `test_gemini_models.py`, `test_voice_token.py`, `test_config_production.py`, `test_ai_upgrades.py`, `test_hardening_20files.py`) |
+| **Backend API Tests (Vitest)** | ✅ Pass | **`36/36` suites · `103/103` tests** passing (`59.49s`), covering `voice`, `mcp`, `jarvis.*`, `remediation.p0p1`, `security.stage5`, `coder.policy`, `sandbox.runner`, `enterprise.identity` |
+| **Python AI Service (pytest)** | ✅ Pass | **`60/60` tests** passing (`46.47s`, incl. `test_gemini_models.py`, `test_ollama_config.py`, `test_voice_token.py`, `test_config_production.py`, `test_ai_upgrades.py`, `test_hardening_20files.py`) |
 | **AI Evaluation CI Gate** | ✅ Pass | `run_evals.py --fail-below 0.9` — **`overallScore: 1.0`** (`tenant_isolation_rate == 1.0` hard-fail enforced) |
-| **Secret & Tracked File Audit** | ✅ Pass | `node scripts/security-audit.js` — **`339` tracked files clean**, zero secret literals |
-| **Frontend Unit Tests & Build** | ✅ Pass | **`15/15`** `node --test` passing; `npm run build:web` clean (`3701` modules, **`0` chunk-size warnings**) |
-| **Playwright Chromium E2E** | ✅ Pass | `e2e/jarvis-hitl.spec.js` **`5/5` passing** (auth, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
+| **Secret & Tracked File Audit** | ✅ Pass | `node scripts/security-audit.js` — **`360` tracked files clean**, zero secret literals |
+| **Frontend Unit Tests & Build** | ✅ Pass | **`17/17`** `node --test` passing (`428ms`); `npm run build:web` clean (`3703` modules, **`0` chunk-size warnings**) |
+| **Playwright Chromium E2E** | ✅ Pass | `npm run test:e2e` **`7/7` passing** (`2.5m` — auth, GitHub Intel, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
+| **Live 22-Section JARVIS Drill (API + Headed Chrome)** | ✅ Pass | **50/50** live API tool checks, **4/4** deterministic workflows, **3/3** MCP JSON-RPC 2.0, **6/6** security/adversarial checks, and **32/32** headed Chrome text commands (**0** console errors, **0** HTTP ≥ 400 errors; toast moved to `bottom-left`) |
 | **Enterprise Obsidian UI & Live Zero-Refresh E2E** | ✅ Pass | Verified live in Chrome — **`0` console errors**, **`0` HTTP ≥ 400 errors** across 101 requests; `Jarvis Live QA` + `JARV-1` rendered dynamically with zero refresh; all 12 sidebar routes clean; `/coder` footer & `/board` selector unclipped |
 | **Live GitHub Webhook E2E (Smee)** | ✅ Pass | Genuine `push` SHA `847f96cad47e73602496cfcfdebb2064b9718bf5` & PR #3 `opened`/`closed`/`merged` persisted under org `6b2ec78395f2da70873f3371` |
 | **Live JARVIS → Dev Workforce → PRs** | ✅ Pass | Live `/v1/coder/plan` C++ test generated `add_numbers.cpp` + `README.md` via `gemini-3.5-flash-lite`; Draft PRs: [`Sai-Siddhartha-T/Demo#1`](https://github.com/Sai-Siddhartha-T/Demo/pull/1) & [`#2`](https://github.com/Sai-Siddhartha-T/Demo/pull/2) |
@@ -519,6 +533,9 @@ npm run webhook:test
 | Document | Purpose |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Codified engineering invariants (HITL lifecycle, SOC 2, live UI sync, verification) |
+| [docs/JARVIS_22_SECTION_ACCEPTANCE_REPORT.md](docs/JARVIS_22_SECTION_ACCEPTANCE_REPORT.md) | Live 22-section JARVIS acceptance report, Workflows A–F, defects fixed & exact test results |
+| [docs/JARVIS_22_SECTION_BASELINE.md](docs/JARVIS_22_SECTION_BASELINE.md) | Environment discovery & 22-section route-to-tool baseline |
+| [docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json) | Machine-readable inventory of all 58 canonical JARVIS tools across text/voice/MCP |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Module-by-module implementation matrix |
 | [docs/PRODUCTION_READINESS_FINAL_REPORT.md](docs/PRODUCTION_READINESS_FINAL_REPORT.md) | Production readiness gates & operational status |
 | [docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md](docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md) | Pre-launch production hosting checklist |

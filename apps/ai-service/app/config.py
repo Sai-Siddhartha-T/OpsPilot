@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     ollama_base_url: str | None = None
+    ollama_model: str = "llama3.2:latest"
 
     mongodb_uri: SecretStr | None = None
     mongodb_db_name: str = "opspilot"

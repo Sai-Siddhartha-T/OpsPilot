@@ -20,14 +20,14 @@ REGISTERED_ROUTES = [
 ]
 
 READ_TOOL_NAMES = [
-    "command.get_overview", "project.list", "workitem.list", "sprint.list",
-    "incident.list", "service.list", "alert.list", "workflow.list",
+    "command.get_overview", "project.list", "project.summary", "workitem.list", "sprint.list",
+    "incident.list", "sre.get_summary", "service.list", "alert.list", "workflow.list",
     "enterprise.get_summary", "release.list", "security.list_findings",
     "analytics.get_summary", "predictions.get_status", "agents.list_runs",
     "coder.list_sessions", "brain.list_documents", "brain.search", "approvals.list",
     "team.list_members", "audit.list_logs", "system.get_status", "trace.list",
-    "github.list_pull_requests", "github.list_commits", "github.list_webhook_events",
-    "github.inspect_repository",
+    "github.list_installations", "github.list_pull_requests", "github.list_commits",
+    "github.list_webhook_events", "github.inspect_repository",
 ]
 
 WORKFLOW_NAMES = [

@@ -1,0 +1,2731 @@
+{
+  "title": "OpsPilot JARVIS canonical tool registry inventory",
+  "generatedAt": "2026-12-27T18:13:45.344Z",
+  "source": "apps/api/src/jarvis/toolRegistry.js, apps/api/src/routes/mcp.js, apps/ai-service/app/prompts/voice.py",
+  "registryCount": 58,
+  "categoryCounts": {
+    "agents": 2,
+    "analytics": 1,
+    "approvals": 1,
+    "audit": 1,
+    "brain": 2,
+    "coder": 2,
+    "command": 1,
+    "engineering": 5,
+    "enterprise": 1,
+    "github": 10,
+    "incidents": 4,
+    "navigation": 1,
+    "predictions": 1,
+    "projects": 5,
+    "releases": 4,
+    "security": 3,
+    "services": 2,
+    "sprints": 4,
+    "sre": 3,
+    "system": 1,
+    "team": 2,
+    "traces": 1,
+    "workflows": 1
+  },
+  "surfaceRules": {
+    "jarvisText": "Registry tools are dynamically exposed after authenticated role and permission filtering.",
+    "jarvisVoice": "Canonical tools in the voice read/direct/proposal allowlists; names are dynamically filtered against current RBAC.",
+    "mcp": "Only listed aliases are exposed by the current MCP endpoint; all calls dispatch through the canonical registry.",
+    "approval": "Write entries marked requiresApproval route through the AIActionRequest approval lifecycle; this inventory did not exercise approval."
+  },
+  "tools": [
+    {
+      "name": "project.list",
+      "category": "projects",
+      "description": "List engineering projects in the authenticated organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_list_projects"
+        ]
+      }
+    },
+    {
+      "name": "project.summary",
+      "category": "projects",
+      "description": "Return high-level summary counts for projects and open work items.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": false,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "workitem.list",
+      "category": "engineering",
+      "description": "List scoped Kanban work items filtered by status, type, or priority.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "epic",
+              "story",
+              "task",
+              "bug"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_list_work_items"
+        ]
+      }
+    },
+    {
+      "name": "github.list_repositories",
+      "category": "github",
+      "description": "List connected GitHub repositories inside the authenticated organization.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_list_repos"
+        ]
+      }
+    },
+    {
+      "name": "github.list_pull_requests",
+      "category": "github",
+      "description": "List pull requests synced for the authenticated organization.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "merged"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "sre.get_summary",
+      "category": "sre",
+      "description": "Return live open incidents and recent releases for the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": false,
+        "mcpAliases": [
+          "opspilot_get_sre_summary"
+        ]
+      }
+    },
+    {
+      "name": "nav.open_route",
+      "category": "navigation",
+      "description": "Return a validated frontend navigation intent for a registered OpsPilot route.",
+      "operation": "navigate",
+      "permissions": [
+        "org:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R1",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 2000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "route": {
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "route"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "workitem.create",
+      "category": "engineering",
+      "description": "Create or propose creating a work item (HITL-gated when requested or via voice).",
+      "operation": "write",
+      "permissions": [
+        "workitem:create"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": true,
+      "approvalRiskLevel": "standard",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task",
+              "bug",
+              "story"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "targetResource": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": false,
+        "mcpAliases": [
+          "opspilot_propose_work_item"
+        ]
+      }
+    },
+    {
+      "name": "sprint.bulk_reassign",
+      "category": "sprints",
+      "description": "Propose bulk reassignment of tasks across a sprint (ALWAYS requires HITL approval).",
+      "operation": "write",
+      "permissions": [
+        "sprint:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R3",
+      "requiresApproval": true,
+      "approvalRiskLevel": "high_risk",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "sprintId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reassignments": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "workItemId": {
+                  "type": "string"
+                },
+                "assigneeId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "workItemId",
+                "assigneeId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "sprintId",
+          "reassignments"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.create_comment",
+      "category": "github",
+      "description": "Propose posting a comment on a GitHub PR or issue (ALWAYS requires HITL approval).",
+      "operation": "write",
+      "permissions": [
+        "github:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R3",
+      "requiresApproval": true,
+      "approvalRiskLevel": "high_risk",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "repoFullName": {
+            "type": "string",
+            "minLength": 3
+          },
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "repoFullName",
+          "number",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.create_pr",
+      "category": "github",
+      "description": "Propose creating a GitHub pull request (ALWAYS requires HITL approval).",
+      "operation": "write",
+      "permissions": [
+        "github:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R3",
+      "requiresApproval": true,
+      "approvalRiskLevel": "high_risk",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "codingSessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repoFullName": {
+            "type": "string",
+            "minLength": 3
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "headBranch": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baseBranch": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "draft": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "release.rollback",
+      "category": "releases",
+      "description": "Propose rolling back a release (ALWAYS requires HITL approval).",
+      "operation": "write",
+      "permissions": [
+        "release:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R3",
+      "requiresApproval": true,
+      "approvalRiskLevel": "high_risk",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "environment": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "targetResource": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "incident.remediation_proposal",
+      "category": "incidents",
+      "description": "Propose an incident remediation plan (ALWAYS requires HITL approval).",
+      "operation": "write",
+      "permissions": [
+        "incident:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R3",
+      "requiresApproval": true,
+      "approvalRiskLevel": "high_risk",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "targetResource": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "project.delete",
+      "category": "projects",
+      "description": "Propose deleting a project (CRITICAL R4 — ALWAYS requires elevated HITL approval).",
+      "operation": "write",
+      "permissions": [
+        "project:manage",
+        "ai:approve_high_risk"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R4",
+      "requiresApproval": true,
+      "approvalRiskLevel": "high_risk",
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": false,
+      "executionPath": "human-approved action lifecycle",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "command.get_overview",
+      "category": "command",
+      "description": "Cross-module Command Center snapshot (projects, work items, repos, PRs, open incidents, pending approvals).",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "sprint.list",
+      "category": "sprints",
+      "description": "List sprints in the organization filtered by status or project.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_list_sprints"
+        ]
+      }
+    },
+    {
+      "name": "team.list_members",
+      "category": "team",
+      "description": "List organization memberships, roles, and teams.",
+      "operation": "read",
+      "permissions": [
+        "org:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "audit.list_logs",
+      "category": "audit",
+      "description": "List recent tenant-scoped security and operational audit log entries.",
+      "operation": "read",
+      "permissions": [
+        "audit:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "system.get_status",
+      "category": "system",
+      "description": "Return live OpsPilot platform readiness diagnostics (MongoDB, Redis, GitHub App).",
+      "operation": "read",
+      "permissions": [
+        "org:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 3000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.list_commits",
+      "category": "github",
+      "description": "List recent GitHub commits persisted via webhooks or sync inside the organization.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "repoFullName": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.list_webhook_events",
+      "category": "github",
+      "description": "List recent GitHub webhook deliveries associated with the organization.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "received",
+              "queued",
+              "processed",
+              "failed"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.list_installations",
+      "category": "github",
+      "description": "List GitHub App installations linked to the organization.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": false,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "brain.list_documents",
+      "category": "brain",
+      "description": "List indexed Company Brain knowledge documents inside the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "approvals.list",
+      "category": "approvals",
+      "description": "List HITL AI action approval requests inside the organization.",
+      "operation": "read",
+      "permissions": [
+        "ai:invoke"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_approval",
+              "approved",
+              "rejected",
+              "executed",
+              "failed"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "coder.list_sessions",
+      "category": "coder",
+      "description": "List autonomous Developer Workforce coding sessions for the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.inspect_repository",
+      "category": "github",
+      "description": "Inspect a connected GitHub repository with live commits, pull requests, and webhook health strictly scoped to the authenticated organization.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 8000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "repoFullName": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "agents.list_runs",
+      "category": "agents",
+      "description": "List recent multi-agent execution runs inside the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "incident.list",
+      "category": "incidents",
+      "description": "List operational incidents inside the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "service.list",
+      "category": "sre",
+      "description": "List monitored services and SLO targets for the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_list_services"
+        ]
+      }
+    },
+    {
+      "name": "alert.list",
+      "category": "sre",
+      "description": "List SRE alerts including deduplicated GitHub CI failures.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "workflow.list",
+      "category": "workflows",
+      "description": "List workflow automation definitions and recent executions.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "enterprise.get_summary",
+      "category": "enterprise",
+      "description": "Return tenant-scoped Enterprise counts (FinOps entries, meetings, governance policies, scoped API keys).",
+      "operation": "read",
+      "permissions": [
+        "org:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "release.list",
+      "category": "releases",
+      "description": "List releases and deployment statuses for the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "security.list_findings",
+      "category": "security",
+      "description": "List security findings scoped to the organization.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_list_security_findings"
+        ]
+      }
+    },
+    {
+      "name": "analytics.get_summary",
+      "category": "analytics",
+      "description": "Compute live aggregate counts across work items by status/priority/type.",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.get_repo_readme",
+      "category": "github",
+      "description": "Fetch the actual README documentation and metadata for a connected GitHub repository.",
+      "operation": "read",
+      "permissions": [
+        "github:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 10000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "repoFullName": {
+            "type": "string",
+            "minLength": 3
+          }
+        },
+        "required": [
+          "repoFullName"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "predictions.get_status",
+      "category": "predictions",
+      "description": "Return real historical sprint/work-item counts used by ML forecasting (flags insufficient data).",
+      "operation": "read",
+      "permissions": [
+        "project:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "trace.list",
+      "category": "traces",
+      "description": "List recent JARVIS tool execution traces and latencies for Trace Explorer.",
+      "operation": "read",
+      "permissions": [
+        "org:read"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "failed",
+              "denied",
+              "awaiting_approval"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "brain.search",
+      "category": "brain",
+      "description": "Search tenant-scoped Company Brain chunks using the existing vector retrieval service with a keyword fallback.",
+      "operation": "read",
+      "permissions": [
+        "ai:invoke"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R0",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": [
+          "opspilot_search_brain"
+        ]
+      }
+    },
+    {
+      "name": "workspace.create",
+      "category": "projects",
+      "description": "Directly create a new workspace inside the authenticated organization.",
+      "operation": "write",
+      "permissions": [
+        "workspace:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "project.create",
+      "category": "projects",
+      "description": "Directly create a new engineering project inside the user organization & workspace.",
+      "operation": "write",
+      "permissions": [
+        "project:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "key": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 10
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "defaultBranch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "sprint.create",
+      "category": "sprints",
+      "description": "Directly create a new sprint inside a project.",
+      "operation": "write",
+      "permissions": [
+        "sprint:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "workitem.create_direct",
+      "category": "engineering",
+      "description": "Directly create a task, bug, or story in the active project.",
+      "operation": "write",
+      "permissions": [
+        "workitem:create"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task",
+              "bug",
+              "story",
+              "epic"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "workitem.update_status",
+      "category": "engineering",
+      "description": "Directly move a work item (by issueKey or id) to a new Kanban status.",
+      "operation": "write",
+      "permissions": [
+        "workitem:update"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "issueKey": {
+            "type": "string",
+            "minLength": 2
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "issueKey",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "workitem.update",
+      "category": "engineering",
+      "description": "Edit a Kanban work item, task, story, or bug (title, description, type, priority, status, storyPoints, or sprint) by issueKey.",
+      "operation": "write",
+      "permissions": [
+        "workitem:update"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "issueKey": {
+            "type": "string",
+            "minLength": 2
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task",
+              "bug",
+              "story",
+              "epic"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "in_progress",
+              "in_review",
+              "done"
+            ]
+          },
+          "storyPoints": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sprintName": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "issueKey"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "sprint.update",
+      "category": "sprints",
+      "description": "Edit an existing sprint (rename, update goal, or change status to planned/active/completed).",
+      "operation": "write",
+      "permissions": [
+        "sprint:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 6000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sprintId": {
+            "type": "string"
+          },
+          "sprintName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "completed"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "incident.create",
+      "category": "incidents",
+      "description": "Directly log a new operational incident inside Incidents & SRE.",
+      "operation": "write",
+      "permissions": [
+        "incident:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "severity": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "incident.update",
+      "category": "incidents",
+      "description": "Update an incident status (investigating/identified/monitoring/resolved), severity, or postmortem.",
+      "operation": "write",
+      "permissions": [
+        "incident:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "incidentId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "investigating",
+              "identified",
+              "monitoring",
+              "resolved"
+            ]
+          },
+          "severity": {
+            "type": "string"
+          },
+          "postmortem": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "release.update",
+      "category": "releases",
+      "description": "Update a release status (draft/ready/deployed/rolled_back), environment, or notes by version.",
+      "operation": "write",
+      "permissions": [
+        "release:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "dev",
+              "staging",
+              "production"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "ready",
+              "deployed"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "security.create_finding",
+      "category": "security",
+      "description": "Log a new security finding inside the Security Center.",
+      "operation": "write",
+      "permissions": [
+        "security:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "sast",
+              "dependency",
+              "secret",
+              "rbac",
+              "manual"
+            ]
+          },
+          "remediation": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "security.update_finding",
+      "category": "security",
+      "description": "Update status or remediation guidance on an existing security finding.",
+      "operation": "write",
+      "permissions": [
+        "security:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "findingId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_remediation",
+              "mitigated",
+              "accepted"
+            ]
+          },
+          "remediation": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "service.create",
+      "category": "services",
+      "description": "Register a new microservice & SLO target inside Services & SLOs.",
+      "operation": "write",
+      "permissions": [
+        "incident:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "tier0",
+              "tier1",
+              "tier2",
+              "tier3"
+            ]
+          },
+          "sloTargetPct": {
+            "type": "number",
+            "minimum": 90,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "service.update",
+      "category": "services",
+      "description": "Update health status, owner, tier, or SLO target for a registered service.",
+      "operation": "write",
+      "permissions": [
+        "incident:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": true,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "down"
+            ]
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "tier0",
+              "tier1",
+              "tier2",
+              "tier3"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "sloTargetPct": {
+            "type": "number",
+            "minimum": 90,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "github.sync_now",
+      "category": "github",
+      "description": "Trigger a live repository and pull-request sync for the organization active GitHub App installation.",
+      "operation": "write",
+      "permissions": [
+        "github:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 30000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "default": {},
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "agents.dispatch_run",
+      "category": "agents",
+      "description": "Dispatch a multi-agent engineering collaboration run inside Agent Monitor.",
+      "operation": "write",
+      "permissions": [
+        "ai:invoke"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 45000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 3000
+          },
+          "collaborative": {
+            "type": "boolean"
+          },
+          "llmProvider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "openai",
+              "anthropic",
+              "ollama"
+            ]
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "release.create",
+      "category": "releases",
+      "description": "Directly create a new release record inside Releases.",
+      "operation": "write",
+      "permissions": [
+        "release:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "dev",
+              "staging",
+              "production"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "team.create",
+      "category": "team",
+      "description": "Directly create a new engineering team inside the organization.",
+      "operation": "write",
+      "permissions": [
+        "team:manage"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": false,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 5000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    },
+    {
+      "name": "coder.launch_session",
+      "category": "coder",
+      "description": "Autonomously launch a Dev Workforce coding session against a connected GitHub repository, generate real reviewable source code, run the SOC 2 CC6.8 policy gate, and optionally queue a Draft PR HITL approval request.",
+      "operation": "write",
+      "permissions": [
+        "ai:invoke"
+      ],
+      "tenantScoped": true,
+      "resourceScoped": true,
+      "risk": "R2",
+      "requiresApproval": false,
+      "approvalRiskLevel": null,
+      "idempotent": false,
+      "timeoutMs": 55000,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "repoFullName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "taskPrompt": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4000
+          },
+          "baseBranch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "llmProvider": {
+            "type": "string"
+          },
+          "llmModel": {
+            "type": "string"
+          },
+          "requestPr": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repoFullName",
+          "taskPrompt"
+        ],
+        "additionalProperties": false
+      },
+      "directHandlerImplemented": true,
+      "executionPath": "direct canonical dispatcher handler",
+      "surfaces": {
+        "jarvisText": true,
+        "jarvisVoice": true,
+        "mcpAliases": []
+      }
+    }
+  ]
+}

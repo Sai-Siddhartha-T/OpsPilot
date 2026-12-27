@@ -35,7 +35,7 @@ def test_langgraph_specialist_executes_authorized_tools_and_replans_with_evidenc
                 return {
                     "data": {
                         "response": "",
-                        "tool_calls": [{"name": "project.list", "args": {"limit": 1}}],
+                        "tool_calls": [{"name": "project.list", "args": {"limit": "1"}}],
                     },
                     "provider": self.name,
                     "model": self.default_model,
@@ -82,7 +82,10 @@ def test_langgraph_specialist_executes_authorized_tools_and_replans_with_evidenc
                 "category": "projects",
                 "operation": "read",
                 "risk": "R0",
-                "inputSchema": {"type": "object"},
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"limit": {"type": "integer"}},
+                },
             }],
             delegation_token="signed-test-delegation",
             thread_id="thread-test",
@@ -91,10 +94,27 @@ def test_langgraph_specialist_executes_authorized_tools_and_replans_with_evidenc
     )
 
     assert len(calls) == 1
+    assert calls[0]["args"] == {"limit": 1}
     assert result["status"] == "completed"
     assert result["toolResults"][0]["executionId"] == "exec-1"
     assert result["evidence"][0]["provenance"] == "mongodb"
     assert "one project" in result["content"]
+
+
+def test_model_tool_argument_normalization_only_coerces_numeric_schema_fields():
+    schema = {
+        "type": "object",
+        "properties": {
+            "limit": {"type": "integer"},
+            "ratio": {"type": "number"},
+            "title": {"type": "string"},
+        },
+    }
+
+    assert graph._normalize_model_tool_args(
+        {"limit": "25", "ratio": "1.5", "title": "25"}, schema
+    ) == {"limit": 25, "ratio": 1.5, "title": "25"}
+    assert graph._normalize_model_tool_args({"limit": "2.5"}, schema) == {"limit": "2.5"}
 
 
 def test_langgraph_does_not_expose_write_tools_without_explicit_mutation(monkeypatch):

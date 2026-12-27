@@ -154,6 +154,28 @@ class AgentToolTurn(BaseModel):
     tool_calls: list[AgentToolCall] = Field(default_factory=list)
 
 
+def _normalize_model_tool_args(args: dict[str, Any], input_schema: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize simple numeric scalars from model JSON; Node still validates every call."""
+    if not isinstance(input_schema, dict) or not isinstance(input_schema.get("properties"), dict):
+        return args
+    normalized = dict(args)
+    for name, field_schema in input_schema["properties"].items():
+        value = normalized.get(name)
+        if not isinstance(value, str) or not isinstance(field_schema, dict):
+            continue
+        field_type = field_schema.get("type")
+        if field_type == "integer" and re.fullmatch(r"[+-]?\d+", value.strip()):
+            normalized[name] = int(value)
+        elif field_type == "number":
+            try:
+                number = float(value)
+                if number == number and number not in {float("inf"), float("-inf")}:
+                    normalized[name] = number
+            except ValueError:
+                pass
+    return normalized
+
+
 class AgentState(TypedDict, total=False):
     org_id: str
     user_id: str | None
@@ -424,6 +446,7 @@ async def _run_single_specialist(
                             system=(
                                 spec["system"]
                                 + " Use only tools in the supplied authorized catalog. Never invent a tool, permission, result, or evidence. "
+                            "Match tool argument JSON types exactly; for example, send limit as the JSON number 25, not the string \"25\". "
                                 "Separate retrieved facts from inference and state when evidence is incomplete."
                             ),
                             temperature=0.0,
@@ -451,6 +474,7 @@ async def _run_single_specialist(
                             tool_results.append({"toolName": call_name or "unknown", "status": "denied", "error": "Tool is not in the active authorized catalog."})
                             observations.append(f"Rejected unknown or unauthorized tool name: {call_name[:120]}")
                             continue
+                        call_args = _normalize_model_tool_args(call_args, tool.get("inputSchema"))
 
                         signature = json.dumps(call_args, sort_keys=True, ensure_ascii=False, default=str)
                         digest = hashlib.sha256(

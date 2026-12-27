@@ -38,6 +38,7 @@ async def ready():
         "defaultLlmProvider": settings.default_llm_provider,
         "defaultEmbeddingProvider": settings.default_embedding_provider,
         "defaultGeminiModel": settings.gemini_model,
+        "ollamaDefaultModel": settings.ollama_model,
         "allowedGeminiModels": list(GEMINI_ALLOWED_MODELS),
         "geminiSdkAvailable": GENAI_SDK_AVAILABLE,
         "providersConfigured": providers,

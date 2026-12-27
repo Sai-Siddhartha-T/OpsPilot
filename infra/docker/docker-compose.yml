@@ -26,7 +26,10 @@ services:
     environment:
       - AI_SERVICE_ENV=production
       - OPSPILOT_API_URL=http://api:4000
-      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:latest}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8010:8000"
     healthcheck:
