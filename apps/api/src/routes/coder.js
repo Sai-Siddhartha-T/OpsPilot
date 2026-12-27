@@ -7,7 +7,7 @@ import { logger } from '../config/logger.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { CodingSession } from '../models/codingSession.js';
 import { Repository } from '../models/github.js';
-import { AIActionRequest } from './ai.js';
+import { AIActionRequest } from '../models/ai.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
 import { evaluateCoderPolicy } from '../services/coderPolicy.js';

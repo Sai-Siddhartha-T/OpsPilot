@@ -5,9 +5,10 @@ import { CodingSession } from '../models/codingSession.js';
 import { Project, Sprint, WorkItem } from '../models/engineering.js';
 import { Repository } from '../models/github.js';
 import { Team, Workspace } from '../models/identity.js';
-import { AIActionRequest, computePayloadHash } from '../routes/ai.js';
+import { AIActionRequest } from '../models/ai.js';
 import { evaluateCoderPolicy } from '../services/coderPolicy.js';
 import { Errors } from '../utils/errors.js';
+import { computePayloadHash } from '../utils/hash.js';
 
 const getModel = (name) => mongoose.models[name] || null;
 

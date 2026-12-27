@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { Sprint, WorkItem } from '../models/engineering.js';
 import { PullRequest } from '../models/github.js';
-import { Incident, SecurityFinding } from './ops.js';
+import { Incident, SecurityFinding } from '../models/ops.js';
 
 export const predictionsRouter = Router();
 predictionsRouter.use(requireAuth, requireTenant);

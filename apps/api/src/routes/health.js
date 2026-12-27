@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { isDatabaseReady } from '../config/db.js';
 import { env } from '../config/env.js';
 import { isRedisReady } from '../queues/githubQueue.js';
+import { getSocketAdapterStatus } from '../realtime/socket.js';
 import { isGitHubAppConfigured } from '../services/github.js';
 export const healthRouter = Router();
 healthRouter.get('/health', (_req, res) => {
@@ -20,6 +21,7 @@ healthRouter.get('/ready', (_req, res) => {
         checks: {
             mongodb: dbReady ? 'up' : 'down',
             redis: isRedisReady() ? 'up' : 'offline-inline-fallback',
+            socketAdapter: getSocketAdapterStatus().mode,
             githubAppConfigured: isGitHubAppConfigured(),
             geminiConfigured: Boolean(env.GEMINI_API_KEY),
             openaiConfigured: Boolean(env.OPENAI_API_KEY),

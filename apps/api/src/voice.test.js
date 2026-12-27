@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { AIActionRequest } from './routes/ai.js';
+import { AIActionRequest } from './models/ai.js';
 import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 

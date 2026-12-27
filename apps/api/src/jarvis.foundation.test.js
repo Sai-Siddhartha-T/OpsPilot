@@ -4,7 +4,7 @@ import { createApp } from './app.js';
 import { Project } from './models/engineering.js';
 import { Repository } from './models/github.js';
 import { ToolExecution } from './models/toolExecution.js';
-import { AIActionRequest } from './routes/ai.js';
+import { AIActionRequest } from './models/ai.js';
 import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 

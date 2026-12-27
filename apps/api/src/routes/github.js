@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
+import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
 import { Commit, GitHubInstallation, GitHubOAuthState, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
 import { enqueueWebhookEvent, isRedisReady, syncInstallationForOrg } from '../queues/githubQueue.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -19,8 +22,31 @@ import { AppError, Errors } from '../utils/errors.js';
 export const githubWebhookRouter = Router();
 export const githubCallbackRouter = Router();
 export const githubRouter = Router();
+export const ALLOWED_GITHUB_EVENTS = new Set([
+    'ping',
+    'push',
+    'pull_request',
+    'issues',
+    'check_run',
+    'workflow_run',
+    'workflow_job',
+    'installation',
+    'installation_repositories',
+]);
+
+const DELIVERY_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+
+const webhookRateLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: env.NODE_ENV === 'production' ? 120 : 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: safeRateLimitKeyGenerator,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many webhook requests' } },
+});
+
 // --- Public HMAC-Verified GitHub Webhook Endpoint ---
-githubWebhookRouter.post('/github', async (req, res, next) => {
+githubWebhookRouter.post('/github', webhookRateLimiter, async (req, res, next) => {
     try {
         const secret = env.GITHUB_WEBHOOK_SECRET;
         if (!secret) {
@@ -29,19 +55,28 @@ githubWebhookRouter.post('/github', async (req, res, next) => {
         const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
         const signature = req.header('x-hub-signature-256');
         if (!verifyWebhookSignature(rawBody, signature, secret)) {
+            logger.warn({ ip: req.ip, event: req.header('x-github-event') }, 'Rejected GitHub webhook with invalid signature');
             throw Errors.unauthorized('Invalid GitHub webhook signature');
         }
         const deliveryId = req.header('x-github-delivery');
-        const event = req.header('x-github-event') || 'unknown';
-        if (!deliveryId) {
-            throw Errors.badRequest('Missing x-github-delivery header');
+        const event = (req.header('x-github-event') || 'unknown').toLowerCase();
+        if (!deliveryId || !DELIVERY_ID_RE.test(deliveryId)) {
+            throw Errors.badRequest('Missing or malformed x-github-delivery header');
+        }
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+            throw Errors.badRequest('Webhook payload must be a JSON object');
+        }
+        if (!ALLOWED_GITHUB_EVENTS.has(event)) {
+            logger.info({ deliveryId, event }, 'Ignored unsupported GitHub webhook event');
+            res.status(202).json({ ok: true, ignored: true, deliveryId, event });
+            return;
         }
         const existing = await WebhookEvent.exists({ deliveryId });
         if (existing) {
             res.status(200).json({ ok: true, duplicate: true, deliveryId });
             return;
         }
-        const payload = (req.body ?? {});
+        const payload = req.body;
         const installationObj = payload.installation;
         const repoObj = payload.repository;
         const action = typeof payload.action === 'string' ? payload.action : undefined;

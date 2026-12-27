@@ -1,9 +1,10 @@
 import { SOCKET_EVENTS, hasAllPermissions, hasPermission } from '@opspilot/shared';
 import { ToolExecution } from '../models/toolExecution.js';
 import { emitToRoom } from '../realtime/socket.js';
-import { AIActionRequest, computePayloadHash } from '../routes/ai.js';
+import { AIActionRequest } from '../models/ai.js';
 import { writeAuditLog } from '../services/audit.js';
 import { AppError, Errors } from '../utils/errors.js';
+import { computePayloadHash } from '../utils/hash.js';
 import { getToolSpec } from './toolRegistry.js';
 
 function sanitizeSummary(obj) {
@@ -125,6 +126,7 @@ export async function dispatchTool({
   if (tool.requiresApproval) {
     const riskLevel = tool.approvalRiskLevel || (tool.risk === 'R2' ? 'standard' : 'high_risk');
     const payload = { ...validArgs, source };
+    const approvalTtlMs = Math.max(Number(process.env.HITL_APPROVAL_TTL_MS) || 24 * 60 * 60 * 1000, 60_000);
     const action = await AIActionRequest.create({
       orgId: tenant.orgId,
       workspaceId: workspaceId || null,
@@ -142,6 +144,7 @@ export async function dispatchTool({
       payload,
       payloadVersion: 1,
       payloadHash: computePayloadHash(payload),
+      expiresAt: new Date(Date.now() + approvalTtlMs),
       status: 'pending_approval',
     });
 

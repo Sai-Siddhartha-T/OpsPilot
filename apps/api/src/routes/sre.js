@@ -3,48 +3,17 @@ import { Router } from 'express';
 import { SOCKET_EVENTS } from '@opspilot/shared';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { emitToRoom } from '../realtime/socket.js';
-import { AIActionRequest, computePayloadHash } from './ai.js';
+import { AIActionRequest } from '../models/ai.js';
 import { TraceSpan } from '../models/traceSpan.js';
-import { Incident, Release } from './ops.js';
+import { Incident, Release } from '../models/ops.js';
+import { Alert, Service } from '../models/sre.js';
 import { PullRequest, Repository } from '../models/github.js';
 import { env } from '../config/env.js';
 import { writeAuditLog } from '../services/audit.js';
 import { isGitHubAppConfigured } from '../services/github.js';
 import { fetchWorkflowRuns } from '../services/githubActions.js';
 import { Errors } from '../utils/errors.js';
-
-const serviceSchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    name: { type: String, required: true, trim: true },
-    owner: { type: String, default: 'platform' },
-    tier: { type: String, enum: ['tier0', 'tier1', 'tier2', 'tier3'], default: 'tier1' },
-    health: { type: String, enum: ['healthy', 'degraded', 'down'], default: 'healthy' },
-    dependencies: [{ type: String, trim: true }],
-    sloTargetPct: { type: Number, default: 99.9, min: 90, max: 100 },
-    currentAvailabilityPct: { type: Number, default: 99.95, min: 0, max: 100 },
-  },
-  { timestamps: true }
-);
-serviceSchema.index({ orgId: 1, name: 1 }, { unique: true });
-
-const alertSchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    fingerprint: { type: String, required: true },
-    serviceName: { type: String, required: true },
-    severity: { type: String, enum: ['critical', 'warning', 'info'], default: 'warning' },
-    message: { type: String, required: true },
-    occurrences: { type: Number, default: 1 },
-    status: { type: String, enum: ['firing', 'acknowledged', 'resolved'], default: 'firing' },
-    lastSeenAt: { type: Date, default: Date.now },
-  },
-  { timestamps: true }
-);
-alertSchema.index({ orgId: 1, fingerprint: 1 }, { unique: true });
-
-export const Service = mongoose.models.Service || mongoose.model('Service', serviceSchema);
-export const Alert = mongoose.models.Alert || mongoose.model('Alert', alertSchema);
+import { computePayloadHash } from '../utils/hash.js';
 
 export function computeErrorBudgetRemainingPct(sloTargetPct, currentAvailabilityPct) {
   const allowedError = Math.max(0.0001, 100 - Number(sloTargetPct));

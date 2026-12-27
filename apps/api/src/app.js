@@ -24,7 +24,10 @@ import { mcpRouter } from './routes/mcp.js';
 import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
 import { predictionsRouter } from './routes/predictions.js';
+import { sandboxRouter } from './routes/sandbox.js';
+import { scimRouter } from './routes/scim.js';
 import { sreRouter } from './routes/sre.js';
+import { ssoRouter } from './routes/sso.js';
 import { voiceRouter } from './routes/voice.js';
 import { workflowsRouter } from './routes/workflows.js';
 export function createApp() {
@@ -64,13 +67,16 @@ export function createApp() {
         res.send(renderPrometheusMetrics());
     });
     app.use('/api/v1/webhooks', githubWebhookRouter);
+    app.use('/api/v1/auth/sso', ssoRouter);
     app.use('/api/v1/auth', authRouter);
+    app.use('/api/v1/scim/v2', scimRouter);
     app.use('/api/v1/orgs', orgsRouter);
     app.use('/api/v1/github', githubCallbackRouter);
     app.use('/api/v1/github', githubRouter);
     app.use('/api/v1/brain', brainRouter);
     app.use('/api/v1/ai', aiRouter);
     app.use('/api/v1/coder', coderRouter);
+    app.use('/api/v1/sandbox', sandboxRouter);
     app.use('/api/v1/ops', opsRouter);
     app.use('/api/v1/predictions', predictionsRouter);
     app.use('/api/v1/sre', sreRouter);

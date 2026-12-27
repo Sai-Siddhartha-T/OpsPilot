@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { WorkflowRun } from '../models/workflowRun.js';
+import { writeAuditLog } from '../services/audit.js';
 import { dispatchTool } from './toolDispatcher.js';
 import { Errors } from '../utils/errors.js';
 
@@ -14,19 +16,31 @@ const taskBatchInput = z.object({
  * Every step runs through the governed `dispatchTool` pipeline (tenant-scoped, RBAC, audited).
  * Never invents records or bypasses HITL for consequential writes.
  */
-async function runStep(toolName, args, ctx) {
-  const res = await dispatchTool({
-    name: toolName,
-    args,
-    source: ctx.source || 'api',
-    threadId: ctx.threadId || null,
-    workspaceId: ctx.workspaceId || null,
-    tenant: ctx.tenant,
-    auth: ctx.auth,
-    requestId: ctx.requestId,
-    ip: ctx.ip,
-  });
-  return { toolName, status: res.status, executionId: res.executionId, data: res.data };
+async function runStep(toolName, args, ctx, options = {}) {
+  const maxRetries = options.retries ?? 1;
+  let lastErr = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await dispatchTool({
+        name: toolName,
+        args,
+        source: ctx.source || 'api',
+        threadId: ctx.threadId || null,
+        workspaceId: ctx.workspaceId || null,
+        tenant: ctx.tenant,
+        auth: ctx.auth,
+        requestId: ctx.requestId,
+        ip: ctx.ip,
+      });
+      return { toolName, status: res.status, executionId: res.executionId, data: res.data };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 100 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 export const ENGINEERING_WORKFLOWS = {
@@ -212,6 +226,11 @@ export const ENGINEERING_WORKFLOWS = {
     return {
       workflow: 'ops.analyze_risks',
       status: failures.length > 0 ? 'partially_succeeded' : 'succeeded',
+      stepsCompleted: evidence.map((e) => ({
+        tool: e.toolName,
+        executionId: e.executionId,
+        status: 'succeeded',
+      })),
       coverage,
       partialFailures: failures,
       evidence,
@@ -262,10 +281,132 @@ export const ENGINEERING_WORKFLOWS = {
   },
 };
 
-export async function runEngineeringWorkflow({ workflow, args = {}, ctx }) {
+export async function runEngineeringWorkflow({
+  workflow,
+  args = {},
+  ctx,
+  idempotencyKey = null,
+  timeoutMs = 30_000,
+}) {
   const runner = ENGINEERING_WORKFLOWS[workflow];
   if (!runner) {
     throw Errors.notFound(`Engineering workflow "${workflow}"`);
   }
-  return runner(args, ctx);
+  const orgId = ctx?.tenant?.orgId;
+  const userId = ctx?.auth?.userId;
+  const cleanKey =
+    typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim() : null;
+
+  // Idempotency: return existing persisted run for identical (orgId, workflow, idempotencyKey)
+  if (orgId && cleanKey) {
+    const existing = await WorkflowRun.findOne({ orgId, workflow, idempotencyKey: cleanKey }).lean();
+    if (existing) {
+      return {
+        ...(existing.result || {}),
+        runId: String(existing._id),
+        workflow: existing.workflow,
+        status: existing.status,
+        stepsCompleted: existing.stepsCompleted || [],
+        deduplicated: true,
+      };
+    }
+  }
+
+  const startedAt = Date.now();
+  const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || 30_000, 1000), 120_000);
+  const runDoc =
+    orgId && userId
+      ? await WorkflowRun.create({
+          orgId,
+          userId,
+          workspaceId: ctx.workspaceId || null,
+          threadId: ctx.threadId || null,
+          source: ctx.source || 'api',
+          workflow,
+          idempotencyKey: cleanKey,
+          status: 'running',
+          timeoutMs: boundedTimeout,
+        })
+      : null;
+
+  let timer;
+  try {
+    const result = await Promise.race([
+      runner(args, ctx),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Workflow "${workflow}" timed out after ${boundedTimeout}ms`)),
+          boundedTimeout
+        );
+      }),
+    ]);
+    clearTimeout(timer);
+    if (runDoc) {
+      const durationMs = Date.now() - startedAt;
+      await WorkflowRun.updateOne(
+        { _id: runDoc._id, status: 'running' },
+        {
+          $set: {
+            status: result.status || 'succeeded',
+            stepsCompleted: result.stepsCompleted || [],
+            result,
+            durationMs,
+            completedAt: new Date(),
+          },
+        }
+      );
+      await writeAuditLog({
+        orgId,
+        actorType: 'user',
+        actorId: String(userId),
+        action: 'jarvis.workflow.completed',
+        resourceType: 'workflow_run',
+        resourceId: String(runDoc._id),
+        traceId: ctx.requestId,
+        metadata: { workflow, status: result.status || 'succeeded', durationMs },
+        ip: ctx.ip,
+      });
+      return { ...result, runId: String(runDoc._id), deduplicated: false };
+    }
+    return result;
+  } catch (err) {
+    clearTimeout(timer);
+    if (runDoc) {
+      await WorkflowRun.updateOne(
+        { _id: runDoc._id, status: 'running' },
+        {
+          $set: {
+            status: 'failed',
+            error: err?.message || 'Workflow execution failed',
+            durationMs: Date.now() - startedAt,
+            completedAt: new Date(),
+          },
+        }
+      );
+    }
+    throw err;
+  }
+}
+
+export async function cancelWorkflowRun({ orgId, runId, actorId, requestId, ip }) {
+  const run = await WorkflowRun.findOneAndUpdate(
+    { _id: runId, orgId, status: { $in: ['running', 'planned'] } },
+    { $set: { status: 'cancelled', cancelledAt: new Date(), completedAt: new Date() } },
+    { returnDocument: 'after' }
+  );
+  if (!run) {
+    throw Errors.notFound('Active workflow run');
+  }
+  await writeAuditLog({
+    orgId,
+    actorType: 'user',
+    actorId: String(actorId),
+    action: 'jarvis.workflow.cancelled',
+    resourceType: 'workflow_run',
+    resourceId: String(run._id),
+    traceId: requestId,
+    metadata: { workflow: run.workflow },
+    ip,
+  });
+  return run;
 }

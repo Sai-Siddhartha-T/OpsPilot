@@ -5,33 +5,10 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
+import { KnowledgeDocument } from '../models/brain.js';
 import { Workspace } from '../models/identity.js';
 import { writeAuditLog } from '../services/audit.js';
 import { AppError, Errors } from '../utils/errors.js';
-
-const knowledgeDocSchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    workspaceId: { type: String, default: null },
-    docId: { type: String, required: true },
-    title: { type: String, required: true, trim: true },
-    sourceType: {
-      type: String,
-      enum: ['doc', 'rfc', 'postmortem', 'runbook', 'github_pr', 'workitem'],
-      default: 'doc',
-    },
-    sourceUrl: { type: String, default: null },
-    chunksCount: { type: Number, default: 0 },
-    embeddingProvider: { type: String, default: null },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  },
-  { timestamps: true }
-);
-knowledgeDocSchema.index({ orgId: 1, createdAt: -1 });
-knowledgeDocSchema.index({ orgId: 1, docId: 1 }, { unique: true });
-
-export const KnowledgeDocument =
-  mongoose.models.KnowledgeDocument || mongoose.model('KnowledgeDocument', knowledgeDocSchema);
 
 const ingestSchema = z.object({
   title: z.string().trim().min(1).max(250),

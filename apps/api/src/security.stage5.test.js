@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLE_PERMISSIONS, ROLES, hasPermission } from '@opspilot/shared';
 import { requireApiKeyScope } from './middleware/apiKeyAuth.js';
-import { ScopedApiKey } from './routes/enterprise.js';
+import { ScopedApiKey } from './models/enterprise.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import { isSafeExternalUrl } from './utils/security.js';
 

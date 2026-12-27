@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { Redis } from 'ioredis';
 import { Server as SocketServer } from 'socket.io';
 import { SOCKET_EVENTS } from '@opspilot/shared';
-import { corsOrigins } from '../config/env.js';
+import { corsOrigins, env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Membership, Workspace } from '../models/identity.js';
 import { Project } from '../models/engineering.js';
@@ -9,8 +11,51 @@ import { verifyAccessToken } from '../utils/jwt.js';
 
 const ALLOWED_ROOM_SCOPES = new Set(['workspace', 'project']);
 let ioInstance = null;
+let pubClient = null;
+let subClient = null;
+let adapterMode = 'memory';
+let adapterError = null;
 
-export function initSocketServer(httpServer) {
+export function getSocketAdapterStatus() {
+  return {
+    mode: adapterMode,
+    pubReady: pubClient?.status === 'ready',
+    subReady: subClient?.status === 'ready',
+    error: adapterError,
+  };
+}
+
+export async function attachRedisAdapter(io, redisUrl = env.REDIS_URL) {
+  if (!redisUrl) {
+    adapterMode = 'memory';
+    return { mode: 'memory' };
+  }
+  const pub = new Redis(redisUrl, {
+    maxRetriesPerRequest: 3,
+    enableReadyCheck: true,
+    lazyConnect: true,
+    retryStrategy: (times) => Math.min(times * 250, 3000),
+  });
+  const sub = pub.duplicate();
+  pub.on('error', (err) => {
+    adapterError = err.message;
+    logger.warn({ err }, 'Socket.IO Redis pub client error');
+  });
+  sub.on('error', (err) => {
+    adapterError = err.message;
+    logger.warn({ err }, 'Socket.IO Redis sub client error');
+  });
+  await Promise.all([pub.connect(), sub.connect()]);
+  io.adapter(createAdapter(pub, sub));
+  pubClient = pub;
+  subClient = sub;
+  adapterMode = 'redis';
+  adapterError = null;
+  logger.info('Socket.IO Redis adapter attached (pub/sub clients ready)');
+  return { mode: 'redis', pub, sub };
+}
+
+export async function initSocketServer(httpServer, options = {}) {
   const io = new SocketServer(httpServer, {
     cors: {
       origin: corsOrigins,
@@ -92,17 +137,51 @@ export function initSocketServer(httpServer) {
     });
   });
 
+  const shouldUseRedis =
+    options.useRedisAdapter === true ||
+    (options.useRedisAdapter !== false && env.NODE_ENV !== 'test' && Boolean(env.REDIS_URL));
+  if (shouldUseRedis && (options.redisUrl || env.REDIS_URL)) {
+    try {
+      await attachRedisAdapter(io, options.redisUrl || env.REDIS_URL);
+    } catch (err) {
+      adapterError = err.message;
+      const allowFallback =
+        process.env.SOCKET_ADAPTER_ALLOW_MEMORY_FALLBACK !== 'false' &&
+        env.NODE_ENV !== 'production';
+      if (allowFallback) {
+        adapterMode = 'memory-fallback';
+        logger.warn({ err }, 'Redis adapter unavailable; falling back to single-instance memory adapter');
+      } else {
+        adapterMode = 'degraded';
+        logger.error({ err }, 'Failed to initialize Socket.IO Redis adapter in production');
+      }
+    }
+  } else {
+    adapterMode = 'memory';
+  }
+
   ioInstance = io;
   return io;
 }
 
 export async function closeSocketServer() {
-  if (!ioInstance) return;
-  const active = ioInstance;
+  const activeIo = ioInstance;
+  const activePub = pubClient;
+  const activeSub = subClient;
   ioInstance = null;
-  await new Promise((resolve) => {
-    active.close(() => resolve());
-  });
+  pubClient = null;
+  subClient = null;
+  adapterMode = 'stopped';
+
+  if (activeIo) {
+    await new Promise((resolve) => {
+      activeIo.close(() => resolve());
+    });
+  }
+  await Promise.allSettled([
+    activePub ? activePub.quit().catch(() => activePub.disconnect()) : null,
+    activeSub ? activeSub.quit().catch(() => activeSub.disconnect()) : null,
+  ]);
 }
 
 export function emitToRoom(room, event, payload) {

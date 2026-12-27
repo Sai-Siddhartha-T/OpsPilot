@@ -3,7 +3,8 @@ import request from 'supertest';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
-import { AIActionRequest, computePayloadHash } from './routes/ai.js';
+import { AIActionRequest } from './models/ai.js';
+import { computePayloadHash } from './utils/hash.js';
 import { Project } from './models/engineering.js';
 let app;
 

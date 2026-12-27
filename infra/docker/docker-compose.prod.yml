@@ -1,0 +1,39 @@
+# Production override for OpsPilot (Option A: Single Linux VM + TLS Nginx Ingress)
+# Usage:
+#   docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml --profile full up -d --build
+#
+# Security guarantees:
+# - Exposes ONLY ports 80/443 on opspilot-web (TLS 1.2/1.3 via nginx.prod.conf)
+# - Internal services (api:4000, ai-service:8000, redis:6379, prometheus:9090) are NOT bound publicly
+# - /var/run/docker.sock remains unmounted inside opspilot-api
+
+services:
+  redis:
+    ports: !reset []
+
+  ai-service:
+    ports: !reset []
+    environment:
+      - AI_SERVICE_ENV=production
+
+  api:
+    ports: !reset []
+    environment:
+      - NODE_ENV=production
+      - COOKIE_SECURE=true
+      - API_PORT=4000
+      - REDIS_URL=redis://redis:6379
+      - AI_SERVICE_URL=http://ai-service:8000
+      - GITHUB_PRIVATE_KEY_PATH=/app/secrets/github-app.pem
+    # Optional dedicated sandbox signing secret provided via .env / secret manager
+
+  web:
+    ports: !reset
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERTS_DIR:-/etc/letsencrypt/live/opspilot}:/etc/nginx/certs:ro
+
+  prometheus:
+    ports: !reset []

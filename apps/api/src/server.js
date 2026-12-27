@@ -18,7 +18,7 @@ async function main() {
   // Allow disabling Socket.IO in stateless/headless deployments
   const socketsEnabled = process.env.DISABLE_SOCKETS !== 'true';
   if (socketsEnabled) {
-    initSocketServer(server);
+    await initSocketServer(server);
   } else {
     logger.info('Socket.IO server disabled via DISABLE_SOCKETS=true');
   }

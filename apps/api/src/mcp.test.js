@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { WorkItem } from './models/engineering.js';
 import { Membership } from './models/identity.js';
-import { AIActionRequest } from './routes/ai.js';
+import { AIActionRequest } from './models/ai.js';
 import { registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 

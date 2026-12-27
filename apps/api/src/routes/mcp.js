@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireTenant } from '../middleware/auth.js';
 import { Project, WorkItem } from '../models/engineering.js';
-import { Incident, Release } from './ops.js';
-import { AIActionRequest } from './ai.js';
+import { Incident, Release } from '../models/ops.js';
+import { AIActionRequest } from '../models/ai.js';
 import { hasPermission } from '@opspilot/shared';
 import { writeAuditLog } from '../services/audit.js';
 import { Errors } from '../utils/errors.js';

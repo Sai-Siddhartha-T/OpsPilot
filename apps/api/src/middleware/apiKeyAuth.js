@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { ScopedApiKey } from '../routes/enterprise.js';
+import { ScopedApiKey } from '../models/enterprise.js';
 import { Errors } from '../utils/errors.js';
 
 /**

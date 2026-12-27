@@ -4,6 +4,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ROLE_PERMISSIONS, hasPermission } from '@opspilot/shared';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
+import {
+  CloudCostEntry,
+  GovernancePolicy,
+  MeetingRecord,
+  ScopedApiKey,
+} from '../models/enterprise.js';
+import { ScimToken } from '../models/scim.js';
+import { mintScimToken } from './scim.js';
 import { writeAuditLog } from '../services/audit.js';
 import { Errors } from '../utils/errors.js';
 import { escapeRegex } from '../utils/security.js';
@@ -27,76 +35,6 @@ const governancePolicyUpdateSchema = z.object({
     .optional(),
   scimEnabled: z.boolean().optional(),
 });
-
-const cloudCostSchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    provider: { type: String, enum: ['aws', 'gcp', 'azure', 'openai', 'gemini', 'other'], default: 'aws' },
-    projectKey: { type: String, default: 'GLOBAL', uppercase: true, trim: true },
-    resource: { type: String, required: true, trim: true },
-    amountUsd: { type: Number, required: true, min: 0 },
-    period: { type: String, required: true }, // e.g., 2026-12
-    utilizationPct: { type: Number, default: 50, min: 0, max: 100 },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  },
-  { timestamps: true }
-);
-cloudCostSchema.index({ orgId: 1, period: -1 });
-
-const meetingSchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    title: { type: String, required: true, trim: true },
-    participantConsent: { type: Boolean, required: true },
-    transcript: { type: String, required: true },
-    summary: { type: String, default: '' },
-    actionItems: [{ type: String }],
-    decisions: [{ type: String }],
-    adrDraft: { type: String, default: '' },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  },
-  { timestamps: true }
-);
-meetingSchema.index({ orgId: 1, createdAt: -1 });
-
-const apiKeySchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-    name: { type: String, required: true, trim: true },
-    prefix: { type: String, required: true },
-    keyHash: { type: String, required: true, unique: true },
-    scopes: [{ type: String }],
-    lastUsedAt: { type: Date, default: null },
-    expiresAt: { type: Date, default: null },
-    revokedAt: { type: Date, default: null },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  },
-  { timestamps: true }
-);
-apiKeySchema.index({ orgId: 1, createdAt: -1 });
-
-const governancePolicySchema = new mongoose.Schema(
-  {
-    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true, unique: true },
-    dataRetentionDays: { type: Number, default: 365, min: 7, max: 3650 },
-    requireHumanApprovalForAiWrites: { type: Boolean, default: true },
-    allowedAiProviders: [{ type: String }],
-    ssoEnabled: { type: Boolean, default: false },
-    ssoProvider: { type: String, enum: ['none', 'oidc', 'saml'], default: 'none' },
-    ssoIssuerUrl: { type: String, default: '' },
-    scimEnabled: { type: Boolean, default: false },
-  },
-  { timestamps: true }
-);
-
-export const CloudCostEntry =
-  mongoose.models.CloudCostEntry || mongoose.model('CloudCostEntry', cloudCostSchema);
-export const MeetingRecord =
-  mongoose.models.MeetingRecord || mongoose.model('MeetingRecord', meetingSchema);
-export const ScopedApiKey =
-  mongoose.models.ScopedApiKey || mongoose.model('ScopedApiKey', apiKeySchema);
-export const GovernancePolicy =
-  mongoose.models.GovernancePolicy || mongoose.model('GovernancePolicy', governancePolicySchema);
 
 export function detectCostAnomalies(entries) {
   if (entries.length < 3) return [];
@@ -379,6 +317,70 @@ enterpriseRouter.delete('/governance/api-keys/:id', requirePermission('member:ma
       resourceId: key._id.toString(),
       traceId: req.requestId,
       metadata: { prefix: key.prefix },
+      ip: req.ip,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- SCIM 2.0 Provisioning Token Management (Admin/Owner Only) ---
+enterpriseRouter.get('/governance/scim-tokens', requirePermission('member:manage'), async (req, res, next) => {
+  try {
+    const tokens = await ScimToken.find({ orgId: req.tenant.orgId })
+      .select('-tokenHash')
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ data: tokens });
+  } catch (err) {
+    next(err);
+  }
+});
+
+enterpriseRouter.post('/governance/scim-tokens', requirePermission('member:manage'), async (req, res, next) => {
+  try {
+    const name = String(req.body?.name || 'SCIM Provisioning Token').trim().slice(0, 120);
+    const { doc, rawToken } = await mintScimToken(req.tenant.orgId, name, req.auth.userId);
+    await writeAuditLog({
+      orgId: req.tenant.orgId,
+      actorType: 'user',
+      actorId: req.auth.userId,
+      action: 'governance.scim_token.created',
+      resourceType: 'scim_token',
+      resourceId: doc._id.toString(),
+      traceId: req.requestId,
+      metadata: { prefix: doc.prefix, name: doc.name },
+      ip: req.ip,
+    });
+    res.status(201).json({
+      data: { id: doc._id, name: doc.name, prefix: doc.prefix, plaintextToken: rawToken },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+enterpriseRouter.delete('/governance/scim-tokens/:id', requirePermission('member:manage'), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw Errors.badRequest('Invalid SCIM token ID');
+    }
+    const token = await ScimToken.findOneAndUpdate(
+      { _id: req.params.id, orgId: req.tenant.orgId },
+      { $set: { revokedAt: new Date() } },
+      { returnDocument: 'after' }
+    );
+    if (!token) throw Errors.notFound('SCIM token');
+    await writeAuditLog({
+      orgId: req.tenant.orgId,
+      actorType: 'user',
+      actorId: req.auth.userId,
+      action: 'governance.scim_token.revoked',
+      resourceType: 'scim_token',
+      resourceId: token._id.toString(),
+      traceId: req.requestId,
+      metadata: { prefix: token.prefix },
       ip: req.ip,
     });
     res.json({ ok: true });

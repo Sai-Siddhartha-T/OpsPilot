@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { GitHubInstallation, WebhookEvent } from './models/github.js';
-import { AIActionRequest } from './routes/ai.js';
-import { Alert } from './routes/sre.js';
+import { AIActionRequest } from './models/ai.js';
+import { Alert } from './models/sre.js';
 import { processWebhookEvent } from './queues/githubQueue.js';
 function sign(raw, secret) {
     return 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');

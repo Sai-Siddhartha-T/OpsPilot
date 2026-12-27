@@ -1,14 +1,21 @@
+import mongoose from 'mongoose';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { hasAllPermissions } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { generateProactiveInsights } from '../jarvis/insights.js';
+import { buildExecutionPlan } from '../jarvis/planner.js';
 import { dispatchTool } from '../jarvis/toolDispatcher.js';
 import { RISK_CLASSES, listToolsForRole } from '../jarvis/toolRegistry.js';
-import { ENGINEERING_WORKFLOWS, runEngineeringWorkflow } from '../jarvis/workflows.js';
+import {
+  ENGINEERING_WORKFLOWS,
+  cancelWorkflowRun,
+  runEngineeringWorkflow,
+} from '../jarvis/workflows.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
 import { ToolExecution } from '../models/toolExecution.js';
+import { WorkflowRun } from '../models/workflowRun.js';
 import { Errors } from '../utils/errors.js';
 
 export const jarvisRouter = Router();
@@ -65,15 +72,38 @@ jarvisRouter.post('/tools/execute', toolExecLimiter, requirePermission('ai:invok
   }
 });
 
+jarvisRouter.post('/plan', toolExecLimiter, requirePermission('ai:invoke'), (req, res, next) => {
+  try {
+    const { prompt, context = {} } = req.body ?? {};
+    if (typeof prompt !== 'string') {
+      throw Errors.badRequest('prompt string is required');
+    }
+    const plan = buildExecutionPlan({ prompt, role: req.tenant.role, context });
+    res.json({ data: plan });
+  } catch (err) {
+    next(err);
+  }
+});
+
 jarvisRouter.post('/workflows/run', toolExecLimiter, requirePermission('ai:invoke'), async (req, res, next) => {
   try {
-    const { workflow, args = {}, source = 'api', threadId = null, workspaceId = null } = req.body ?? {};
+    const {
+      workflow,
+      args = {},
+      source = 'api',
+      threadId = null,
+      workspaceId = null,
+      idempotencyKey = null,
+      timeoutMs = 30_000,
+    } = req.body ?? {};
     if (!workflow || typeof workflow !== 'string') {
       throw Errors.badRequest('workflow is required');
     }
     const result = await runEngineeringWorkflow({
       workflow,
       args,
+      idempotencyKey,
+      timeoutMs,
       ctx: {
         source: ['text', 'voice', 'mcp', 'api'].includes(source) ? source : 'api',
         threadId,
@@ -85,6 +115,50 @@ jarvisRouter.post('/workflows/run', toolExecLimiter, requirePermission('ai:invok
       },
     });
     res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.get('/workflows/runs', requirePermission('project:read'), async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 100);
+    const runs = await WorkflowRun.find({ orgId: req.tenant.orgId })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+    res.json({ data: runs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.get('/workflows/runs/:id', requirePermission('project:read'), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw Errors.badRequest('Invalid workflow run ID');
+    }
+    const run = await WorkflowRun.findOne({ _id: req.params.id, orgId: req.tenant.orgId }).lean();
+    if (!run) throw Errors.notFound('Workflow run');
+    res.json({ data: run });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.post('/workflows/runs/:id/cancel', requirePermission('ai:invoke'), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw Errors.badRequest('Invalid workflow run ID');
+    }
+    const run = await cancelWorkflowRun({
+      orgId: req.tenant.orgId,
+      runId: req.params.id,
+      actorId: req.auth.userId,
+      requestId: req.requestId,
+      ip: req.ip,
+    });
+    res.json({ data: run });
   } catch (err) {
     next(err);
   }

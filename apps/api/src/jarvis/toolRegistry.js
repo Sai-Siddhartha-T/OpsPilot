@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Project, WorkItem } from '../models/engineering.js';
 import { PullRequest, Repository } from '../models/github.js';
-import { Incident, Release } from '../routes/ops.js';
+import { Incident, Release } from '../models/ops.js';
 import { ACTION_TOOLS } from './actionTools.js';
 import { PHASE4_MODULE_TOOLS } from './moduleTools.js';
 

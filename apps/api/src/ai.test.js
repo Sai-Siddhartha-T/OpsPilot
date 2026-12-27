@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { Membership } from './models/identity.js';
-import { AIActionRequest } from './routes/ai.js';
+import { AIActionRequest } from './models/ai.js';
 
 describe('OpsPilot API — Phase 5 (HITL AI Approval Engine)', () => {
   const app = createApp();
