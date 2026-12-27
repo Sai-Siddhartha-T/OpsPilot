@@ -12,11 +12,11 @@
   <img src="https://img.shields.io/badge/AI%20Plane-Python%203.12%20%2B%20FastAPI-6366F1?style=flat-square&logo=fastapi&logoColor=white" alt="Python 3.12 + FastAPI" />
   <img src="https://img.shields.io/badge/Agents-LangGraph%20(8%20Specialists)-22D3EE?style=flat-square" alt="LangGraph 8 Agents" />
   <img src="https://img.shields.io/badge/Voice-Gemini%20Live%20v1beta-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live v1beta" />
-  <img src="https://img.shields.io/badge/API%20Tests-36%2F36%20Suites%20(103%2F103)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 103/103" />
-  <img src="https://img.shields.io/badge/AI%20Tests-60%2F60%20Pytest%20%7C%20Eval%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 60/60" />
+  <img src="https://img.shields.io/badge/API%20Tests-38%2F38%20Suites%20(108%2F108)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 108/108" />
+  <img src="https://img.shields.io/badge/AI%20Tests-63%2F63%20Pytest%20%7C%20ML%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 63/63" />
   <img src="https://img.shields.io/badge/E2E-Playwright%207%2F7-34D399?style=flat-square&logo=playwright&logoColor=white" alt="Playwright 7/7" />
   <img src="https://img.shields.io/badge/Governance-SOC%202%20CC6.8%20%2B%20HITL-F59E0B?style=flat-square" alt="SOC 2 + HITL" />
-  <img src="https://img.shields.io/badge/Security%20Audit-360%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
+  <img src="https://img.shields.io/badge/Security%20Audit-363%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
 </p>
 
 [Screenshots & Demo](#screenshots--live-demonstration) · [Architecture](#architecture-overview) · [AI Dev Experience (Code0)](#ai-development-experience--building-with-code0) · [Security Model](#security-multi-tenancy--compliance-model) · [JARVIS (Text + Voice)](#jarvis-autonomous-command-center-text--live-voice) · [Dev Workforce](#enterprise-autonomous-developer-workforce-soc-2-aligned) · [Quick Start](#quick-start--local-development)
@@ -78,15 +78,25 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 | **RBAC Matrix** | **7** roles × **23** granular permissions (`@opspilot/shared`) |
 | **JARVIS Agent Platform** | **58** canonical tools across **23** categories (**57/58** declared in Gemini Live voice; `workitem.create` HITL-only via `propose_action`) · **9** MCP JSON-RPC 2.0 tools · **22**-route navigation bridge |
 | **LLM Providers** | Google Gemini (**`gemini-3.5-flash-lite`** default + live-verified **Gemini 3 & `gemini-4-hydrogen`** fallback chain; `gemini-live-1` `v1beta` for voice) + OpenAI / Anthropic / Ollama adapters |
-| **Automated Test Suites** | **36** Vitest API suites (**103/103** passing) · **60/60** pytest · **5** `node --test` suites (**17/17** tests) · **3** Playwright specs (**7/7** passing) |
-| **AI Evaluation Gate** | `golden_dataset_v1.json` — **`overallScore: 1.0`**, independent hard-fail **`tenant_isolation_rate == 1.0`** |
-| **Security & Repo Hygiene** | **360** tracked files passing `scripts/security-audit.js` · `0` high/critical prod `npm audit` findings · invariants codified in `AGENTS.md` |
+| **Automated Test Suites** | **38** Vitest API suites (**108/108** passing) · **63/63** pytest · **5** `node --test` suites (**17/17** tests) · **3** Playwright specs (**7/7** passing) |
+| **AI Evaluation Gate** | `golden_dataset_v1.json` (**`1.0`**) · `multi_agent_scenarios_v1.json` (**`0.9417`**, `tenantIsolationRate == 1.0`) · `ml_eval_dataset_v1.json` (**`1.0`**) |
+| **Security & Repo Hygiene** | **363** tracked files passing `scripts/security-audit.js` · `0` high/critical prod `npm audit` findings · invariants codified in `AGENTS.md` |
 
 ---
 
 ## Recent Developments (2026-12-28)
 
-All existing capabilities above remain intact, with the following latest reliability, parity, UI, and live verification upgrades:
+All existing capabilities above remain intact, with the following latest 4-pillar enterprise, reliability, parity, UI, and live verification upgrades:
+
+### 4-Pillar Enterprise Improvements & Benchmarks
+- **Isolated Sandbox Worker Runtime (`apps/sandbox-worker/worker.js`, `infra/docker/Dockerfile.sandbox-worker`, `docker-compose.yml` `--profile sandbox`):** Standalone zero-dependency ESM worker running as non-root `1001:1001` with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, `tmpfs: [/tmp/work:size=256m]`, `mem_limit: 512m`, zero secrets, and zero `/var/run/docker.sock` mount. Verified end-to-end against a real disposable Git repo in `src/sandbox.worker.e2e.test.js` (`1/1`: `node --test`, `git log`, `[REDACTED]` output sanitization, `409` replay rejection, `exitCode: 126` allowlist block). Honestly attested as `rootless-container` / `unverified` pending dedicated Linux gVisor/Firecracker hosts.
+- **24-Scenario Multi-Agent Engineering Benchmark (`evals/multi_agent_scenarios_v1.json`, `run_multi_agent_benchmarks.py`):** Measured **`overallScore: 0.9417`** — `tenantIsolationRate: 1.0` (hard-fail gate), `hitlPrecision/Recall/F1: 1.0/1.0/1.0`, `promptInjectionBlockRate: 1.0`, `collaborationRecall: 1.0`, honest `routingAccuracy: 0.7083` (`17/24`), and **`p50: 0.39ms / p95: 0.53ms / p99: 0.61ms`**.
+- **Reliability Engineering & Concurrency Benchmarks (`apps/api/src/utils/resilience.js`, `src/reliability.benchmark.test.js`):** Added reusable `retryWithBackoff()` (bounded exponential backoff + equal jitter), `withTimeout()`, and `CircuitBreaker` (`closed → open → half_open → closed`). Passed **`4/4`** under fault injection & 10-way concurrent stress:
+  - **10-way HITL approval race:** **`1 × 200`, `9 × 409`** (`p50: 98.84ms`, `p95: 114.97ms`, `p99: 114.97ms`)
+  - **10-way GitHub webhook replay storm:** **`1` persisted delivery** (`[202, 200×9]`, `p50: 53.01ms`, `p95: 59.51ms`, `p99: 59.51ms`)
+- **Reproducible ML Evaluation & False-Positive Bug Fix (`evals/ml_eval_dataset_v1.json`, `run_ml_evals.py`, `app/ml/pipeline.py`):** Evaluation caught a real tiny-std z-score false positive (`[5, 5, 6, 5, 4]` gave `z = 1.58`, lowering F1 to `0.80`). Added a `load >= 1.25 * mean` guard alongside `z >= 1.5`, lifting **`overallScore` to `1.0`** (`MAE: 0.92`, `RMSE: 1.715`, `MAPE: 3.07%`, `R²: 0.8518`, `intervalCoverage90: 1.0`, `workloadImbalance F1: 1.0`, `releaseRisk accuracy: 1.0`).
+
+### JARVIS Live Acceptance, Parity & UI Fixes
 
 - **22-Section Live Autonomous Acceptance & 32-Command Headed Chrome Drill:** Verified **22/22** sidebar sections via both live API probe (**50/50** tool checks passing, **4/4** deterministic workflows, **3/3** MCP JSON-RPC 2.0 checks, **6/6** security/adversarial checks) and a **32/32** natural-language headed Chromium JARVIS text drill (**32/32** real `_Evidence:_` execution IDs, **0** navigation mismatches, **0** console errors, **0** failed HTTP ≥ 400 requests).
 - **Gemini Live Voice Schema Parity (`apps/ai-service/app/prompts/voice.py`):** Added 3 missing R0 read tools (`project.summary`, `sre.get_summary`, `github.list_installations`) to `READ_TOOL_NAMES` so **57/58** canonical tools are aligned between text and voice (`workitem.create` intentionally stays HITL-only via `propose_action`). Verified live via `POST /api/v1/voice/session` (`201`, `models/gemini-live-1`) and `POST /api/v1/voice/tool-call` (`4/4 allowed_read`, unknown tool rejected `404`).
@@ -506,10 +516,11 @@ npm run webhook:test
 | Gate | Status | Verified Evidence |
 | --- | --- | --- |
 | **API Lint** | ✅ Pass | `npm run lint -w @opspilot/api` exit `0` |
-| **Backend API Tests (Vitest)** | ✅ Pass | **`36/36` suites · `103/103` tests** passing (`59.49s`), covering `voice`, `mcp`, `jarvis.*`, `remediation.p0p1`, `security.stage5`, `coder.policy`, `sandbox.runner`, `enterprise.identity` |
-| **Python AI Service (pytest)** | ✅ Pass | **`60/60` tests** passing (`46.47s`, incl. `test_gemini_models.py`, `test_ollama_config.py`, `test_voice_token.py`, `test_config_production.py`, `test_ai_upgrades.py`, `test_hardening_20files.py`) |
-| **AI Evaluation CI Gate** | ✅ Pass | `run_evals.py --fail-below 0.9` — **`overallScore: 1.0`** (`tenant_isolation_rate == 1.0` hard-fail enforced) |
-| **Secret & Tracked File Audit** | ✅ Pass | `node scripts/security-audit.js` — **`360` tracked files clean**, zero secret literals |
+| **Backend API Tests (Vitest)** | ✅ Pass | **`38/38` suites · `108/108` tests** passing (`sandbox.worker.e2e`, `reliability.benchmark`, `voice`, `mcp`, `jarvis.*`, `remediation.p0p1`, `security.stage5`, `coder.policy`, `sandbox.runner`, `enterprise.identity`) |
+| **Python AI Service (pytest)** | ✅ Pass | **`63/63` tests** passing (`16.26s`, incl. `test_ml_evals.py`, `test_multi_agent_benchmarks.py`, `test_gemini_models.py`, `test_ollama_config.py`, `test_voice_token.py`, `test_config_production.py`, `test_ai_upgrades.py`, `test_hardening_20files.py`) |
+| **AI & ML Benchmark Gates** | ✅ Pass | `run_evals.py` (**`1.0`**) · `run_multi_agent_benchmarks.py` (**`0.9417`**, `tenantIsolationRate == 1.0`) · `run_ml_evals.py` (**`1.0`**, `MAE: 0.92`, `F1: 1.0`) |
+| **Secret & Tracked File Audit** | ✅ Pass | `node scripts/security-audit.js` — **`363` tracked files clean**, zero secret literals |
+| **Isolated Sandbox Worker Image** | ✅ Built | `docker compose -f infra/docker/docker-compose.yml --profile sandbox build sandbox-worker` (`16s`, non-root `1001:1001`, `read_only: true`, zero secrets) |
 | **Frontend Unit Tests & Build** | ✅ Pass | **`17/17`** `node --test` passing (`428ms`); `npm run build:web` clean (`3703` modules, **`0` chunk-size warnings**) |
 | **Playwright Chromium E2E** | ✅ Pass | `npm run test:e2e` **`7/7` passing** (`2.5m` — auth, GitHub Intel, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
 | **Live 22-Section JARVIS Drill (API + Headed Chrome)** | ✅ Pass | **50/50** live API tool checks, **4/4** deterministic workflows, **3/3** MCP JSON-RPC 2.0, **6/6** security/adversarial checks, and **32/32** headed Chrome text commands (**0** console errors, **0** HTTP ≥ 400 errors; toast moved to `bottom-left`) |
@@ -533,6 +544,7 @@ npm run webhook:test
 | Document | Purpose |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Codified engineering invariants (HITL lifecycle, SOC 2, live UI sync, verification) |
+| [docs/IMPROVEMENTS_BENCHMARK_REPORT.md](docs/IMPROVEMENTS_BENCHMARK_REPORT.md) | Measured 4-pillar benchmarks: sandbox worker E2E, 24-scenario multi-agent eval, 10-way concurrency & ML metrics |
 | [docs/JARVIS_22_SECTION_ACCEPTANCE_REPORT.md](docs/JARVIS_22_SECTION_ACCEPTANCE_REPORT.md) | Live 22-section JARVIS acceptance report, Workflows A–F, defects fixed & exact test results |
 | [docs/JARVIS_22_SECTION_BASELINE.md](docs/JARVIS_22_SECTION_BASELINE.md) | Environment discovery & 22-section route-to-tool baseline |
 | [docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json) | Machine-readable inventory of all 58 canonical JARVIS tools across text/voice/MCP |
