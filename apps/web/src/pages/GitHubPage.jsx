@@ -161,43 +161,41 @@ export function GitHubPage() {
               : 'Not connected';
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1520px] space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">GitHub Intelligence</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#F4F7FB]">GitHub Intelligence</h1>
+          <p className="mt-1 text-[15px] text-[#94A3B8]">
             Connect personal or organization GitHub accounts with OAuth-verified App installation and live webhooks.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Button
-            size="sm"
             onClick={() => connectMutation.mutate()}
             disabled={connectMutation.isPending || connecting || !status?.appConfigured}
           >
-            <Link2 className="h-3.5 w-3.5" />
+            <Link2 className="h-4 w-4" />
             {connecting ? 'Redirecting to GitHub...' : 'Connect GitHub'}
           </Button>
           <Button
-            size="sm"
             variant="outline"
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending || !status?.appConfigured || activeInstallations.length === 0}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
             {syncMutation.isPending ? 'Syncing...' : 'Sync Repositories'}
           </Button>
         </div>
       </div>
 
       {syncMsg && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{syncMsg}</span>
         </div>
       )}
       {syncErr && (
-        <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="flex items-center gap-2.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{syncErr}</span>
         </div>
@@ -217,35 +215,41 @@ export function GitHubPage() {
           value={status?.redisReady ? 'Queued' : 'Inline fallback'}
         />
         <Card>
-          <p className="text-xs text-slate-400">Synced Footprint</p>
-          <p className="mt-2 font-mono text-xl font-bold text-white">
-            {status?.repoCount ?? 0} <span className="text-xs font-normal text-slate-500">repos</span>{' '}
-            • {status?.openPrCount ?? 0} <span className="text-xs font-normal text-slate-500">open PRs</span>
+          <p className="text-[13px] font-medium text-[#94A3B8]">Synced Footprint</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F4F7FB]">
+            {status?.repoCount ?? 0}{' '}
+            <span className="font-sans text-[13px] font-normal text-[#94A3B8]">
+              {(status?.repoCount ?? 0) === 1 ? 'repo' : 'repos'}
+            </span>{' '}
+            <span className="text-[#475569]">•</span> {status?.openPrCount ?? 0}{' '}
+            <span className="font-sans text-[13px] font-normal text-[#94A3B8]">
+              open {(status?.openPrCount ?? 0) === 1 ? 'PR' : 'PRs'}
+            </span>
           </p>
         </Card>
       </div>
 
       {/* Connected Installations */}
       {installations.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className={`grid grid-cols-1 gap-4 ${installations.length > 1 ? 'md:grid-cols-2' : ''}`}>
           {installations.map((inst) => {
             const meta = INSTALL_STATUS_META[inst.status] || INSTALL_STATUS_META.disconnected;
             return (
               <Card key={inst._id || inst.installationId} className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-white">
+                  <div className="flex items-center gap-2.5">
+                    <span className="truncate text-[15px] font-semibold text-[#F4F7FB]">
                       {inst.accountLogin || `Installation #${inst.installationId}`}
                     </span>
                     <Badge className={meta.className}>{meta.label}</Badge>
                   </div>
-                  <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                  <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-[#94A3B8]">
                     <span>{inst.accountType || 'Account'}</span>
                     <span>•</span>
                     <span>Repos: {inst.repositorySelection || 'unknown'}</span>
                     <span>•</span>
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
+                      <Clock className="h-3.5 w-3.5" />
                       {inst.lastSyncedAt ? formatRelativeTime(inst.lastSyncedAt) : 'Not synced yet'}
                     </span>
                   </p>
@@ -268,7 +272,7 @@ export function GitHubPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
+      <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3.5">
         {[
           { id: 'repos', label: `Repositories (${repos.length})`, icon: GitBranch },
           { id: 'prs', label: `Pull Requests (${prs.length})`, icon: GitPullRequest },
@@ -280,13 +284,13 @@ export function GitHubPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px] font-medium transition-colors ${
                 active
-                  ? 'bg-accent-indigo/15 text-white border border-accent-indigo/30'
-                  : 'text-slate-400 hover:bg-white/5 hover:text-slate-200 border border-transparent'
+                  ? 'border border-sky-400/35 bg-sky-500/12 text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]'
+                  : 'border border-transparent text-[#94A3B8] hover:bg-white/[0.05] hover:text-white'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-4 w-4" />
               {t.label}
             </button>
           );
@@ -303,30 +307,30 @@ export function GitHubPage() {
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {repos.map((r) => (
-              <Card key={r._id} className="flex flex-col justify-between">
+              <Card key={r._id} className="group flex flex-col justify-between hover:-translate-y-0.5">
                 <div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2.5">
                     <a
                       href={r.htmlUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 truncate text-sm font-semibold text-white hover:text-accent-cyan"
+                      className="inline-flex items-center gap-1.5 truncate text-[15px] font-semibold text-[#F4F7FB] hover:text-sky-300 transition-colors"
                     >
                       {r.fullName}
-                      <ExternalLink className="h-3 w-3 shrink-0" />
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#7C8B9F] group-hover:text-sky-300" />
                     </a>
-                    <Badge className="font-mono text-[10px]">
+                    <Badge className="font-mono text-[12px]">
                       {r.isPrivate ? 'private' : 'public'}
                     </Badge>
                   </div>
-                  <p className="mt-2 line-clamp-2 text-xs text-slate-400">
+                  <p className="mt-2.5 line-clamp-2 text-[13.5px] leading-relaxed text-[#94A3B8]">
                     {r.description || 'No repository description.'}
                   </p>
                 </div>
-                <div className="mt-4 flex items-center justify-between border-t border-border-subtle pt-3 font-mono text-[10px] text-slate-500">
-                  <span>{r.language || 'Unknown'}</span>
+                <div className="mt-5 flex items-center justify-between border-t border-white/[0.08] pt-3.5 font-mono text-[12.5px] text-[#94A3B8]">
+                  <span className="text-[#CBD5E1]">{r.language || 'Unknown'}</span>
                   <span className="inline-flex items-center gap-1">
-                    <Star className="h-3 w-3" /> {r.stars}
+                    <Star className="h-3.5 w-3.5 text-amber-300/80" /> {r.stars}
                   </span>
                   <span>{r.defaultBranch}</span>
                 </div>
@@ -344,50 +348,50 @@ export function GitHubPage() {
           />
         ) : (
           <Card className="overflow-x-auto p-0">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border-subtle bg-white/[0.02] text-[11px] uppercase tracking-wider text-slate-500">
+            <table className="w-full text-left text-[13.5px]">
+              <thead className="border-b border-white/[0.08] bg-white/[0.025] text-[12px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 <tr>
-                  <th className="px-4 py-3">PR</th>
-                  <th className="px-4 py-3">Repository</th>
-                  <th className="px-4 py-3">State</th>
-                  <th className="px-4 py-3">Branches</th>
-                  <th className="px-4 py-3">Author</th>
-                  <th className="px-4 py-3 text-right">Updated</th>
+                  <th className="px-5 py-3.5">PR</th>
+                  <th className="px-5 py-3.5">Repository</th>
+                  <th className="px-5 py-3.5">State</th>
+                  <th className="px-5 py-3.5">Branches</th>
+                  <th className="px-5 py-3.5">Author</th>
+                  <th className="px-5 py-3.5 text-right">Updated</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-subtle">
+              <tbody className="divide-y divide-white/[0.06]">
                 {prs.map((pr) => (
-                  <tr key={pr._id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-3">
+                  <tr key={pr._id} className="hover:bg-white/[0.03] transition-colors">
+                    <td className="px-5 py-3.5">
                       <a
                         href={pr.htmlUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="font-medium text-slate-100 hover:text-accent-cyan"
+                        className="font-medium text-[#F1F5F9] hover:text-sky-300"
                       >
-                        <span className="mr-1.5 font-mono text-accent-cyan">#{pr.number}</span>
+                        <span className="mr-2 font-mono text-sky-400">#{pr.number}</span>
                         {pr.title}
                       </a>
                     </td>
-                    <td className="px-4 py-3 font-mono text-slate-400">{pr.repoFullName}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5 font-mono text-[13px] text-[#CBD5E1]">{pr.repoFullName}</td>
+                    <td className="px-5 py-3.5">
                       <Badge
                         className={
                           pr.state === 'open'
-                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                            ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
                             : pr.state === 'merged'
-                              ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300'
+                              ? 'border-indigo-400/35 bg-indigo-500/12 text-indigo-200'
                               : ''
                         }
                       >
                         {pr.state}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[10px] text-slate-500">
+                    <td className="px-5 py-3.5 font-mono text-[12.5px] text-[#94A3B8]">
                       {pr.headBranch} → {pr.baseBranch}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{pr.authorLogin}</td>
-                    <td className="px-4 py-3 text-right font-mono text-slate-500">
+                    <td className="px-5 py-3.5 text-[#CBD5E1]">{pr.authorLogin}</td>
+                    <td className="px-5 py-3.5 text-right font-mono text-[12.5px] tabular-nums text-[#94A3B8]">
                       {formatRelativeTime(pr.updatedAtRemote)}
                     </td>
                   </tr>
@@ -406,31 +410,31 @@ export function GitHubPage() {
           />
         ) : (
           <Card className="overflow-x-auto p-0">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border-subtle bg-white/[0.02] text-[11px] uppercase tracking-wider text-slate-500">
+            <table className="w-full text-left text-[13.5px]">
+              <thead className="border-b border-white/[0.08] bg-white/[0.025] text-[12px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 <tr>
-                  <th className="px-4 py-3">Event</th>
-                  <th className="px-4 py-3">Delivery ID</th>
-                  <th className="px-4 py-3">Repository</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Received</th>
+                  <th className="px-5 py-3.5">Event</th>
+                  <th className="px-5 py-3.5">Delivery ID</th>
+                  <th className="px-5 py-3.5">Repository</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Received</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-subtle">
+              <tbody className="divide-y divide-white/[0.06]">
                 {webhooks.map((w) => (
-                  <tr key={w._id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-3 font-mono text-accent-cyan">
+                  <tr key={w._id} className="hover:bg-white/[0.03] transition-colors">
+                    <td className="px-5 py-3.5 font-mono text-[13px] text-sky-300">
                       {w.event}
                       {w.action ? `.${w.action}` : ''}
                     </td>
-                    <td className="px-4 py-3 font-mono text-[10px] text-slate-500">
+                    <td className="px-5 py-3.5 font-mono text-[12.5px] text-[#94A3B8]">
                       {w.deliveryId.slice(0, 12)}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">{w.repositoryFullName || '—'}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5 text-[#CBD5E1]">{w.repositoryFullName || '—'}</td>
+                    <td className="px-5 py-3.5">
                       <Badge>{w.status}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-slate-500">
+                    <td className="px-5 py-3.5 text-right font-mono text-[12.5px] tabular-nums text-[#94A3B8]">
                       {formatRelativeTime(w.receivedAt)}
                     </td>
                   </tr>
@@ -446,9 +450,9 @@ export function GitHubPage() {
 function StatusCard({ label, ok, value }) {
   return (
     <Card>
-      <p className="text-xs text-slate-400">{label}</p>
-      <p className={`mt-2 inline-flex items-center gap-1.5 text-sm font-semibold ${ok ? 'text-emerald-400' : 'text-amber-300'}`}>
-        {ok ? <CheckCircle2 className="h-4 w-4" /> : <CircleDashed className="h-4 w-4" />}
+      <p className="text-[13px] font-medium text-[#94A3B8]">{label}</p>
+      <p className={`mt-2 inline-flex items-center gap-2 text-[17px] font-semibold ${ok ? 'text-emerald-400' : 'text-amber-300'}`}>
+        {ok ? <CheckCircle2 className="h-[18px] w-[18px]" /> : <CircleDashed className="h-[18px] w-[18px]" />}
         {value}
       </p>
     </Card>

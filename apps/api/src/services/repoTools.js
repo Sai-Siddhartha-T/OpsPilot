@@ -48,8 +48,20 @@ export function resolveSafePath(workspaceDir, relativePath = '.') {
   if (typeof relativePath !== 'string') {
     throw new Error('Path must be a string');
   }
+  if (relativePath.includes('\0')) {
+    throw new Error('Null bytes are not allowed in paths');
+  }
   if (path.isAbsolute(relativePath)) {
     throw new Error('Absolute paths are not allowed');
+  }
+  let decoded = relativePath;
+  try {
+    decoded = decodeURIComponent(relativePath);
+  } catch {
+    // keep raw string if not valid percent-encoding
+  }
+  if (path.isAbsolute(decoded) || decoded.split(/[\\/]/).includes('..')) {
+    throw new Error(`Path traversal blocked: ${relativePath}`);
   }
   const base = path.resolve(workspaceDir);
   const resolved = path.resolve(base, relativePath);
@@ -63,12 +75,50 @@ export function resolveSafePath(workspaceDir, relativePath = '.') {
   return resolved;
 }
 
+/**
+ * Canonical filesystem-aware path resolver.
+ * Resolves symlinks via fs.realpath() on the workspace root and nearest existing target/ancestor,
+ * blocking symlink escapes and sensitive-file symlink targets.
+ */
+export async function resolveSafePathReal(workspaceDir, relativePath = '.') {
+  const lexical = resolveSafePath(workspaceDir, relativePath);
+  const realBase = await fs.realpath(path.resolve(workspaceDir));
+
+  let probe = lexical;
+  const missingSegments = [];
+  while (true) {
+    try {
+      const realProbe = await fs.realpath(probe);
+      const rel = path.relative(realBase, realProbe);
+      if (rel.startsWith('..') || path.isAbsolute(rel)) {
+        throw new Error(`Symlink escape blocked: ${relativePath}`);
+      }
+      const finalRel = path.join(rel, ...missingSegments.reverse()).replace(/\\/g, '/');
+      if (relativePath !== '.' && isSensitivePath(finalRel)) {
+        throw new Error(`Access to sensitive target blocked: ${relativePath}`);
+      }
+      return missingSegments.length > 0 ? path.join(realProbe, ...missingSegments) : realProbe;
+    } catch (err) {
+      if (err?.code === 'ENOENT') {
+        const parent = path.dirname(probe);
+        if (parent === probe) throw new Error(`Path escapes workspace: ${relativePath}`);
+        missingSegments.push(path.basename(probe));
+        probe = parent;
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function listFilesRecursive(dir, base, out = []) {
   if (out.length >= MAX_LIST_FILES) return out;
   const entries = await fs.readdir(dir, { withFileTypes: true });
   for (const ent of entries) {
     if (out.length >= MAX_LIST_FILES) break;
     if (IGNORED_DIRS.has(ent.name)) continue;
+    // Skip symlinks during recursive listing to avoid traversal outside workspace
+    if (ent.isSymbolicLink()) continue;
     const full = path.join(dir, ent.name);
     const rel = path.relative(base, full).replace(/\\/g, '/');
     if (ent.isDirectory()) {
@@ -114,13 +164,14 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
 
   switch (toolName) {
     case 'list_files': {
-      const target = resolveSafePath(workspaceDir, args.subDir || '.');
-      const files = await listFilesRecursive(target, path.resolve(workspaceDir));
+      const target = await resolveSafePathReal(workspaceDir, args.subDir || '.');
+      const realBase = await fs.realpath(path.resolve(workspaceDir));
+      const files = await listFilesRecursive(target, realBase);
       return { files, truncated: files.length >= MAX_LIST_FILES };
     }
 
     case 'read_file': {
-      const filePath = resolveSafePath(workspaceDir, args.filePath);
+      const filePath = await resolveSafePathReal(workspaceDir, args.filePath);
       const stat = await fs.stat(filePath);
       if (stat.size > MAX_READ_BYTES) {
         throw new Error(`File exceeds max read limit (${MAX_READ_BYTES} bytes)`);
@@ -157,14 +208,14 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
     }
 
     case 'create_file': {
-      const filePath = resolveSafePath(workspaceDir, args.filePath);
+      const filePath = await resolveSafePathReal(workspaceDir, args.filePath);
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await fs.writeFile(filePath, String(args.content ?? ''), 'utf8');
       return { created: true, filePath: args.filePath };
     }
 
     case 'edit_file': {
-      const filePath = resolveSafePath(workspaceDir, args.filePath);
+      const filePath = await resolveSafePathReal(workspaceDir, args.filePath);
       const existing = await fs.readFile(filePath, 'utf8');
       if (typeof args.target === 'string' && args.target.length > 0) {
         if (!existing.includes(args.target)) {
@@ -210,7 +261,28 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
     case 'create_commit': {
       const message = String(args.message || '').trim();
       if (!message) throw new Error('Commit message is required');
-      await runGit(workspaceDir, ['add', '-A']);
+      // Stage only explicit non-sensitive files when provided; otherwise exclude sensitive paths
+      const explicitFiles = Array.isArray(args.files) ? args.files.filter((f) => typeof f === 'string') : [];
+      if (explicitFiles.length > 0) {
+        const safeFiles = [];
+        for (const f of explicitFiles) {
+          await resolveSafePathReal(workspaceDir, f);
+          safeFiles.push(f);
+        }
+        await runGit(workspaceDir, ['add', '--', ...safeFiles]);
+      } else {
+        await runGit(workspaceDir, [
+          'add',
+          '--all',
+          '--',
+          '.',
+          ':(exclude).env*',
+          ':(exclude)*.pem',
+          ':(exclude)*.key',
+          ':(exclude)*.p12',
+          ':(exclude)*.pfx',
+        ]);
+      }
       const { stdout } = await runGit(workspaceDir, ['commit', '-m', message]);
       return { committed: true, message, output: stdout };
     }

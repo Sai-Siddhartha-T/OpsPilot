@@ -11,6 +11,18 @@ ROOT_ENV = (_PARENTS[3] / ".env") if len(_PARENTS) > 3 else (_PARENTS[-1] / ".en
 ProviderName = Literal["gemini", "openai", "anthropic", "ollama"]
 _DEFAULT_DEV_TOKEN = "dev-internal-ai-token"
 
+# Strictly live-verified Gemini 3 models + Gemini 4 Hydrogen (zero retired gemini-2.5-* models).
+# Fastest currently responding models are ordered first for snappy UX and reliable fallbacks.
+GEMINI_ALLOWED_MODELS: tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.5-flash",
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -25,7 +37,8 @@ class Settings(BaseSettings):
     default_embedding_provider: ProviderName = "gemini"
 
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_models: tuple[str, ...] = GEMINI_ALLOWED_MODELS
     gemini_live_model: str | None = None
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None

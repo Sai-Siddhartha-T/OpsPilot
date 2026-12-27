@@ -143,6 +143,7 @@ class CoderState(TypedDict, total=False):
     task_prompt: str
     base_branch: str
     llm_provider: str | None
+    llm_model: str | None
     workspace_dir: str | None
     iteration: int
     pending_tool_calls: list[dict[str, Any]]
@@ -260,6 +261,7 @@ async def planner_node(state: CoderState) -> CoderState:
 
     try:
         llm = get_llm_provider(state.get("llm_provider"))
+        requested_model = state.get("llm_model") or None
         sdk = getattr(llm, "_sdk", None)
 
         # Tool exploration turn when workspace_dir is attached & iterations remain
@@ -271,6 +273,7 @@ async def planner_node(state: CoderState) -> CoderState:
                     "Inspect the scoped repository workspace using list_files, read_file, or search_code "
                     "before proposing edits. If you already have enough context, respond without tool calls."
                 ),
+                model=requested_model,
             )
             calls = explore.get("toolCalls") or []
             if calls:
@@ -288,6 +291,7 @@ async def planner_node(state: CoderState) -> CoderState:
                 prompt=prompt,
                 response_schema=CodingPlanOutput,
                 system=system,
+                model=requested_model,
             )
             data = res["data"]
             raw_edits = data.get("proposedEdits", [])[:6]
@@ -320,7 +324,7 @@ async def planner_node(state: CoderState) -> CoderState:
             '"proposedEdits": [{"filePath": string, "action": "create"|"edit", '
             '"description": string, "language": string, "content": string}]}.'
         )
-        res = await llm.generate(prompt=json_prompt, system=system)
+        res = await llm.generate(prompt=json_prompt, system=system, model=requested_model)
         parsed = parse_plan_json(res.text)
         if parsed is not None:
             raw_edits = parsed.get("proposedEdits", [])[:6]

@@ -12,11 +12,11 @@
   <img src="https://img.shields.io/badge/AI%20Plane-Python%203.12%20%2B%20FastAPI-6366F1?style=flat-square&logo=fastapi&logoColor=white" alt="Python 3.12 + FastAPI" />
   <img src="https://img.shields.io/badge/Agents-LangGraph%20(8%20Specialists)-22D3EE?style=flat-square" alt="LangGraph 8 Agents" />
   <img src="https://img.shields.io/badge/Voice-Gemini%20Live%20v1beta-818CF8?style=flat-square&logo=google&logoColor=white" alt="Gemini Live v1beta" />
-  <img src="https://img.shields.io/badge/API%20Tests-27%2F27%20Suites%20(77%2F77)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 77/77" />
-  <img src="https://img.shields.io/badge/AI%20Tests-48%2F48%20Pytest%20%7C%20Eval%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 48/48" />
+  <img src="https://img.shields.io/badge/API%20Tests-35%2F35%20Suites%20(100%2F100)-10B981?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 100/100" />
+  <img src="https://img.shields.io/badge/AI%20Tests-54%2F54%20Pytest%20%7C%20Eval%201.0-6366F1?style=flat-square&logo=pytest&logoColor=white" alt="Pytest 54/54" />
   <img src="https://img.shields.io/badge/E2E-Playwright%205%2F5-34D399?style=flat-square&logo=playwright&logoColor=white" alt="Playwright 5/5" />
   <img src="https://img.shields.io/badge/Governance-SOC%202%20CC6.8%20%2B%20HITL-F59E0B?style=flat-square" alt="SOC 2 + HITL" />
-  <img src="https://img.shields.io/badge/Security%20Audit-305%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
+  <img src="https://img.shields.io/badge/Security%20Audit-339%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
 </p>
 
 [Architecture](#architecture-overview) · [Security Model](#security-multi-tenancy--compliance-model) · [AI & Multi-Agent Plane](#ai--multi-agent-intelligence-plane) · [JARVIS (Text + Voice)](#jarvis-autonomous-command-center-text--live-voice) · [Dev Workforce](#enterprise-autonomous-developer-workforce-soc-2-aligned) · [Quick Start](#quick-start--local-development) · [Verified Evidence](#verified-evidence-matrix)
@@ -37,9 +37,9 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 | **Unsafe autonomous mutations** | Executes writes using shared/personal tokens | Authoritative Node.js RBAC + mandatory HITL approvals with canonical SHA-256 `payloadHash` (`canonicalJson`), atomic CAS (`[200, 409]`), and pre-exec policy re-check |
 | **Cross-tenant data leakage** | Soft prompt instructions or client-supplied IDs | Server-derived `orgId`, partial unique GitHub installation index, `403` IDOR blocks, hard-fail `tenant_isolation_rate == 1.0` eval gate |
 | **Blind coding agents** | Prints unverified snippets in chat | 4-pane **Workforce IDE (`/coder`)**, bounded `planner ↔ tool_node` agent loop, deterministic **SOC 2 CC6.8** secret/path gate, empty-repo bootstrap & Draft PRs |
-| **Disconnected voice assistants** | Separate STT/TTS bolt-ons | Full-duplex **Gemini Live `v1beta`** (`AudioWorklet`, 16 kHz PCM16 in / 24 kHz out) sharing the exact same RBAC dispatcher & live query cache |
-| **Session & webhook fragility** | Non-atomic refresh tokens & silent drops | Atomic refresh rotation + reuse-detection family revocation, `E11000` webhook dedup, BullMQ retries (`rethrowOnError`), and graceful shutdown |
-| **Generic SaaS dashboards** | Flat dark rectangles & overlapping drawers | **Unblurred optical Crystal Glass Command Center**, bespoke hexagonal SVG emblem, 60fps 3D particle canvas & non-overlapping `Cmd/Ctrl+J` drawer |
+| **Disconnected voice assistants** | Separate STT/TTS bolt-ons | Full-duplex **Gemini Live `v1beta`** (`AudioWorklet`, 16 kHz PCM16 in / 24 kHz out) sharing the exact same RBAC dispatcher, **26 read + 19 autonomous action tools**, emotion/empathy awareness & live zero-refresh UI sync |
+| **Session & webhook fragility** | Non-atomic refresh tokens & silent drops | Atomic refresh rotation + single-flight frontend refresh lock, `E11000` webhook dedup, BullMQ retries, Redis Socket.IO adapter & graceful shutdown |
+| **Generic SaaS dashboards** | Flat dark rectangles & overlapping drawers | **Enterprise Obsidian UI** (modeled on Linear, Vercel, Sentry & Raycast): `16px` root scale, `12px` floor, top-edge specular cards, `32px` KPIs & non-overlapping `Cmd/Ctrl+J` drawer |
 
 ---
 
@@ -48,7 +48,7 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 - [At a Glance](#at-a-glance)
 - [Architecture Overview](#architecture-overview)
 - [HITL & Zero-Trust Execution Sequence](#hitl--zero-trust-execution-sequence)
-- [Crystal Glass Command Center & Design System](#crystal-glass-command-center--design-system)
+- [Enterprise Obsidian UI & Design System](#enterprise-obsidian-ui--design-system)
 - [Repository Structure](#repository-structure)
 - [Core Platform Capabilities](#core-platform-capabilities)
 - [AI & Multi-Agent Intelligence Plane](#ai--multi-agent-intelligence-plane)
@@ -71,14 +71,14 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 | --- | --- |
 | **Monorepo Stack** | Pure JavaScript/JSX (`packages/shared`, `apps/api`, `apps/web`) + Python 3.12 (`apps/ai-service`) |
 | **Frontend Views** | **22** registered routes (**21** page modules), lazy-loaded Vite build (**0** chunk-size warnings) |
-| **Backend API (`apps/api`)** | **16** Express domain routers · **7** Mongoose model modules · **8** core services · **4** shared utilities |
+| **Backend API (`apps/api`)** | **16+** Express domain routers · **14** centralized Mongoose model modules · Redis Socket.IO adapter · OIDC/SCIM 2.0 · Remote sandbox control plane |
 | **AI Service (`apps/ai-service`)** | **6** modular FastAPI routers · **8** LangGraph specialists + `coder_graph` · shared `MongoClient` pool |
 | **RBAC Matrix** | **7** roles × **23** granular permissions (`@opspilot/shared`) |
-| **JARVIS Agent Platform** | **45** Zod-validated, risk-classed (`R0`–`R4`) tools + **22**-route navigation bridge |
-| **LLM Providers** | Google Gemini (`gemini-2.5-flash` default in AI service; `gemini-live` `v1beta` for voice) + OpenAI / Anthropic / Ollama adapters |
-| **Automated Test Suites** | **27** Vitest API suites (**77/77** tests) · **12** pytest suites (**48/48** tests) · **2** `node --test` suites (**15/15** tests) · **3** Playwright specs (**5/5** passing) |
+| **JARVIS Agent Platform** | **26** R0 read + **19** R2 autonomous action voice tools (plus R3/R4 HITL tools) · **9** MCP JSON-RPC 2.0 tools · **22**-route navigation bridge |
+| **LLM Providers** | Google Gemini (**`gemini-3.5-flash-lite`** default + live-verified **Gemini 3 & `gemini-4-hydrogen`** fallback chain; `gemini-live-1` `v1beta` for voice) + OpenAI / Anthropic / Ollama adapters |
+| **Automated Test Suites** | **35** Vitest API suites (**100/100** baseline) · **54/54** pytest · **2** `node --test` suites (**15/15** tests) · **3** Playwright specs (**5/5** passing) |
 | **AI Evaluation Gate** | `golden_dataset_v1.json` — **`overallScore: 1.0`**, independent hard-fail **`tenant_isolation_rate == 1.0`** |
-| **Security & Repo Hygiene** | **305** tracked files passing `scripts/security-audit.js` · **41** docs in `docs/` · invariants codified in `AGENTS.md` |
+| **Security & Repo Hygiene** | **339** tracked files passing `scripts/security-audit.js` · `0` high/critical prod `npm audit` findings · invariants codified in `AGENTS.md` |
 
 ---
 
@@ -176,15 +176,14 @@ sequenceDiagram
 
 ---
 
-## Crystal Glass Command Center & Design System
+## Enterprise Obsidian UI & Design System
 
-OpsPilot delivers a bespoke, zero-WebGL, high-contrast command interface (**0** Vite chunk-size warnings):
+OpsPilot uses an **Enterprise Obsidian** dark-mode interface modeled on **Linear**, **Vercel Observability**, **Sentry**, **Raycast**, and **Resend** (**0** Vite chunk-size warnings, zero noisy background particles):
 
-- **Bespoke Brand Emblem (`OpsPilotLogo.jsx`):** Faceted hexagonal crystal frame, dashed orbital precision ring, calibration ticks, aerospace delta chevron, and glowing core beacon rendered as crisp inline SVG in the sidebar and background stage.
-- **Unblurred Optical Crystal Glass (`index.css`, `CrystalCard.jsx`):** Pure see-through panes (`backdrop-filter: none`, whisper-thin specular fill) so living background geometry stays **razor-sharp** straight through every card — shining ice-blue beveled edges, zero-re-render cursor-tracked `--mouse-x`/`--mouse-y` gleam, diagonal hover sheen, and semantic status edge tones (`crimson`, `emerald`, `amber`).
-- **60fps HiDPI 3D Particle Sculpture (`CrystalBackdrop.jsx`):** ~1,200-particle Fibonacci neural shell with harmonic breathing wave, ~340-particle trailing dispersion plume, prismatic rainbow caustic arc, obsidian-indigo architectural grid with damped cursor parallax, and a giant movable 3D-tilting OpsPilot emblem floating behind secondary routes (automatically hidden on `/` to preserve the centered `JarvisIntelligenceCore` hero stage). Honors `prefers-reduced-motion: reduce`.
-- **High-Contrast Typography & Layout:** Global `17px` root scale, pure `#FFFFFF` primary ink, `Inter` + `Space Grotesk` + `JetBrains Mono` (`tabular-nums`), and tight sidebar spacing exposing all 6 navigation groups without clipping.
-- **Workforce IDE (`/coder`):** 4-pane Cursor/VS Code/Antigravity-style workspace with `layoutId="editor-tab"` spring transitions, Explorer file tree, live Sessions rail, code viewer with Copy & line counts, Terminal/Trace/Plan/SOC 2 drawer, and copy-on-click branch & SHA-256 chips.
+- **Layered Obsidian Surface Elevation (`index.css`, `CrystalCard.jsx`, `CrystalBackdrop.jsx`):** Deep `#090B10` canvas with whisper-soft static radial crown washes, `#0C0F16` frosted sidebar/header, vertical-gradient cards with crisp hairline borders and `inset 0 1px 0` top-edge specular glints, and subtle crimson/amber semantic status tinting only where active incidents or approvals warrant attention.
+- **High-Clarity Typography Scale:** Full `16px` root scale (native Tailwind `rem` sizing), a hard **`12px` minimum text floor** (`0` `9px–11.5px` micro-text hits across all 9 core files), `Inter` + `JetBrains Mono` (`tabular-nums`), `32px` KPI numerals with monochrome icon badges, `118px` `TelemetryGauge` instruments, and aligned card footers.
+- **Bespoke Brand Emblem & Shell (`OpsPilotLogo.jsx`, `AppShell.jsx`):** Inline SVG hexagonal emblem, `248px` sidebar with elevated active pill indicator and smooth bottom fade mask above the profile card, `⌘K` search trigger, green `Live` Socket.IO pill, and `Cache-Control: no-cache, must-revalidate` on `/` (via Nginx) so rebuilds always load fresh bundles.
+- **Workforce IDE (`/coder`):** 4-pane Cursor/VS Code/Antigravity-style workspace with Explorer file tree, live Sessions rail, code viewer with Copy & line counts, Terminal/Trace/Plan/SOC 2 drawer, **Gemini Model** picker (`gemini-3.5-flash-lite` default + Gemini 3 & `gemini-4-hydrogen`), `?session=<id>` auto-focus, and an unclipped bottom status bar.
 
 ---
 
@@ -261,7 +260,7 @@ OpsPilot/
 | **SRE, Incidents & Releases** | `/incidents`, `/services`, `/releases`, `/api/v1/sre/*` | Service catalog, SLOs, alert deduplication, proactive SRE triage, Prometheus `/metrics`, release lifecycle |
 | **Workflow Automation Studio** | `/workflows`, `/api/v1/workflows/*` | Visual node graph with durable human-approval pause/resume gates |
 | **Predictive Intelligence (ML)** | `/predictions`, `/analytics` | None-safe OLS sprint forecast with LOOCV & Student's `t`, z-score workload imbalance (`<4` team ratio guard), defect clustering, release risk scoring |
-| **Enterprise & Security** | `/security`, `/team`, `/audit`, `/enterprise`, `/status` | 7-role RBAC, Zod-validated governance policies, scoped API keys (expiry + `lastUsedAt` + anti-escalation), immutable audit log (`@tanstack/react-table`), SSRF guards, MCP JSON-RPC 2.0 (`/api/v1/mcp`) |
+| **Enterprise & Security** | `/security`, `/team`, `/audit`, `/enterprise`, `/status` | 7-role RBAC, OIDC SSO (PKCE/RS256/`email_verified` guard) & SCIM 2.0 Users/Groups lifecycle with org-scoped deprovisioning, Zod-validated governance policies, scoped API keys, immutable audit log, SSRF guards, **9-tool MCP JSON-RPC 2.0 server** (`/api/v1/mcp`) |
 
 ---
 
@@ -269,7 +268,7 @@ OpsPilot/
 
 All **20 core files** in `apps/ai-service` have been hardened for production reliability, streaming fidelity, and strict multi-tenant safety:
 
-- **True Token Streaming & Resilience (`providers/factory.py`, `gemini_sdk.py`):** Native `stream()` across Gemini, OpenAI, Anthropic, and Ollama with pooled `httpx.AsyncClient`, jittered retries (including pre-first-token stream retries on `429`/`503`), cached `GeminiProvider`, portable `generate_structured()`, API key passed via `x-goog-api-key` header (never in URL query strings), batched `embed()` (`<=100` chunks with count verification), `model_validate_json()`, and full usage metadata.
+- **True Token Streaming & Gemini 3 / 4 Hydrogen Resilience (`config.py`, `providers/factory.py`, `gemini_sdk.py`):** Native `stream()` across Gemini, OpenAI, Anthropic, and Ollama with pooled `httpx.AsyncClient`, jittered retries, cached `GeminiProvider`, portable `generate_structured()`, API key passed via `x-goog-api-key` header, batched `embed()` (`<=100` chunks), and strict **`GEMINI_ALLOWED_MODELS`** (`gemini-3.5-flash-lite` default + `gemini-3-flash-preview`, `gemini-3.1-flash-lite-preview`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`) with automatic `404`/`429`/`5xx` model fallback (zero retired `gemini-2.5-*` models).
 - **Intelligent Multi-Agent Graph (`agents/graph.py`):** Combines word-boundary regexes + `classify_agent_async` structured routing (eliminating substring false positives like `"pr"` in `"improve"`), paraphrased HITL detection with explanatory-prefix guards (preventing false alarms on how-to questions), a **`synthesizer_node`** reconciling multi-specialist collaborative outputs, and cross-org validation on `/resume`.
 - **Non-Blocking Persistence & Durability:**
   - `app/db.py` consolidates MongoDB connections into one shared pool cleanly closed during FastAPI lifespan shutdown.
@@ -285,12 +284,14 @@ All **20 core files** in `apps/ai-service` have been hardened for production rel
 
 Toggle anywhere via **`Cmd/Ctrl+J`** (`Cmd/Ctrl+K` remains dedicated to the Command Palette). Desktop `AppShell` syncs `--jarvis-offset` with drawer width so JARVIS **never overlaps workspace content**.
 
-- **Unified Governed Tool Registry (`45` tools):**
-  - **`R0` Reads:** Projects, work items, sprints, incidents, releases, GitHub repos/PRs, overview metrics, coding sessions.
-  - **`R1` Navigation:** `nav.open_route` validates against all 22 registered routes (blocking XSS, open redirects, and path traversal).
-  - **`R2` Direct Reversible Writes:** `workspace.create`, `project.create`, `sprint.create`, `workitem.create_direct`, `workitem.update_status`, `incident.create`, `release.create`, `team.create`, and **`coder.launch_session`**.
-  - **`R3`/`R4` HITL-Gated Consequential Actions:** `github.create_pull_request`, `project.delete`, RBAC/credential changes always pause at `pending_approval`.
-- **Single-Prompt Autonomous Workflow:** Issuing *"go to dev workforce section and launch a new coding session to create a simple javascript html welcome banner page and PR to Sai-Siddharth-T/demo"* navigates to `/coder`, fuzzy-matches the connected repository, generates files, passes SOC 2 CC6.8, and queues the HITL Draft PR approval with live TanStack Query invalidation.
+- **Full Autonomous 22-Section Governed Tool Registry (Voice + Text + MCP):**
+  - **`R0` Reads (26 voice tools):** Projects, work items, sprints, incidents, services, alerts, workflows, releases, security findings, analytics, ML forecast readiness, GitHub repos/PRs/commits/webhooks/README, agent runs, coding sessions, approvals, team members, audit logs, system status, **`trace.list`**, and regex-escaped **`brain.search`**.
+  - **`R1` Navigation:** `nav.open_route` validates against all 22 registered routes in exact sidebar order (`/coder` directly below `/github`), with explicit `Dev Workforce (/coder)` vs `Team & RBAC (/team)` disambiguation and longest-first word-boundary aliases (`navigationRegistry.js`).
+  - **`R2` Direct Reversible Writes (19 voice tools):** `workspace.create`, `project.create`, `sprint.create`, `sprint.update`, `workitem.create_direct`, `workitem.update`, `workitem.update_status`, `incident.create` (case-insensitive `sev1`–`sev4` normalization), `incident.update`, `release.create`, `release.update`, `security.create_finding`, `security.update_finding`, `service.create`, `service.update`, `team.create`, `github.sync_now`, `agents.dispatch_run`, and **`coder.launch_session`**.
+  - **`R3`/`R4` HITL-Gated Consequential Actions:** `github.create_pr`, `github.create_comment`, `release.rollback`, `sprint.bulk_reassign`, `incident.remediation_proposal`, and `project.delete` always pause at `pending_approval` with `24h` TTL and canonical `payloadHash`.
+- **Zero-Refresh Real-Time Sync (`SOCKET_EVENTS.ENTITY_MUTATED`):** Every R2 write broadcasts `entity:mutated` (plus legacy entity events) from `toolDispatcher.js` to `org:${orgId}`. `useRealtimeEvents.js`, `JarvisVoicePanel.jsx`, and `useJarvisStream.js` invalidate the exact TanStack Query keys across all 22 modules, auto-select `activeProjectId` on project/workitem/sprint mutations, and key `JarvisDrawer` resets strictly on `orgId` so replies are never wiped mid-turn.
+- **Emotion Intelligence, General World Q&A & Guardrails (`prompts/voice.py`):** Adapts tone warmly to user urgency/frustration/wins, answers general world/coding/science questions freely while remaining strictly tool-grounded on all internal OpsPilot org facts, and blocks prompt-injection / secret-exfiltration attempts (plus recursive secret redaction in `toolDispatcher.js`).
+- **Single-Prompt Dev Workforce Launch (`coder_launch_session`):** Voice and text commands launch real coding sessions against connected repos using the Gemini 3 / `gemini-4-hydrogen` allowlist, run SOC 2 CC6.8 (logging honest `warning` when 0 files are returned), auto-navigate to `/coder?session=<id>`, and gate PR creation via HITL.
 - **Full-Duplex Gemini Live Voice:** Single-use `v1beta` ephemeral tokens via `POST /api/v1/voice/token` (permanent API key never reaches browser), `AudioWorklet` 16 kHz PCM16 capture, 24 kHz PCM16 playback scheduler with barge-in flushing & bounded reconnect, enum-constrained tool schemas (`prompts/voice.py`), shared `useJarvisStore` transcript deduplication, and RBAC-enforced `POST /api/v1/voice/tool-call`.
 - **Evidence-Backed Repository Report (`wantsRepoReport`):** Executes `github.inspect_repository`, `ops.analyze_risks`, and `coder.list_sessions` in parallel to return live commits, PRs, coding sessions, incidents, and `_Evidence:_` provenance citations.
 
@@ -434,27 +435,24 @@ npm run webhook:test
 | Gate | Status | Verified Evidence |
 | --- | --- | --- |
 | **API Lint** | ✅ Pass | `npm run lint -w @opspilot/api` exit `0` |
-| **Backend API Tests (Vitest)** | ✅ Pass | **`27/27` suites · `77/77` tests** (`26/26` existing `69/69` in `21.27s` + [remediation.p0p1.test.js](apps/api/src/remediation.p0p1.test.js) `8/8` in `6.61s`) |
-| **Python AI Service (pytest)** | ✅ Pass | **`48/48` tests** across `12` suites (incl. `test_ai_upgrades.py` `12/12`, `test_hardening_20files.py` `10/10`, checkpoint restart & HITL resume) |
+| **Backend API Tests (Vitest)** | ✅ Pass | **`35/35` suites · `100/100` tests** baseline; latest targeted **`7/7` suites (`23/23` tests)** covering `voice`, `mcp`, `jarvis.*`, `security.stage5`, `coder.policy` |
+| **Python AI Service (pytest)** | ✅ Pass | **`54/54` tests** passing (incl. `test_gemini_models.py`, `test_voice_token.py`, `test_config_production.py`, `test_ai_upgrades.py`, `test_hardening_20files.py`) |
 | **AI Evaluation CI Gate** | ✅ Pass | `run_evals.py --fail-below 0.9` — **`overallScore: 1.0`** (`tenant_isolation_rate == 1.0` hard-fail enforced) |
-| **Secret & Tracked File Audit** | ✅ Pass | `node scripts/security-audit.js` — **`305` tracked files clean**, zero secret literals |
-| **Frontend Unit Tests & Build** | ✅ Pass | **`15/15`** `node --test` passing; `npm run build:web` clean (`3701` modules, `20.26s`, **`0` chunk-size warnings**, `index-CHPXEX6V.js` `396.51 kB` / `118.63 kB` gzip) |
-| **Playwright Chromium E2E** | ✅ Pass | `e2e/jarvis-hitl.spec.js` **`5/5` passing** (`56.9s`: auth, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
-| **Crystal Glass UI (Live Chrome)** | ✅ Pass | Verified across `/`, `/coder`, `/workflows`, and `/github` — **`0` console errors**, unblurred see-through glass & movable 3D emblem |
+| **Secret & Tracked File Audit** | ✅ Pass | `node scripts/security-audit.js` — **`339` tracked files clean**, zero secret literals |
+| **Frontend Unit Tests & Build** | ✅ Pass | **`15/15`** `node --test` passing; `npm run build:web` clean (`3701` modules, **`0` chunk-size warnings**) |
+| **Playwright Chromium E2E** | ✅ Pass | `e2e/jarvis-hitl.spec.js` **`5/5` passing** (auth, `Ctrl+J` HITL stream/diff/approve/reject, dual-browser Socket.IO sync + HTTP `409`, RBAC `403`, reconnect) |
+| **Enterprise Obsidian UI & Live Zero-Refresh E2E** | ✅ Pass | Verified live in Chrome — **`0` console errors**, **`0` HTTP ≥ 400 errors** across 101 requests; `Jarvis Live QA` + `JARV-1` rendered dynamically with zero refresh; all 12 sidebar routes clean; `/coder` footer & `/board` selector unclipped |
 | **Live GitHub Webhook E2E (Smee)** | ✅ Pass | Genuine `push` SHA `847f96cad47e73602496cfcfdebb2064b9718bf5` & PR #3 `opened`/`closed`/`merged` persisted under org `6b2ec78395f2da70873f3371` |
-| **Live JARVIS → Dev Workforce → PRs** | ✅ Pass | Single-prompt navigation, codegen, SOC 2 CC6.8 gate, empty-repo bootstrap & Draft PRs: [`Sai-Siddhartha-T/Demo#1`](https://github.com/Sai-Siddhartha-T/Demo/pull/1) & [`#2`](https://github.com/Sai-Siddhartha-T/Demo/pull/2) |
-| **Gemini Live Voice (Browser)** | ✅ Pass | Constrained `v1beta` ephemeral token, HTTP `101` WebSocket, live PCM16 audio & deduplicated transcripts |
-| **Live Docker Rebuild (Latest P0/P1)** | ⏳ Pending | Automated suites pass; container rebuild & smoke verification pending Docker Desktop engine startup |
+| **Live JARVIS → Dev Workforce → PRs** | ✅ Pass | Live `/v1/coder/plan` C++ test generated `add_numbers.cpp` + `README.md` via `gemini-3.5-flash-lite`; Draft PRs: [`Sai-Siddhartha-T/Demo#1`](https://github.com/Sai-Siddhartha-T/Demo/pull/1) & [`#2`](https://github.com/Sai-Siddhartha-T/Demo/pull/2) |
+| **Gemini Live Voice (Browser)** | ✅ Pass | Constrained `v1beta` ephemeral token (`26` read + `19` action tools, `models/gemini-live-1`), HTTP `101` WebSocket, live PCM16 audio & manual voice command verification |
+| **Live Docker Compose Stack** | ✅ Pass | All 5 containers **`healthy`** (`opspilot-ai-service`, `opspilot-api`, `opspilot-web`, `opspilot-redis`, `opspilot-prometheus`); `socketAdapter: "redis"`, `/var/run/docker.sock` unmounted |
 
 ---
 
 ## Honest Limitations & Roadmap
 
-- **Latest Container Smoke Verification:** P0/P1 and AI-service hardening edits are verified by automated suites and production web build; rebuilding and smoke-testing Docker containers requires starting Docker Desktop.
-- **Host Docker Socket in Containerized API:** By security design, `opspilot-api` does not mount `/var/run/docker.sock`. In Docker Compose, Dev Workforce executes in `policy-only` mode (full SOC 2 CC6.8 gate + GitHub App PR execution). Roadmap: dedicated remote rootless sandbox runner (Firecracker / gVisor).
-- **Production Public HTTPS Webhook Endpoint:** Live delivery is verified via Smee (`scripts/webhook-tunnel.js`). Production deployment requires a permanent TLS-terminated HTTPS endpoint configured in the GitHub App.
-- **Structural Follow-Ups (Deferred P2/P3):** Extract `AIActionRequest`/`AgentRun` into `apps/api/src/models/ai.js` and enterprise models into `apps/api/src/models/enterprise.js`; add Redis Socket.IO adapter for horizontal multi-replica scaling; wire full SSO/SCIM backend enforcement.
-- **TypeScript Migration:** Deliberately deferred for `packages/shared`, `apps/api`, and `apps/web` to preserve zero-build shared contracts (see [docs/TYPESCRIPT_MIGRATION.md](docs/TYPESCRIPT_MIGRATION.md)).
+- **Production External Infrastructure (M1 / M4 / M5):** While local code, contracts, and tests are complete and healthy in Docker Compose, production cutover still requires: (1) cloud/VM host, DNS & TLS certs for `infra/docker/docker-compose.prod.yml` (M1), (2) live OIDC IdP credentials (`OIDC_*`) in production env (M4), and (3) dedicated Linux gVisor / Firecracker worker nodes for remote sandbox execution (M5; `opspilot-api` stays safely in `policy-only` mode with `/var/run/docker.sock` unmounted).
+- **TypeScript Declaration Layer (M6):** Pure JS/JSX runtime is preserved for zero-build shared contracts, with gradual TypeScript declarations added via `tsconfig.base.json`, `jsconfig.json`, `packages/shared/types/index.d.ts`, `apps/api/types/services.d.ts`, and `apps/web/types/jarvis.d.ts` (see [docs/TYPESCRIPT_MIGRATION.md](docs/TYPESCRIPT_MIGRATION.md)).
 
 ---
 

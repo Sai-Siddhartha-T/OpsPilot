@@ -19,7 +19,7 @@ export function TeamPage() {
 
       {members.length === 0 ? (<EmptyState icon={<Users className="h-5 w-5"/>} title="No members loaded" description="Organization memberships will appear here."/>) : (<Card className="overflow-x-auto p-0">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle bg-white/[0.02] text-[11px] uppercase tracking-wider text-slate-500">
+            <thead className="border-b border-border-subtle bg-white/[0.02] text-[12px] uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3">Member</th>
                 <th className="px-4 py-3">Role</th>
@@ -31,7 +31,7 @@ export function TeamPage() {
               {members.map((m) => (<tr key={m._id} className="hover:bg-white/[0.02]">
                   <td className="px-4 py-3">
                     <p className="font-medium text-slate-100">{m.userId?.name}</p>
-                    <p className="text-[11px] text-slate-500">{m.userId?.email}</p>
+                    <p className="text-[12px] text-slate-500">{m.userId?.email}</p>
                   </td>
                   <td className="px-4 py-3">
                     <Badge className="font-mono uppercase border-accent-indigo/30 bg-accent-indigo/10 text-indigo-200">
@@ -69,7 +69,7 @@ export function AuditPage() {
 
       {error ? (<EmptyState icon={<ShieldCheck className="h-5 w-5"/>} title="Permission required" description="Viewing audit logs requires the audit:read permission (owner, admin, engineering_manager, or security)."/>) : logs.length === 0 ? (<EmptyState icon={<ShieldCheck className="h-5 w-5"/>} title="No audit events yet" description="Actions performed within your organization will be recorded here."/>) : (<Card className="overflow-x-auto p-0">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle bg-white/[0.02] text-[11px] uppercase tracking-wider text-slate-500">
+            <thead className="border-b border-border-subtle bg-white/[0.02] text-[12px] uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3">Action</th>
                 <th className="px-4 py-3">Actor</th>
@@ -81,7 +81,7 @@ export function AuditPage() {
             <tbody className="divide-y divide-border-subtle">
               {logs.map((log) => (<tr key={log._id} className="hover:bg-white/[0.02]">
                   <td className="px-4 py-3">
-                    <Badge className="font-mono text-[10px]">{log.action}</Badge>
+                    <Badge className="font-mono text-[12px]">{log.action}</Badge>
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-400">
                     {log.actorType}:{log.actorId.slice(-6)}
@@ -90,7 +90,7 @@ export function AuditPage() {
                     {log.resourceType}{' '}
                     <span className="font-mono text-slate-500">{log.resourceId.slice(-6)}</span>
                   </td>
-                  <td className="px-4 py-3 font-mono text-[10px] text-slate-500">
+                  <td className="px-4 py-3 font-mono text-[12px] text-slate-500">
                     {log.traceId?.slice(0, 8) ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-slate-500">

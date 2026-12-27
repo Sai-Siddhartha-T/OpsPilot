@@ -44,7 +44,7 @@ export function ApprovalsPage() {
                   </Badge>
                   <span className="truncate max-w-md text-slate-200">{run.prompt}</span>
                 </div>
-                <span className="font-mono text-[10px] text-slate-500">
+                <span className="font-mono text-[12px] text-slate-500">
                   {formatRelativeTime(run.createdAt)}
                 </span>
               </div>

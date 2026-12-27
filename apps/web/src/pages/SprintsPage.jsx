@@ -85,7 +85,7 @@ export function SprintsPage() {
                 </div>
 
                 <div>
-                  <div className="mb-1.5 flex justify-between font-mono text-[11px] text-slate-400">
+                  <div className="mb-1.5 flex justify-between font-mono text-[12px] text-slate-400">
                     <span>
                       {doneCount} / {sprintItems.length} items completed
                     </span>

@@ -57,7 +57,7 @@ export function PredictionsPage() {
                     {data.sprintForecast.confidenceInterval.high})
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-3 font-mono text-[11px] text-slate-400">
+                <div className="flex flex-wrap gap-3 font-mono text-[12px] text-slate-400">
                   <span>MAE: {data.sprintForecast.metrics.mae}</span>
                   <span>RMSE: {data.sprintForecast.metrics.rmse}</span>
                   <span>n={data.sprintForecast.sampleCount} sprints</span>
@@ -139,7 +139,7 @@ export function PredictionsPage() {
               <div className="space-y-2">
                 {data.defectPatterns.topLabels.map((l) => (
                   <div key={l.label} className="flex items-center justify-between text-xs">
-                    <Badge className="font-mono text-[10px]">{l.label}</Badge>
+                    <Badge className="font-mono text-[12px]">{l.label}</Badge>
                     <span className="font-mono text-slate-300">{l.count} bugs</span>
                   </div>
                 ))}
@@ -159,8 +159,8 @@ function StatusBadge({ status }) {
     <Badge
       className={
         status === 'ok'
-          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 font-mono text-[10px]'
-          : 'border-amber-500/30 bg-amber-500/10 text-amber-300 font-mono text-[10px]'
+          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 font-mono text-[12px]'
+          : 'border-amber-500/30 bg-amber-500/10 text-amber-300 font-mono text-[12px]'
       }
     >
       {status === 'ok' ? 'validated' : 'insufficient_data'}

@@ -11,8 +11,10 @@ import {
   cancelSandboxJob,
   enqueueSandboxJob,
   sanitizeSandboxOutput,
+  signSandboxPayload,
   verifySandboxSignature,
 } from '../services/sandboxQueue.js';
+import { canonicalJson } from '../utils/hash.js';
 import { Errors } from '../utils/errors.js';
 import { hashToken } from '../utils/jwt.js';
 
@@ -31,37 +33,55 @@ const createJobSchema = z.object({
 });
 
 const completeJobSchema = z.object({
+  leaseId: z.string().min(8).max(128),
+  nonce: z.string().min(8).max(128),
+  manifestHash: z.string().length(64),
+  outputHash: z.string().length(64),
   exitCode: z.number().int().min(-1).max(255),
   output: z.string().max(500_000).default(''),
   status: z.enum(['succeeded', 'failed', 'timed_out']).optional(),
-  signature: z.string().min(16).max(256),
+  executedAt: z.string().min(10).max(64),
+  completionSignature: z.string().min(32).max(256),
 });
 
 function getSandboxSigningSecret() {
-  // Derive isolated signing key from dedicated env var when configured, else domain-separated AI token
   const base = process.env.SANDBOX_SIGNING_SECRET || env.AI_SERVICE_TOKEN;
   return crypto.createHash('sha256').update(`opspilot-sandbox:${base}`).digest('hex');
+}
+
+export function computeSha256Hex(value) {
+  return crypto.createHash('sha256').update(String(value ?? '')).digest('hex');
+}
+
+export function signCompletionEnvelope(envelope, completionKeyHex) {
+  return signSandboxPayload(envelope, completionKeyHex);
 }
 
 export async function registerSandboxWorker({
   workerId,
   name,
   isolationRuntime,
+  isolationVerified = false,
+  attestationStatus = 'unverified',
   capabilities = ['inspect', 'test', 'build', 'lint', 'static_analysis', 'diff'],
   maxConcurrency = 2,
 }) {
   const rawToken = `sbxw_${crypto.randomBytes(24).toString('base64url')}`;
+  const completionKeyHex = crypto.randomBytes(32).toString('hex');
   const worker = await SandboxWorker.create({
     workerId,
     name,
     isolationRuntime,
+    isolationVerified,
+    attestationStatus,
     capabilities,
     maxConcurrency,
     tokenHash: hashToken(rawToken),
+    completionKeyHex,
     status: 'online',
     lastHeartbeatAt: new Date(),
   });
-  return { worker, rawToken };
+  return { worker, rawToken, completionKeyHex };
 }
 
 async function requireWorkerAuth(req, _res, next) {
@@ -70,7 +90,9 @@ async function requireWorkerAuth(req, _res, next) {
     if (!raw.startsWith('sbxw_')) {
       throw Errors.unauthorized('Missing or malformed worker token');
     }
-    const worker = await SandboxWorker.findOne({ tokenHash: hashToken(raw) }).lean();
+    const worker = await SandboxWorker.findOne({ tokenHash: hashToken(raw) })
+      .select('+completionKeyHex')
+      .lean();
     if (!worker || worker.status === 'offline') {
       throw Errors.unauthorized('Invalid or offline sandbox worker token');
     }
@@ -83,7 +105,7 @@ async function requireWorkerAuth(req, _res, next) {
 
 export const sandboxRouter = Router();
 
-// --- Worker Control-Plane Endpoints (Isolated Worker Token Auth) ---
+// --- Worker Control-Plane Endpoints (Isolated Worker Token + Lease + Signed Envelope) ---
 sandboxRouter.post('/worker/heartbeat', requireWorkerAuth, async (req, res, next) => {
   try {
     const activeJobs = Math.max(Number(req.body?.activeJobs) || 0, 0);
@@ -92,7 +114,7 @@ sandboxRouter.post('/worker/heartbeat', requireWorkerAuth, async (req, res, next
       { $set: { lastHeartbeatAt: new Date(), activeJobs } },
       { returnDocument: 'after' }
     )
-      .select('-tokenHash')
+      .select('-tokenHash -completionKeyHex')
       .lean();
     res.json({ data: updated });
   } catch (err) {
@@ -103,30 +125,73 @@ sandboxRouter.post('/worker/heartbeat', requireWorkerAuth, async (req, res, next
 sandboxRouter.post('/worker/claim', requireWorkerAuth, async (req, res, next) => {
   try {
     const now = new Date();
-    const job = await SandboxJob.findOneAndUpdate(
+    // Server-side concurrency enforcement (never trust worker-reported activeJobs)
+    const activeCount = await SandboxJob.countDocuments({
+      assignedWorkerId: req.sandboxWorker.workerId,
+      status: { $in: ['dispatched', 'running'] },
+      leaseExpiresAt: { $gt: now },
+    });
+    if (activeCount >= req.sandboxWorker.maxConcurrency) {
+      res.status(429).json({
+        error: {
+          code: 'WORKER_AT_CAPACITY',
+          message: `Worker ${req.sandboxWorker.workerId} reached maxConcurrency=${req.sandboxWorker.maxConcurrency}`,
+        },
+      });
+      return;
+    }
+
+    const leaseId = crypto.randomUUID();
+    const completionNonce = crypto.randomBytes(16).toString('hex');
+    const candidate = await SandboxJob.findOneAndUpdate(
       {
         status: 'queued',
         expiresAt: { $gt: now },
+        cancelRequestedAt: null,
         command: { $in: req.sandboxWorker.capabilities || [] },
       },
-      { $set: { status: 'dispatched' } },
+      {
+        $set: {
+          status: 'dispatched',
+          assignedWorkerId: req.sandboxWorker.workerId,
+          leaseId,
+          completionNonce,
+        },
+      },
       { sort: { createdAt: 1 }, returnDocument: 'after' }
-    ).lean();
-    if (!job) {
+    );
+    if (!candidate) {
       res.status(204).end();
       return;
     }
+
+    const leaseMs = Math.min(Math.max((candidate.limits?.timeoutSeconds || 120) * 1000, 10_000), 600_000);
+    const manifestPayload = {
+      orgId: String(candidate.orgId),
+      correlationId: candidate.correlationId,
+      repoFullName: candidate.repoFullName,
+      command: candidate.command,
+      limits: candidate.limits,
+    };
+    candidate.leaseExpiresAt = new Date(now.getTime() + leaseMs);
+    candidate.manifestHash = computeSha256Hex(canonicalJson(manifestPayload));
+    await candidate.save();
+
     await writeAuditLog({
-      orgId: job.orgId,
+      orgId: candidate.orgId,
       actorType: 'system',
       actorId: req.sandboxWorker.workerId,
       action: 'sandbox.job.dispatched',
       resourceType: 'sandbox_job',
-      resourceId: String(job._id),
-      traceId: job.correlationId,
-      metadata: { isolationRuntime: req.sandboxWorker.isolationRuntime },
+      resourceId: String(candidate._id),
+      traceId: candidate.correlationId,
+      metadata: {
+        leaseId,
+        isolationRuntime: req.sandboxWorker.isolationRuntime,
+        attestationStatus: req.sandboxWorker.attestationStatus,
+      },
     });
-    res.json({ data: job });
+    res.json({ data: candidate });
   } catch (err) {
     next(err);
   }
@@ -137,39 +202,78 @@ sandboxRouter.post('/worker/jobs/:id/complete', requireWorkerAuth, async (req, r
     if (!mongoose.isValidObjectId(req.params.id)) throw Errors.badRequest('Invalid job ID');
     const parsed = completeJobSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      throw Errors.badRequest('Invalid job completion payload', parsed.error.flatten().fieldErrors);
+      throw Errors.badRequest('Invalid completion envelope', parsed.error.flatten().fieldErrors);
     }
 
-    const job = await SandboxJob.findOne({
-      _id: req.params.id,
-      status: { $in: ['dispatched', 'running'] },
-    }).lean();
-    if (!job) throw Errors.notFound('Active dispatched sandbox job');
+    const now = new Date();
+    const job = await SandboxJob.findOne({ _id: req.params.id }).lean();
+    if (!job) throw Errors.notFound('Sandbox job');
+    if (job.status === 'cancelled' || job.cancelRequestedAt) {
+      throw Errors.conflict('Sandbox job was cancelled and cannot accept completion');
+    }
+    if (!['dispatched', 'running'].includes(job.status)) {
+      throw Errors.conflict(`Sandbox job is already in terminal state "${job.status}"`);
+    }
+    // Strict ownership + lease + nonce checks
+    if (job.assignedWorkerId !== req.sandboxWorker.workerId) {
+      throw Errors.forbidden('Job is assigned to a different sandbox worker');
+    }
+    if (!job.leaseId || job.leaseId !== parsed.data.leaseId) {
+      throw Errors.unauthorized('Invalid sandbox job lease ID');
+    }
+    if (!job.leaseExpiresAt || new Date(job.leaseExpiresAt).getTime() <= now.getTime()) {
+      throw Errors.unauthorized('Sandbox job lease has expired');
+    }
+    if (!job.completionNonce || job.completionNonce !== parsed.data.nonce) {
+      throw Errors.unauthorized('Invalid or replayed sandbox completion nonce');
+    }
+    if (job.manifestHash !== parsed.data.manifestHash) {
+      throw Errors.unauthorized('Manifest hash mismatch');
+    }
 
-    const signingSecret = getSandboxSigningSecret();
-    const expectedPayload = {
-      orgId: String(job.orgId),
-      correlationId: job.correlationId,
-      repoFullName: job.repoFullName,
-      command: job.command,
-      limits: job.limits,
-    };
-    if (!verifySandboxSignature(expectedPayload, parsed.data.signature, signingSecret)) {
-      throw Errors.unauthorized('Invalid sandbox job handoff signature');
+    // Reject forged/modified output via SHA-256 outputHash binding
+    const computedOutputHash = computeSha256Hex(parsed.data.output);
+    if (computedOutputHash !== parsed.data.outputHash) {
+      throw Errors.unauthorized('Output hash mismatch');
     }
 
     const nextStatus =
       parsed.data.status || (parsed.data.exitCode === 0 ? 'succeeded' : 'failed');
-    const sanitized = sanitizeSandboxOutput(parsed.data.output);
 
+    // Verify signed completion envelope against the REGISTERED WORKER's own key
+    // (returning the original manifest payloadSignature is strictly rejected).
+    const envelope = {
+      jobId: String(job._id),
+      workerId: req.sandboxWorker.workerId,
+      leaseId: parsed.data.leaseId,
+      manifestHash: parsed.data.manifestHash,
+      outputHash: parsed.data.outputHash,
+      exitCode: parsed.data.exitCode,
+      status: nextStatus,
+      executedAt: parsed.data.executedAt,
+      nonce: parsed.data.nonce,
+    };
+    if (!verifySandboxSignature(envelope, parsed.data.completionSignature, req.sandboxWorker.completionKeyHex)) {
+      throw Errors.unauthorized('Invalid worker completion envelope signature');
+    }
+
+    const sanitized = sanitizeSandboxOutput(parsed.data.output);
     const updated = await SandboxJob.findOneAndUpdate(
-      { _id: job._id, status: { $in: ['dispatched', 'running'] } },
+      {
+        _id: job._id,
+        assignedWorkerId: req.sandboxWorker.workerId,
+        leaseId: parsed.data.leaseId,
+        completionNonce: parsed.data.nonce,
+        status: { $in: ['dispatched', 'running'] },
+      },
       {
         $set: {
           status: nextStatus,
           exitCode: parsed.data.exitCode,
+          outputHash: computedOutputHash,
           sanitizedOutput: sanitized,
-          completedAt: new Date(),
+          completionNonce: null, // single-use nonce consumed
+          completedAt: now,
         },
       },
       { returnDocument: 'after' }
@@ -184,7 +288,12 @@ sandboxRouter.post('/worker/jobs/:id/complete', requireWorkerAuth, async (req, r
       resourceType: 'sandbox_job',
       resourceId: String(job._id),
       traceId: job.correlationId,
-      metadata: { exitCode: parsed.data.exitCode, isolationRuntime: req.sandboxWorker.isolationRuntime },
+      metadata: {
+        leaseId: parsed.data.leaseId,
+        exitCode: parsed.data.exitCode,
+        outputHash: computedOutputHash,
+        isolationRuntime: req.sandboxWorker.isolationRuntime,
+      },
     });
     res.json({ data: updated });
   } catch (err) {
@@ -197,11 +306,24 @@ sandboxRouter.use(requireAuth, requireTenant);
 
 sandboxRouter.get('/workers', requirePermission('org:read'), async (_req, res, next) => {
   try {
-    const workers = await SandboxWorker.find({}).select('-tokenHash').sort({ lastHeartbeatAt: -1 }).lean();
+    const workers = await SandboxWorker.find({})
+      .select('workerId name isolationRuntime isolationVerified attestationStatus status maxConcurrency lastHeartbeatAt')
+      .sort({ lastHeartbeatAt: -1 })
+      .lean();
+    const hasVerifiedIsolated = workers.some(
+      (w) => w.status === 'online' && w.isolationVerified === true && w.attestationStatus === 'verified'
+    );
     res.json({
       data: {
-        executionMode: workers.some((w) => w.status === 'online') ? 'remote-isolated' : 'policy-only',
-        workers,
+        executionMode: hasVerifiedIsolated ? 'remote-isolated' : 'policy-only',
+        workers: workers.map((w) => ({
+          workerId: w.workerId,
+          isolationRuntime: w.isolationRuntime,
+          isolationVerified: Boolean(w.isolationVerified),
+          attestationStatus: w.attestationStatus,
+          status: w.status,
+          lastHeartbeatAt: w.lastHeartbeatAt,
+        })),
       },
     });
   } catch (err) {
@@ -258,10 +380,12 @@ sandboxRouter.post('/jobs', requirePermission('ai:invoke'), async (req, res, nex
 sandboxRouter.post('/jobs/:id/cancel', requirePermission('ai:invoke'), async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw Errors.badRequest('Invalid job ID');
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : 'cancelled_by_user';
     const job = await cancelSandboxJob({
       orgId: req.tenant.orgId,
       jobId: req.params.id,
       actorId: req.auth.userId,
+      reason,
     });
     res.json({ data: job });
   } catch (err) {

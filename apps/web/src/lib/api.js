@@ -10,19 +10,29 @@ export class ApiError extends Error {
         this.details = details;
     }
 }
+let refreshPromise = null;
+
 async function tryRefreshToken() {
-    const res = await fetch('/api/v1/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-    });
-    if (!res.ok)
-        return null;
-    const data = (await res.json());
-    if (data.accessToken) {
-        useAuthStore.getState().setAccessToken(data.accessToken);
-        return data.accessToken;
+    if (!refreshPromise) {
+        refreshPromise = (async () => {
+            try {
+                const res = await fetch('/api/v1/auth/refresh', {
+                    method: 'POST',
+                    credentials: 'include',
+                });
+                if (!res.ok) return null;
+                const data = await res.json();
+                if (data.accessToken) {
+                    useAuthStore.getState().setAccessToken(data.accessToken);
+                    return data.accessToken;
+                }
+                return null;
+            } finally {
+                refreshPromise = null;
+            }
+        })();
     }
-    return null;
+    return refreshPromise;
 }
 export async function apiRequest(path, options = {}, retry = true) {
     const { accessToken, orgId, clearSession } = useAuthStore.getState();

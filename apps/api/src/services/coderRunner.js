@@ -55,24 +55,30 @@ export async function runAutonomousCodingLoop({
     }
   }
 
-  // 4. Execute tests + bounded self-repair loop
-  let testResult = { passed: true, exitCode: 0, logs: '' };
+  // 4. Execute tests + bounded self-repair loop (fail-closed: never imply pass if tests did not run)
+  let testResult = { passed: false, status: 'NOT_CONFIGURED', exitCode: null, logs: '' };
   let repairAttemptsUsed = 0;
 
   if (testRunner || testCommand) {
     for (let attempt = 0; attempt <= maxRepairAttempts; attempt += 1) {
       if (testRunner) {
-        testResult = await testRunner(workspaceDir, attempt);
+        const rawRes = await testRunner(workspaceDir, attempt);
+        testResult = {
+          ...rawRes,
+          status: rawRes.status || (rawRes.passed ? 'PASSED' : 'FAILED'),
+        };
       } else {
         const sandboxRes = await executeRepoTool(workspaceDir, 'run_tests', { command: testCommand });
+        const executed = Boolean(sandboxRes.executed);
         testResult = {
-          passed: sandboxRes.executed && sandboxRes.exitCode === 0,
+          passed: executed && sandboxRes.exitCode === 0,
+          status: !executed ? 'POLICY_ONLY' : sandboxRes.exitCode === 0 ? 'PASSED' : 'FAILED',
           exitCode: sandboxRes.exitCode,
           logs: `${sandboxRes.stdout || ''}\n${sandboxRes.stderr || ''}`.trim(),
           sandboxed: sandboxRes.sandboxed,
         };
       }
-      record('run_tests', { attempt }, { passed: testResult.passed, exitCode: testResult.exitCode }, testResult.passed ? 'ok' : 'error');
+      record('run_tests', { attempt }, { passed: testResult.passed, status: testResult.status, exitCode: testResult.exitCode }, testResult.passed ? 'ok' : 'error');
 
       if (testResult.passed) break;
 
@@ -103,7 +109,7 @@ export async function runAutonomousCodingLoop({
     title: taskTitle,
     headBranch: branchName,
     baseBranch: 'main',
-    body: `Tests passed: ${testResult.passed} (repair attempts: ${repairAttemptsUsed})`,
+    body: `Tests: ${testResult.status} (passed: ${testResult.passed}, repair attempts: ${repairAttemptsUsed})`,
   });
   record('create_pull_request', { repoFullName, headBranch: branchName }, { requiresApproval: true }, 'approval_required');
 
@@ -111,6 +117,7 @@ export async function runAutonomousCodingLoop({
     branch: branch.branch,
     commit,
     testsPassed: testResult.passed,
+    testStatus: testResult.status,
     repairAttemptsUsed,
     prApprovalRequest: prGate,
     steps,

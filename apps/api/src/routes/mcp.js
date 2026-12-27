@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { requireAuth, requireTenant } from '../middleware/auth.js';
-import { Project, WorkItem } from '../models/engineering.js';
-import { Incident, Release } from '../models/ops.js';
+import { Project, Sprint, WorkItem } from '../models/engineering.js';
+import { Repository } from '../models/github.js';
+import { Incident, Release, SecurityFinding } from '../models/ops.js';
+import { Service } from '../models/sre.js';
+import { KnowledgeDocument } from '../models/brain.js';
 import { AIActionRequest } from '../models/ai.js';
 import { hasPermission } from '@opspilot/shared';
 import { writeAuditLog } from '../services/audit.js';
@@ -51,6 +54,51 @@ export const MCP_TOOLS = [
         rationale: { type: 'string' },
       },
       required: ['title'],
+    },
+  },
+  {
+    name: 'opspilot_list_sprints',
+    description: 'List sprints in the authenticated organization.',
+    requiredPermission: 'project:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['planned', 'active', 'completed'] },
+      },
+    },
+  },
+  {
+    name: 'opspilot_list_services',
+    description: 'List registered microservices, health status, and SLO targets.',
+    requiredPermission: 'project:read',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'opspilot_list_repos',
+    description: 'List connected GitHub repositories and sync timestamps.',
+    requiredPermission: 'github:read',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'opspilot_search_brain',
+    description: 'Search indexed Company Brain knowledge documents inside the tenant.',
+    requiredPermission: 'ai:invoke',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'opspilot_list_security_findings',
+    description: 'List tenant security findings filtered by status or severity.',
+    requiredPermission: 'project:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string' },
+        severity: { type: 'string' },
+      },
     },
   },
 ];
@@ -149,6 +197,61 @@ export async function callMcpTool({ name, args = {}, tenant, auth, requestId, ip
         ],
         data: { status: 'pending_approval', approvalActionId: action._id },
       };
+    }
+
+    case 'opspilot_list_sprints': {
+      const filter = { orgId };
+      if (args.status) filter.status = String(args.status);
+      const sprints = await Sprint.find(filter)
+        .select('name goal status projectId createdAt')
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean();
+      return { content: [{ type: 'text', text: JSON.stringify(sprints) }], data: sprints };
+    }
+
+    case 'opspilot_list_services': {
+      const services = await Service.find({ orgId })
+        .select('name owner tier health sloTargetPct currentAvailabilityPct')
+        .sort({ name: 1 })
+        .limit(50)
+        .lean();
+      return { content: [{ type: 'text', text: JSON.stringify(services) }], data: services };
+    }
+
+    case 'opspilot_list_repos': {
+      const repos = await Repository.find({ orgId })
+        .select('fullName name defaultBranch language stars isPrivate lastSyncedAt')
+        .sort({ lastSyncedAt: -1 })
+        .limit(50)
+        .lean();
+      return { content: [{ type: 'text', text: JSON.stringify(repos) }], data: repos };
+    }
+
+    case 'opspilot_search_brain': {
+      const q = String(args.query || '').trim();
+      if (!q) throw Errors.badRequest('query is required');
+      const safeRegex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const docs = await KnowledgeDocument.find({
+        orgId,
+        $or: [{ title: safeRegex }, { content: safeRegex }],
+      })
+        .select('title sourceType status chunkCount updatedAt')
+        .limit(15)
+        .lean();
+      return { content: [{ type: 'text', text: JSON.stringify(docs) }], data: docs };
+    }
+
+    case 'opspilot_list_security_findings': {
+      const filter = { orgId };
+      if (args.status) filter.status = String(args.status);
+      if (args.severity) filter.severity = String(args.severity);
+      const findings = await SecurityFinding.find(filter)
+        .select('title severity source status remediation createdAt')
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean();
+      return { content: [{ type: 'text', text: JSON.stringify(findings) }], data: findings };
     }
 
     default:

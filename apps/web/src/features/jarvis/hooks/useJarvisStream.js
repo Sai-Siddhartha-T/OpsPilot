@@ -314,7 +314,10 @@ export function useJarvisStream() {
           const p = res.data?.data || {};
           const execId = res.data?.executionId || 'n/a';
           void queryClient.invalidateQueries({ queryKey: ['projects'] });
-          void queryClient.invalidateQueries({ queryKey: ['orgs'] });
+          void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+          if (p.projectId || p.id) {
+            useAuthStore.getState().setActiveProjectId(String(p.projectId || p.id));
+          }
           updateMessage(convId, assistantMsgId, (m) => ({
             ...m,
             agentTitle: 'Projects Executor',
@@ -339,9 +342,14 @@ export function useJarvisStream() {
           });
           const it = res.data?.data || {};
           const execId = res.data?.executionId || 'n/a';
-          void queryClient.invalidateQueries({ queryKey: ['workitems'] });
-          void queryClient.invalidateQueries({ queryKey: ['board'] });
-          void queryClient.invalidateQueries({ queryKey: ['issues'] });
+          void queryClient.invalidateQueries({ queryKey: ['work-items'] });
+          void queryClient.invalidateQueries({ queryKey: ['projects'] });
+          void queryClient.invalidateQueries({ queryKey: ['sprints'] });
+          void queryClient.invalidateQueries({ queryKey: ['ops', 'analytics'] });
+          void queryClient.invalidateQueries({ queryKey: ['predictions'] });
+          if (it.projectId) {
+            useAuthStore.getState().setActiveProjectId(String(it.projectId));
+          }
           updateMessage(convId, assistantMsgId, (m) => ({
             ...m,
             agentTitle: 'Engineering Executor',
@@ -366,6 +374,11 @@ export function useJarvisStream() {
           const s = res.data?.data || {};
           const execId = res.data?.executionId || 'n/a';
           void queryClient.invalidateQueries({ queryKey: ['sprints'] });
+          void queryClient.invalidateQueries({ queryKey: ['projects'] });
+          void queryClient.invalidateQueries({ queryKey: ['predictions'] });
+          if (s.projectId) {
+            useAuthStore.getState().setActiveProjectId(String(s.projectId));
+          }
           updateMessage(convId, assistantMsgId, (m) => ({
             ...m,
             agentTitle: 'Sprints Executor',
@@ -389,7 +402,9 @@ export function useJarvisStream() {
           });
           const inc = res.data?.data || {};
           const execId = res.data?.executionId || 'n/a';
+          void queryClient.invalidateQueries({ queryKey: ['ops', 'incidents'] });
           void queryClient.invalidateQueries({ queryKey: ['incidents'] });
+          void queryClient.invalidateQueries({ queryKey: ['ops', 'analytics'] });
           updateMessage(convId, assistantMsgId, (m) => ({
             ...m,
             agentTitle: 'SRE Executor',
@@ -413,7 +428,8 @@ export function useJarvisStream() {
           });
           const rel = res.data?.data || {};
           const execId = res.data?.executionId || 'n/a';
-          void queryClient.invalidateQueries({ queryKey: ['releases'] });
+          void queryClient.invalidateQueries({ queryKey: ['ops', 'releases'] });
+          void queryClient.invalidateQueries({ queryKey: ['ops', 'analytics'] });
           updateMessage(convId, assistantMsgId, (m) => ({
             ...m,
             agentTitle: 'Releases Executor',
@@ -437,8 +453,7 @@ export function useJarvisStream() {
           });
           const t = res.data?.data || {};
           const execId = res.data?.executionId || 'n/a';
-          void queryClient.invalidateQueries({ queryKey: ['teams'] });
-          void queryClient.invalidateQueries({ queryKey: ['orgs'] });
+          void queryClient.invalidateQueries({ queryKey: ['members'] });
           updateMessage(convId, assistantMsgId, (m) => ({
             ...m,
             agentTitle: 'Team Executor',

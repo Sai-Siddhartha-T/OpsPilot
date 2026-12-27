@@ -37,6 +37,11 @@ describe('Phase 5 JARVIS — Controlled Navigation Registry', () => {
     assert.equal(matchNavigationCommand('Navigate to the sprint board')?.route, '/board');
     assert.equal(matchNavigationCommand('Open GitHub Intelligence')?.route, '/github');
     assert.equal(matchNavigationCommand('Go to incidents')?.route, '/incidents');
+    assert.equal(matchNavigationCommand('Go to dev workforce')?.route, '/coder');
+    assert.equal(matchNavigationCommand('Open workforce section')?.route, '/coder');
+    assert.equal(matchNavigationCommand('Go to dev')?.route, '/coder');
+    assert.equal(matchNavigationCommand('Open team')?.route, '/team');
+    assert.equal(matchNavigationCommand('Go to development'), null);
     assert.equal(matchNavigationCommand('What is the weather today?'), null);
     assert.equal(
       matchNavigationCommand('Analyze my active projects, unresolved bugs, sprint progress, and open incidents'),

@@ -18,6 +18,7 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Menu,
   Radio,
   Rocket,
   Search,
@@ -98,7 +99,7 @@ function StatusPill({ label, state }) {
   const isDown = state === 'down' || state === false;
   return (
     <span
-      className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] text-slate-100"
+      className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[12px] font-medium uppercase tracking-[0.04em] text-[#E2E8F0]"
       title={`${label}: ${isUp ? 'operational' : isDown ? 'down' : 'unknown'}`}
     >
       <span
@@ -108,7 +109,7 @@ function StatusPill({ label, state }) {
             ? 'bg-emerald-400 shadow-[0_0_8px_#34D399] animate-breathe'
             : isDown
               ? 'bg-rose-400 shadow-[0_0_8px_#FB7185]'
-              : 'bg-slate-500'
+              : 'bg-slate-400'
         )}
       />
       {label}
@@ -118,6 +119,7 @@ function StatusPill({ label, state }) {
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const org = useAuthStore((s) => s.org);
@@ -161,26 +163,24 @@ export function AppShell() {
   };
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-[#020612] text-[#F8FAFC]">
-      {/* Living Deep-Space Particle Cloud & Movable OpsPilot Emblem */}
-      <CrystalBackdrop showCenterLogo={location.pathname !== '/'} />
+    <div className="relative flex h-screen overflow-hidden bg-[#080B12] text-[#F4F7FB]">
+      <CrystalBackdrop />
 
-      {/* Left Completely See-Through Crystal Navigation Rail */}
+      {/* Elevated Obsidian Left Navigation Sidebar (Linear / Raycast Style) */}
       <motion.aside
         initial={false}
-        animate={{ width: collapsed ? 64 : 232 }}
+        animate={{ width: collapsed ? 68 : 248 }}
         transition={SPRING}
-        style={{ backgroundColor: 'rgba(2, 6, 18, 0.08)' }}
-        className="relative z-10 flex shrink-0 flex-col border-r border-sky-400/28 shadow-[1px_0_24px_-8px_rgba(56,189,248,0.45)]"
+        className="app-shell-sidebar relative z-10 hidden shrink-0 flex-col border-r border-white/[0.09] backdrop-blur-xl lg:flex"
       >
-        <div className="flex h-13 items-center justify-between border-b border-sky-400/15 px-3 py-2.5">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] px-3.5">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <OpsPilotLogo size={30} idPrefix="sidebar-opspilot" />
+            <OpsPilotLogo size={28} idPrefix="sidebar-opspilot" />
             {!collapsed && (
               <div className="truncate leading-tight">
-                <p className="text-sm font-semibold tracking-wide text-white">OpsPilot</p>
-                <p className="truncate font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-sky-200">
-                  {org?.name ?? 'CORE'}
+                <p className="text-[15px] font-semibold tracking-tight text-[#F4F7FB]">OpsPilot</p>
+                <p className="truncate text-[12px] font-medium text-[#94A3B8]">
+                  {org?.name ?? 'Workspace'}
                 </p>
               </div>
             )}
@@ -188,19 +188,20 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="rounded-md p-1 text-slate-400 hover:bg-sky-400/15 hover:text-sky-200 transition-colors"
+            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-white/[0.07] hover:text-white transition-colors"
             title="Toggle sidebar"
             aria-label="Toggle sidebar"
           >
-            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2.5">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <nav className="flex-1 overflow-y-auto px-3 py-3 pb-6 space-y-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="space-y-0.5">
               {!collapsed && (
-                <p className="px-2 pb-0.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-sky-200/80">
+                <p className="px-2.5 pb-1 text-[12px] font-semibold tracking-tight text-[#7C8B9F]">
                   {group.label}
                 </p>
               )}
@@ -216,24 +217,24 @@ export function AppShell() {
                     end={item.end}
                     title={collapsed ? item.label : undefined}
                     className={cn(
-                      'relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors',
+                      'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] font-medium transition-colors',
                       collapsed && 'justify-center px-0',
-                      isActive ? 'text-white' : 'text-slate-200 hover:text-white'
+                      isActive ? 'text-white' : 'text-[#CBD5E1] hover:bg-white/[0.05] hover:text-white'
                     )}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="active-nav"
                         transition={SPRING}
-                        className="absolute inset-0 rounded-lg border border-sky-400/45 bg-sky-400/18 shadow-[inset_0_1px_0_rgba(224,242,254,0.4),0_0_20px_-8px_rgba(56,189,248,0.65)]"
+                        className="absolute inset-0 rounded-lg border border-white/[0.09] bg-white/[0.06] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
                       >
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-sky-300 shadow-[0_0_10px_#38BDF8]" />
+                        <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-sky-400" />
                       </motion.span>
                     )}
                     <Icon
                       className={cn(
-                        'relative z-10 h-4 w-4 shrink-0 transition-colors',
-                        isActive ? 'text-sky-200' : 'text-slate-300'
+                        'relative z-10 h-[17px] w-[17px] shrink-0 transition-colors',
+                        isActive ? 'text-sky-300' : 'text-[#8EA0B8]'
                       )}
                       strokeWidth={1.75}
                     />
@@ -243,22 +244,27 @@ export function AppShell() {
               })}
             </div>
           ))}
-        </nav>
+          </nav>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#0C0F16] to-transparent"
+          />
+        </div>
 
-        {/* Bottom Frosted Profile Card */}
-        <div className="border-t border-sky-400/15 p-2.5">
-          <div className="crystal-card rounded-lg p-2">
+        {/* Bottom Elevated Profile Row */}
+        <div className="border-t border-white/[0.07] p-3">
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
             {!collapsed ? (
               <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-sky-300/35 bg-sky-400/20 text-[10px] font-semibold text-sky-100">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-300/35 bg-sky-500/20 text-[13px] font-semibold text-sky-100">
                     {user?.name?.charAt(0).toUpperCase() ?? 'U'}
                   </div>
                   <div className="min-w-0 leading-tight">
-                    <p className="truncate text-[13px] font-semibold text-white">
+                    <p className="truncate text-[13.5px] font-semibold text-white">
                       {user?.name}
                     </p>
-                    <p className="truncate font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-emerald-300">
+                    <p className="truncate font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-emerald-300">
                       {role}
                     </p>
                   </div>
@@ -268,9 +274,9 @@ export function AppShell() {
                   onClick={() => void handleLogout()}
                   title="Sign out"
                   aria-label="Sign out"
-                  className="rounded-md p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition-colors"
+                  className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-rose-500/15 hover:text-rose-300 transition-colors"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut className="h-4 w-4" />
                 </button>
               </div>
             ) : (
@@ -279,9 +285,9 @@ export function AppShell() {
                 onClick={() => void handleLogout()}
                 title="Sign out"
                 aria-label="Sign out"
-                className="flex w-full items-center justify-center py-0.5 text-slate-400 hover:text-rose-300 transition-colors"
+                className="flex w-full items-center justify-center py-0.5 text-[#94A3B8] hover:text-rose-300 transition-colors"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-4 w-4" />
               </button>
             )}
           </div>
@@ -293,11 +299,8 @@ export function AppShell() {
         style={{ '--jarvis-offset': jarvisOpen ? `${jarvisWidth}px` : '0px' }}
         className="relative z-10 flex min-w-0 flex-1 flex-col transition-[padding-right] duration-200 lg:pr-[var(--jarvis-offset)]"
       >
-        {/* Floating Crystal Top Status Bar */}
-        <header
-          style={{ backgroundColor: 'rgba(2, 6, 18, 0.06)' }}
-          className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-sky-400/22 px-4 py-2"
-        >
+        {/* Elevated Frosted Top Header Bar */}
+        <header className="app-shell-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.09] px-3 backdrop-blur-xl sm:gap-3 sm:px-5">
           <div className="hidden xl:flex items-center gap-2">
             <StatusPill label="API" state={apiState} />
             <StatusPill label="DB" state={checks.mongodb} />
@@ -308,12 +311,23 @@ export function AppShell() {
 
           <button
             type="button"
-            onClick={() => setCommandOpen(true)}
-            className="crystal-pill flex w-60 sm:w-80 items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium text-slate-100"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-navigation"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-[#C5D0DF] transition-colors hover:border-sky-300/30 hover:bg-sky-400/10 hover:text-white lg:hidden"
           >
-            <Search className="h-3.5 w-3.5 text-sky-200" strokeWidth={1.75} />
-            <span className="truncate">Command Search...</span>
-            <kbd className="ml-auto rounded border border-sky-300/35 bg-sky-950/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-sky-100">
+            <Menu className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/[0.1] bg-[#121722] px-3 py-2 text-[13px] text-[#94A3B8] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition-colors hover:border-white/[0.22] hover:text-white sm:flex-none sm:w-80 sm:gap-2.5 sm:px-3.5 sm:text-[14px] xl:w-96"
+          >
+            <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">Search or jump to...</span>
+            <kbd className="ml-auto hidden rounded-md border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[12px] text-[#CBD5E1] sm:inline-flex">
               ⌘K
             </kbd>
           </button>
@@ -321,35 +335,101 @@ export function AppShell() {
           <div className="flex items-center gap-2.5">
             <span
               className={cn(
-                'hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.08em]',
+                'hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium',
                 socketStatus === 'connected'
-                  ? 'border-emerald-400/40 bg-emerald-400/12 text-emerald-200 shadow-[0_0_16px_-6px_rgba(52,211,153,0.65)]'
-                  : 'border-sky-300/25 bg-white/[0.06] text-slate-200'
+                  ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
+                  : 'border-white/[0.12] bg-white/[0.04] text-[#94A3B8]'
               )}
             >
               {socketStatus === 'connected' ? (
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399] animate-breathe" />
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
               ) : (
-                <WifiOff className="h-3 w-3" />
+                <WifiOff className="h-3.5 w-3.5" />
               )}
-              {socketStatus}
+              {socketStatus === 'connected' ? 'Live' : 'Offline'}
             </span>
 
             <button
               type="button"
               onClick={() => setJarvisOpen(!jarvisOpen)}
-              className="jarvis-btn-glow inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold text-white active:scale-[0.98]"
+              aria-label={jarvisOpen ? 'Close JARVIS' : 'Open JARVIS'}
+              className="jarvis-btn-glow inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-lg sm:h-auto sm:w-auto sm:px-4 sm:py-2 sm:text-[13.5px] sm:font-semibold"
             >
-              <Sparkles className="h-3.5 w-3.5 text-sky-200" strokeWidth={1.75} />
-              <span>{jarvisOpen ? 'Core Open' : 'JARVIS'}</span>
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+              <span className="hidden sm:inline">{jarvisOpen ? 'Close JARVIS' : 'JARVIS'}</span>
             </button>
           </div>
         </header>
 
-        <main className="hud-canvas flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="hud-canvas min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 xl:p-8">
           <Outlet />
         </main>
       </div>
+
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-[60] lg:hidden" id="mobile-navigation">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMobileMenuOpen(false)}
+            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+          />
+          <nav
+            aria-label="Mobile navigation"
+            className="app-shell-sidebar relative z-10 flex h-full w-[min(84vw,320px)] flex-col border-r border-white/[0.12] shadow-[24px_0_70px_-30px_rgba(0,0,0,0.95)]"
+          >
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
+              <div className="flex items-center gap-2.5">
+                <OpsPilotLogo size={28} idPrefix="mobile-opspilot" />
+                <div className="leading-tight">
+                  <p className="text-[14px] font-semibold text-white">OpsPilot</p>
+                  <p className="text-[11px] text-[#91A0B4]">{org?.name ?? 'Workspace'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation"
+                className="rounded-lg p-2 text-[#9BAAC0] transition-colors hover:bg-white/[0.07] hover:text-white"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.label} className="mb-5 space-y-1">
+                  <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#718198]">
+                    {group.label}
+                  </p>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = item.end
+                      ? location.pathname === item.to
+                      : location.pathname.startsWith(item.to);
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={item.end}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium transition-colors',
+                          isActive
+                            ? 'border border-sky-300/20 bg-sky-400/[0.1] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                            : 'text-[#B9C6D7] hover:bg-white/[0.05] hover:text-white'
+                        )}
+                      >
+                        <Icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-sky-300' : 'text-[#8292A8]')} />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </nav>
+        </div>
+      )}
 
       <CommandPalette />
       <JarvisDrawer />

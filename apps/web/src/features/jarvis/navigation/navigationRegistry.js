@@ -14,7 +14,25 @@ export const NAVIGATION_ROUTES = Object.freeze([
   { route: '/github', label: 'GitHub Intelligence', aliases: ['github', 'github intelligence', 'repos', 'repositories', 'pull requests'] },
   { route: '/brain', label: 'Company Brain', aliases: ['brain', 'company brain', 'knowledge', 'rag'] },
   { route: '/approvals', label: 'AI Approvals', aliases: ['approvals', 'ai approvals', 'hitl'] },
-  { route: '/coder', label: 'Dev Workforce', aliases: ['coder', 'dev workforce', 'autonomous developer', 'sandbox'] },
+  {
+    route: '/coder',
+    label: 'Dev Workforce',
+    aliases: [
+      'dev workforce section',
+      'developer workforce',
+      'workforce section',
+      'workforce ide',
+      'autonomous developer',
+      'dev workforce',
+      'dev section',
+      'coding session',
+      'coding agent',
+      'workforce',
+      'sandbox',
+      'coder',
+      'dev',
+    ],
+  },
   { route: '/agents', label: 'Agent Monitor', aliases: ['agents', 'agent monitor', 'runs'] },
   { route: '/incidents', label: 'Incidents', aliases: ['incidents', 'incident'] },
   { route: '/services', label: 'Services & SLOs', aliases: ['services', 'slos', 'service map', 'sre'] },
@@ -59,8 +77,19 @@ export function resolveNavigationIntent(intent) {
   };
 }
 
+const SORTED_ALIAS_CANDIDATES = NAVIGATION_ROUTES.flatMap((entry) =>
+  entry.aliases.map((alias) => ({
+    route: entry.route,
+    label: entry.label,
+    alias,
+    pattern: new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'),
+  }))
+).sort((a, b) => b.alias.length - a.alias.length);
+
 /**
  * Matches simple natural-language navigation phrases (e.g., "navigate to the sprint board").
+ * Matches longest alias first on word boundaries so "dev" never hijacks "development"
+ * and "workforce" always maps to /coder (Dev Workforce), never /team.
  * Returns a validated navigation intent or `null`.
  */
 export function matchNavigationCommand(text) {
@@ -72,11 +101,9 @@ export function matchNavigationCommand(text) {
   if (!isNavIntent) {
     return null;
   }
-  for (const entry of NAVIGATION_ROUTES) {
-    for (const alias of entry.aliases) {
-      if (lower.includes(alias)) {
-        return { route: entry.route, label: entry.label, query: {} };
-      }
+  for (const candidate of SORTED_ALIAS_CANDIDATES) {
+    if (candidate.pattern.test(lower)) {
+      return { route: candidate.route, label: candidate.label, query: {} };
     }
   }
   return null;

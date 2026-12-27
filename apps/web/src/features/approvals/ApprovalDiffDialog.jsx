@@ -38,7 +38,7 @@ export function ApprovalDiffDialog({ open, onOpenChange, action }) {
                   Inspect Proposed Changes
                 </Dialog.Title>
                 <RiskBadge level={action.riskLevel} />
-                <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[12px] text-slate-400">
                   v{action.payloadVersion || 1}
                 </span>
               </div>

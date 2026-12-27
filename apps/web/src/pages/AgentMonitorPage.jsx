@@ -92,10 +92,10 @@ export function AgentMonitorPage() {
             <Card key={agent.id} className="p-4">
               <div className="flex items-center justify-between">
                 <Bot className="h-4 w-4 text-accent-cyan" />
-                <Badge className="font-mono text-[10px]">{hitCount} runs</Badge>
+                <Badge className="font-mono text-[12px]">{hitCount} runs</Badge>
               </div>
               <p className="mt-2.5 text-sm font-semibold text-white">{agent.label}</p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{agent.role}</p>
+              <p className="mt-0.5 text-[12px] text-slate-400">{agent.role}</p>
             </Card>
           );
         })}
@@ -121,7 +121,7 @@ export function AgentMonitorPage() {
               Parallel Multi-Agent Collaboration (Supervisor Fan-Out)
             </label>
             <Select className="w-48" value={llmProvider} onChange={(e) => setLlmProvider(e.target.value)}>
-              <option value="gemini">Gemini (gemini-3.8-flash)</option>
+              <option value="gemini">Gemini (gemini-3.5-flash-lite)</option>
               <option value="openai">OpenAI</option>
               <option value="anthropic">Anthropic</option>
               <option value="ollama">Ollama (Local)</option>
@@ -154,15 +154,15 @@ export function AgentMonitorPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(run.targetAgents?.length ? run.targetAgents : [run.selectedAgent]).map((ag) => (
-                    <Badge key={ag} className="border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan font-mono text-[10px]">
+                    <Badge key={ag} className="border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan font-mono text-[12px]">
                       {ag}
                     </Badge>
                   ))}
                   {run.provider && (
-                    <Badge className="font-mono text-[10px]">{run.provider}/{run.model}</Badge>
+                    <Badge className="font-mono text-[12px]">{run.provider}/{run.model}</Badge>
                   )}
                 </div>
-                <div className="flex items-center gap-3 font-mono text-[10px] text-slate-400">
+                <div className="flex items-center gap-3 font-mono text-[12px] text-slate-400">
                   <span>{run.totalLatencyMs ?? 0}ms</span>
                   <span>{run.totalTokens ?? 0} tok</span>
                   <span>${Number(run.estimatedCostUsd ?? 0).toFixed(5)}</span>
@@ -176,7 +176,7 @@ export function AgentMonitorPage() {
                     <div key={i} className="rounded-lg border border-border-subtle bg-canvas/70 p-3 text-xs">
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-semibold text-slate-200">{msg.agentTitle}</span>
-                        <Badge className="font-mono text-[9px]">{msg.status}</Badge>
+                        <Badge className="font-mono text-[12px]">{msg.status}</Badge>
                       </div>
                       <p className="line-clamp-3 text-slate-400">{msg.content}</p>
                     </div>
@@ -195,7 +195,7 @@ function MetricCard({ icon, label, value }) {
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] text-slate-400">{label}</span>
+        <span className="text-[12px] text-slate-400">{label}</span>
         {icon}
       </div>
       <p className="mt-2 font-mono text-xl font-bold text-white">{value}</p>

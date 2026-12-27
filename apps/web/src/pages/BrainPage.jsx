@@ -150,11 +150,11 @@ export function BrainPage() {
         {searchResult && (
           <div className="mt-5 space-y-4 border-t border-border-subtle pt-4">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] text-slate-400">
+              <span className="font-mono text-[12px] text-slate-400">
                 retrieval mode: <span className="text-accent-cyan">{searchResult.mode}</span>
               </span>
               {searchResult.provider && (
-                <Badge className="font-mono text-[10px]">
+                <Badge className="font-mono text-[12px]">
                   {searchResult.provider} / {searchResult.model}
                 </Badge>
               )}
@@ -167,7 +167,7 @@ export function BrainPage() {
             )}
 
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">
                 Grounded Citations ({searchResult.citations?.length ?? 0})
               </p>
               {(searchResult.citations ?? []).map((c, idx) => (
@@ -179,7 +179,7 @@ export function BrainPage() {
                     <span className="font-medium text-slate-200">
                       [{idx + 1}] {c.title}
                     </span>
-                    <Badge className="font-mono text-[10px]">{c.sourceType}</Badge>
+                    <Badge className="font-mono text-[12px]">{c.sourceType}</Badge>
                   </div>
                   <p className="mt-1.5 line-clamp-3 text-slate-400">{c.content}</p>
                 </div>
@@ -206,13 +206,13 @@ export function BrainPage() {
             {docs.map((doc) => (
               <Card key={doc._id} className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Badge className="font-mono text-[10px]">{doc.sourceType}</Badge>
-                  <span className="font-mono text-[10px] text-slate-500">
+                  <Badge className="font-mono text-[12px]">{doc.sourceType}</Badge>
+                  <span className="font-mono text-[12px] text-slate-500">
                     {formatRelativeTime(doc.createdAt)}
                   </span>
                 </div>
                 <p className="text-sm font-semibold text-white">{doc.title}</p>
-                <p className="font-mono text-[10px] text-slate-500">
+                <p className="font-mono text-[12px] text-slate-500">
                   {doc.chunksCount} chunks • {doc.embeddingProvider ?? 'unknown'}
                 </p>
               </Card>

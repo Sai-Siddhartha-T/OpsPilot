@@ -102,7 +102,7 @@ export function IncidentsPage() {
                 {(inc.timeline || []).map((t, idx) => (
                   <div key={idx} className="flex items-center justify-between text-xs">
                     <span className="text-slate-300">{t.message}</span>
-                    <span className="font-mono text-[10px] text-slate-500">
+                    <span className="font-mono text-[12px] text-slate-500">
                       {formatRelativeTime(t.createdAt)}
                     </span>
                   </div>

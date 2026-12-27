@@ -39,6 +39,31 @@ def _is_transient_error(exc: Exception) -> bool:
     return False
 
 
+def _is_model_unavailable_error(exc: Exception) -> bool:
+    if genai_errors is not None and isinstance(exc, genai_errors.APIError):
+        code = getattr(exc, "code", None)
+        return code == 404
+    msg = str(exc)
+    return "404" in msg and "NOT_FOUND" in msg
+
+
+def _candidate_models(requested: str | None, default_model: str) -> list[str]:
+    """Builds deduplicated ordered model candidates restricted to Gemini 3 / 4 Hydrogen."""
+    fallbacks = getattr(settings, "gemini_fallback_models", ()) or ()
+    candidates: list[str] = []
+    for raw in (requested, default_model, *fallbacks):
+        name = (raw or "").strip()
+        if not name or name in candidates:
+            continue
+        if name.startswith("models/"):
+            name = name[len("models/") :]
+        # Block retired gemini-2.x / gemini-1.x models from ever being invoked
+        if not (name.startswith("gemini-3") or name == "gemini-4-hydrogen"):
+            continue
+        candidates.append(name)
+    return candidates or [fallbacks[0] if fallbacks else "gemini-3.5-flash-lite"]
+
+
 async def _with_retries(fn: Callable[[], Awaitable[T]], max_attempts: int = 3) -> T:
     last_exc: Exception | None = None
     for attempt in range(1, max_attempts + 1):
@@ -60,7 +85,7 @@ class GeminiSDKClient:
 
     default_embed_model = "gemini-embedding-001"
 
-    def __init__(self, api_key: str, timeout_ms: int = 60_000):
+    def __init__(self, api_key: str, timeout_ms: int = 20_000):
         if not GENAI_SDK_AVAILABLE:
             raise RuntimeError("google-genai SDK is not installed")
         self.api_key = api_key
@@ -70,6 +95,29 @@ class GeminiSDKClient:
             http_options=types.HttpOptions(timeout=timeout_ms),
         )
 
+    async def _call_with_model_fallback(
+        self,
+        model: str | None,
+        fn: Callable[[str], Awaitable[T]],
+    ) -> tuple[str, T]:
+        candidates = _candidate_models(model, self.default_model)
+        last_exc: Exception | None = None
+        for idx, candidate in enumerate(candidates):
+            try:
+                # Single fast attempt per candidate when other models exist to fall back to
+                attempts = 1 if idx < len(candidates) - 1 else 2
+                res = await _with_retries(lambda m=candidate: fn(m), max_attempts=attempts)
+                return candidate, res
+            except Exception as exc:
+                last_exc = exc
+                should_fallback = (
+                    _is_model_unavailable_error(exc) or _is_transient_error(exc)
+                )
+                if not should_fallback or idx == len(candidates) - 1:
+                    raise
+        assert last_exc is not None
+        raise last_exc
+
     async def generate(
         self,
         prompt: str,
@@ -77,31 +125,23 @@ class GeminiSDKClient:
         model: str | None = None,
         temperature: float = 0.2,
     ) -> dict[str, Any]:
-        selected = model or self.default_model
         config = types.GenerateContentConfig(temperature=temperature)
         if system:
             config.system_instruction = system
 
-        response = await _with_retries(
-            lambda: self._client.aio.models.generate_content(
-                model=selected,
+        selected, response = await self._call_with_model_fallback(
+            model,
+            lambda m: self._client.aio.models.generate_content(
+                model=m,
                 contents=prompt,
                 config=config,
-            )
+            ),
         )
-        usage_meta = getattr(response, "usage_metadata", None)
-        usage = {}
-        if usage_meta is not None:
-            usage = {
-                "promptTokenCount": getattr(usage_meta, "prompt_token_count", None),
-                "candidatesTokenCount": getattr(usage_meta, "candidates_token_count", None),
-                "totalTokenCount": getattr(usage_meta, "total_token_count", None),
-            }
         return {
             "text": response.text or "",
             "provider": "gemini",
             "model": selected,
-            "usage": usage,
+            "usage": _extract_usage(response),
             "sdk": "google-genai",
         }
 
@@ -112,18 +152,18 @@ class GeminiSDKClient:
         model: str | None = None,
         temperature: float = 0.2,
     ) -> AsyncIterator[str]:
-        """Yields real token chunks from Gemini's async streaming API."""
-        selected = model or self.default_model
+        """Yields real token chunks from Gemini's async streaming API with model fallback."""
         config = types.GenerateContentConfig(temperature=temperature)
         if system:
             config.system_instruction = system
 
-        response_stream = await _with_retries(
-            lambda: self._client.aio.models.generate_content_stream(
-                model=selected,
+        _, response_stream = await self._call_with_model_fallback(
+            model,
+            lambda m: self._client.aio.models.generate_content_stream(
+                model=m,
                 contents=prompt,
                 config=config,
-            )
+            ),
         )
         async for chunk in response_stream:
             text = getattr(chunk, "text", None)
@@ -138,7 +178,6 @@ class GeminiSDKClient:
         model: str | None = None,
         temperature: float = 0.1,
     ) -> dict[str, Any]:
-        selected = model or self.default_model
         config = types.GenerateContentConfig(
             temperature=temperature,
             response_mime_type="application/json",
@@ -147,12 +186,13 @@ class GeminiSDKClient:
         if system:
             config.system_instruction = system
 
-        response = await _with_retries(
-            lambda: self._client.aio.models.generate_content(
-                model=selected,
+        selected, response = await self._call_with_model_fallback(
+            model,
+            lambda m: self._client.aio.models.generate_content(
+                model=m,
                 contents=prompt,
                 config=config,
-            )
+            ),
         )
         raw_text = response.text or "{}"
         parsed = response_schema.model_validate_json(raw_text)
@@ -172,7 +212,6 @@ class GeminiSDKClient:
         model: str | None = None,
         temperature: float = 0.1,
     ) -> dict[str, Any]:
-        selected = model or self.default_model
         declarations = [
             types.FunctionDeclaration(
                 name=d["name"],
@@ -188,12 +227,13 @@ class GeminiSDKClient:
         if system:
             config.system_instruction = system
 
-        response = await _with_retries(
-            lambda: self._client.aio.models.generate_content(
-                model=selected,
+        selected, response = await self._call_with_model_fallback(
+            model,
+            lambda m: self._client.aio.models.generate_content(
+                model=m,
                 contents=prompt,
                 config=config,
-            )
+            ),
         )
         tool_calls: list[dict[str, Any]] = []
         if getattr(response, "function_calls", None):

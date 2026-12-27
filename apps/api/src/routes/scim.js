@@ -217,16 +217,19 @@ scimRouter.patch('/Users/:id', async (req, res, next) => {
       if (pathStr === 'active' || (op?.value && typeof op.value === 'object' && 'active' in op.value)) {
         const nextActive = pathStr === 'active' ? Boolean(op.value) : Boolean(op.value.active);
         membership.status = nextActive ? 'active' : 'suspended';
-        user.isActive = nextActive;
         if (!nextActive) deactivated = true;
       }
       if (pathStr === 'displayname' && typeof op.value === 'string') {
         user.name = op.value.trim().slice(0, 160);
       }
     }
-    await Promise.all([membership.save(), user.save()]);
+    await membership.save();
+    // Only update displayName on User; never clobber global User.isActive across unrelated organizations
+    if (user.isModified('name')) {
+      await user.save();
+    }
 
-    // Deprovisioning immediately revokes all active refresh sessions for that user/org
+    // Org-scoped deprovisioning revokes refresh sessions ONLY for this orgId
     if (deactivated) {
       await RefreshToken.updateMany(
         { userId: user._id, orgId: req.scimOrgId, revokedAt: null },
@@ -260,7 +263,7 @@ scimRouter.delete('/Users/:id', async (req, res, next) => {
       { returnDocument: 'after' }
     );
     if (!membership) throw Errors.notFound('SCIM User');
-    await User.updateOne({ _id: req.params.id }, { $set: { isActive: false } });
+    // Tenant-scoped deprovisioning: do NOT disable global User.isActive for users in other orgs
     await RefreshToken.updateMany(
       { userId: req.params.id, orgId: req.scimOrgId, revokedAt: null },
       { $set: { revokedAt: new Date() } }

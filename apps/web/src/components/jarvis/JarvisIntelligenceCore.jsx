@@ -216,10 +216,10 @@ export function JarvisIntelligenceCore({
           </g>
 
           {/* Cardinal degree readouts */}
-          <text x="150" y="9" textAnchor="middle" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">000°</text>
-          <text x="150" y="297" textAnchor="middle" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">180°</text>
-          <text x="4" y="153" textAnchor="start" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">270°</text>
-          <text x="296" y="153" textAnchor="end" fill={cfg.color} fillOpacity="0.65" fontSize="8" fontFamily="JetBrains Mono">090°</text>
+          <text x="150" y="9" textAnchor="middle" fill={cfg.color} fillOpacity="0.72" fontSize="9.5" fontFamily="JetBrains Mono">000°</text>
+          <text x="150" y="297" textAnchor="middle" fill={cfg.color} fillOpacity="0.72" fontSize="9.5" fontFamily="JetBrains Mono">180°</text>
+          <text x="4" y="153" textAnchor="start" fill={cfg.color} fillOpacity="0.72" fontSize="9.5" fontFamily="JetBrains Mono">270°</text>
+          <text x="296" y="153" textAnchor="end" fill={cfg.color} fillOpacity="0.72" fontSize="9.5" fontFamily="JetBrains Mono">090°</text>
 
           {/* Crosshair hairlines */}
           <line x1="22" y1="150" x2="36" y2="150" stroke={cfg.color} strokeOpacity="0.4" strokeWidth="1" />
@@ -322,15 +322,15 @@ export function JarvisIntelligenceCore({
         </svg>
       </div>
 
-      {/* Crisp monospace telemetry readout */}
-      <div className="mt-2 flex flex-col items-center text-center">
+      {/* Crisp telemetry readout */}
+      <div className="mt-3 flex flex-col items-center text-center">
         <span
-          className="font-mono text-[10px] font-semibold tracking-[0.22em] uppercase"
+          className="font-mono text-[12px] font-semibold tracking-[0.18em] uppercase"
           style={{ color: cfg.color }}
         >
           {cfg.label}
         </span>
-        <span className="mt-1 font-mono text-[10px] text-ink-secondary">
+        <span className="mt-1 text-[13.5px] font-medium text-[#CBD5E1]">
           {statusText || cfg.sublabel}
         </span>
       </div>

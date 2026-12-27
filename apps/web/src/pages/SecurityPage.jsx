@@ -58,7 +58,7 @@ export function SecurityPage() {
       ) : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle bg-white/[0.02] text-[11px] uppercase tracking-wider text-slate-500">
+            <thead className="border-b border-border-subtle bg-white/[0.02] text-[12px] uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3">Finding</th>
                 <th className="px-4 py-3">Severity</th>
@@ -72,10 +72,10 @@ export function SecurityPage() {
                 <tr key={f._id} className="hover:bg-white/[0.02]">
                   <td className="px-4 py-3">
                     <p className="font-medium text-slate-100">{f.title}</p>
-                    {f.remediation && <p className="text-[11px] text-slate-500">{f.remediation}</p>}
+                    {f.remediation && <p className="text-[12px] text-slate-500">{f.remediation}</p>}
                   </td>
                   <td className="px-4 py-3">
-                    <Badge className="uppercase font-mono text-[10px]">{f.severity}</Badge>
+                    <Badge className="uppercase font-mono text-[12px]">{f.severity}</Badge>
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-400">{f.source}</td>
                   <td className="px-4 py-3">

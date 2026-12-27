@@ -5,7 +5,7 @@ const toolStepSchema = new mongoose.Schema(
     tool: { type: String, required: true },
     args: { type: mongoose.Schema.Types.Mixed, default: {} },
     resultSummary: { type: String, default: '' },
-    status: { type: String, enum: ['ok', 'error', 'approval_required'], default: 'ok' },
+    status: { type: String, enum: ['ok', 'warning', 'error', 'approval_required', 'policy_only'], default: 'ok' },
     executedAt: { type: Date, default: Date.now },
   },
   { _id: false }

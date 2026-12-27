@@ -39,7 +39,7 @@ export function IssuesPage() {
 
       {items.length === 0 ? (<EmptyState icon={<Bug className="h-5 w-5"/>} title="No matching issues" description="Create work items from the Kanban board or adjust your search filters."/>) : (<Card className="overflow-x-auto p-0">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle bg-white/[0.02] text-[11px] uppercase tracking-wider text-slate-500">
+            <thead className="border-b border-border-subtle bg-white/[0.02] text-[12px] uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3">Key</th>
                 <th className="px-4 py-3">Type</th>

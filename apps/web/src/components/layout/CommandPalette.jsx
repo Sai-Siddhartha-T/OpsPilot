@@ -97,7 +97,7 @@ export function CommandPalette() {
             placeholder="Type a command, jump to a module, or launch JARVIS..."
             className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
-          <kbd className="rounded border border-border-subtle bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+          <kbd className="rounded border border-border-subtle bg-white/5 px-1.5 py-0.5 font-mono text-[12px] text-slate-400">
             ESC
           </kbd>
         </div>
@@ -107,7 +107,7 @@ export function CommandPalette() {
             No matching commands found.
           </Command.Empty>
 
-          <Command.Group heading="Quick Actions" className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <Command.Group heading="Quick Actions" className="px-2 py-1 text-[12px] font-semibold uppercase tracking-wider text-slate-500">
             <Command.Item
               onSelect={() => {
                 setOpen(false);
@@ -117,7 +117,7 @@ export function CommandPalette() {
             >
               <Sparkles className="h-4 w-4" />
               <span>Open JARVIS AI Command Center</span>
-              <span className="ml-auto font-mono text-[10px] opacity-70">DRAWER</span>
+              <span className="ml-auto font-mono text-[12px] opacity-70">DRAWER</span>
             </Command.Item>
           </Command.Group>
 
@@ -125,7 +125,7 @@ export function CommandPalette() {
             <Command.Group
               key={group.heading}
               heading={group.heading}
-              className="mt-2 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500"
+              className="mt-2 px-2 py-1 text-[12px] font-semibold uppercase tracking-wider text-slate-500"
             >
               {group.items.map((item) => {
                 const Icon = item.icon;

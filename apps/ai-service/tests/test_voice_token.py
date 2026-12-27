@@ -6,7 +6,7 @@ import asyncio
 from fastapi import HTTPException
 import pytest
 
-from app.prompts.voice import SERVER_VOICE_SYSTEM_INSTRUCTION
+from app.prompts.voice import REGISTERED_ROUTES, SERVER_VOICE_SYSTEM_INSTRUCTION
 from app.routes.voice import VoiceTokenRequest, create_voice_token
 from app.config import settings
 
@@ -52,8 +52,30 @@ def test_voice_token_issues_constrained_v1beta_token(monkeypatch, caplog):
     assert cfg["live_connect_constraints"]["config"]["system_instruction"] == SERVER_VOICE_SYSTEM_INSTRUCTION
     declared_tools = cfg["live_connect_constraints"]["config"]["tools"][0]["function_declarations"]
     declared_names = {t["name"] for t in declared_tools}
-    assert {"github_list_repositories", "github_get_repo_readme", "ops_analyze_risks", "nav_open_route", "session_disconnect"}.issubset(declared_names)
+    assert {
+        "github_list_repositories",
+        "github_get_repo_readme",
+        "ops_analyze_risks",
+        "nav_open_route",
+        "coder_launch_session",
+        "session_disconnect",
+    }.issubset(declared_names)
     assert res["tools"][0]["functionDeclarations"] == declared_tools
+
+    # Verify exact sidebar route order (/coder directly below /github) and disambiguation rules
+    assert REGISTERED_ROUTES.index("/coder") == REGISTERED_ROUTES.index("/github") + 1
+    assert "Dev Workforce (/coder)" in SERVER_VOICE_SYSTEM_INSTRUCTION
+    assert "NEVER '/team'" in SERVER_VOICE_SYSTEM_INSTRUCTION
+
+    # Verify coder_launch_session exposes required & optional parameters
+    coder_tool = next(t for t in declared_tools if t["name"] == "coder_launch_session")
+    assert set(coder_tool["parameters"]["required"]) == {"repoFullName", "taskPrompt"}
+    assert "requestPr" in coder_tool["parameters"]["properties"]
+    assert "llmProvider" in coder_tool["parameters"]["properties"]
+
+    # Verify opspilot_execute_action fallback also accepts coder.launch_session fields
+    exec_tool = next(t for t in declared_tools if t["name"] == "opspilot_execute_action")
+    assert {"repoFullName", "taskPrompt", "requestPr"}.issubset(set(exec_tool["parameters"]["properties"]))
 
     # Verify expiration windows (~60s new session, ~10m expire)
     new_exp = datetime.fromisoformat(cfg["new_session_expire_time"])

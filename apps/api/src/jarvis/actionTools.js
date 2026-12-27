@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { CodingSession } from '../models/codingSession.js';
 import { Project, Sprint, WorkItem } from '../models/engineering.js';
-import { Repository } from '../models/github.js';
+import { GitHubInstallation, Repository } from '../models/github.js';
 import { Team, Workspace } from '../models/identity.js';
-import { AIActionRequest } from '../models/ai.js';
+import { AgentRun, AIActionRequest } from '../models/ai.js';
+import { syncInstallationForOrg } from '../queues/githubQueue.js';
 import { evaluateCoderPolicy } from '../services/coderPolicy.js';
+import { isGitHubAppConfigured } from '../services/github.js';
 import { Errors } from '../utils/errors.js';
 import { computePayloadHash } from '../utils/hash.js';
 
@@ -132,6 +134,7 @@ export const ACTION_TOOLS = [
       });
       return {
         id: String(project._id),
+        projectId: String(project._id),
         name: project.name,
         key: project.key,
         workspaceId: String(ws._id),
@@ -229,6 +232,7 @@ export const ACTION_TOOLS = [
       });
       return {
         id: String(item._id),
+        projectId: String(project._id),
         issueKey: item.issueKey,
         title: item.title,
         type: item.type,
@@ -261,7 +265,122 @@ export const ACTION_TOOLS = [
         { returnDocument: 'after' }
       ).lean();
       if (!item) throw Errors.notFound(`WorkItem ${args.issueKey}`);
-      return { id: String(item._id), issueKey: item.issueKey, status: item.status };
+      return {
+        id: String(item._id),
+        projectId: String(item.projectId),
+        issueKey: item.issueKey,
+        status: item.status,
+      };
+    },
+  },
+  {
+    name: 'workitem.update',
+    description: 'Edit a Kanban work item, task, story, or bug (title, description, type, priority, status, storyPoints, or sprint) by issueKey.',
+    category: 'engineering',
+    operation: 'write',
+    permissions: ['workitem:update'],
+    tenantScoped: true,
+    resourceScoped: true,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 6000,
+    inputSchema: z.object({
+      issueKey: z.string().min(2),
+      title: z.string().min(2).max(200).optional(),
+      description: z.string().max(2000).optional(),
+      type: z.enum(['task', 'bug', 'story', 'epic']).optional(),
+      priority: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+      status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'done']).optional(),
+      storyPoints: z.number().min(0).max(100).nullable().optional(),
+      sprintName: z.string().max(100).optional(),
+    }),
+    async handler({ args, context }) {
+      const update = {};
+      if (args.title !== undefined) update.title = args.title.trim();
+      if (args.description !== undefined) update.description = args.description;
+      if (args.type !== undefined) update.type = args.type;
+      if (args.priority !== undefined) update.priority = args.priority;
+      if (args.status !== undefined) update.status = args.status;
+      if (args.storyPoints !== undefined) update.storyPoints = args.storyPoints;
+      if (args.sprintName) {
+        const escaped = args.sprintName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const sprint = await Sprint.findOne({
+          orgId: context.orgId,
+          name: new RegExp(`^${escaped}$`, 'i'),
+        }).lean();
+        if (sprint) update.sprintId = sprint._id;
+      }
+      if (Object.keys(update).length === 0) {
+        throw Errors.badRequest('Provide at least one field to update.');
+      }
+      const item = await WorkItem.findOneAndUpdate(
+        { orgId: context.orgId, issueKey: args.issueKey.toUpperCase() },
+        { $set: update },
+        { returnDocument: 'after' }
+      ).lean();
+      if (!item) throw Errors.notFound(`WorkItem ${args.issueKey}`);
+      return {
+        id: String(item._id),
+        projectId: String(item.projectId),
+        issueKey: item.issueKey,
+        title: item.title,
+        type: item.type,
+        priority: item.priority,
+        status: item.status,
+        storyPoints: item.storyPoints ?? null,
+      };
+    },
+  },
+  {
+    name: 'sprint.update',
+    description: 'Edit an existing sprint (rename, update goal, or change status to planned/active/completed).',
+    category: 'sprints',
+    operation: 'write',
+    permissions: ['sprint:manage'],
+    tenantScoped: true,
+    resourceScoped: true,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 6000,
+    inputSchema: z.object({
+      sprintId: z.string().optional(),
+      sprintName: z.string().min(1).max(100).optional(),
+      name: z.string().min(2).max(100).optional(),
+      goal: z.string().max(400).optional(),
+      status: z.enum(['planned', 'active', 'completed']).optional(),
+    }),
+    async handler({ args, context }) {
+      let query = null;
+      if (args.sprintId && mongoose.isValidObjectId(args.sprintId)) {
+        query = { _id: args.sprintId, orgId: context.orgId };
+      } else if (args.sprintName || args.name) {
+        const lookup = String(args.sprintName || args.name).trim();
+        const escaped = lookup.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query = { orgId: context.orgId, name: new RegExp(`^${escaped}$`, 'i') };
+      } else {
+        const latest = await Sprint.findOne({ orgId: context.orgId }).sort({ createdAt: -1 }).lean();
+        if (!latest) throw Errors.notFound('Sprint');
+        query = { _id: latest._id, orgId: context.orgId };
+      }
+      const update = {};
+      if (args.name !== undefined && args.sprintName !== undefined) update.name = args.name.trim();
+      else if (args.name !== undefined && args.sprintId) update.name = args.name.trim();
+      if (args.goal !== undefined) update.goal = args.goal.trim();
+      if (args.status !== undefined) update.status = args.status;
+      if (Object.keys(update).length === 0) {
+        throw Errors.badRequest('Provide goal, status, or new name to update.');
+      }
+      const sprint = await Sprint.findOneAndUpdate(query, { $set: update }, { returnDocument: 'after' }).lean();
+      if (!sprint) throw Errors.notFound('Sprint');
+      return {
+        id: String(sprint._id),
+        projectId: String(sprint.projectId),
+        name: sprint.name,
+        goal: sprint.goal,
+        status: sprint.status,
+      };
     },
   },
   {
@@ -278,7 +397,10 @@ export const ACTION_TOOLS = [
     timeoutMs: 5000,
     inputSchema: z.object({
       title: z.string().min(2).max(200),
-      severity: z.enum(['sev1', 'sev2', 'sev3', 'sev4']).optional(),
+      severity: z.string().optional().transform((v) => {
+        const norm = String(v || 'sev2').trim().toLowerCase();
+        return ['sev1', 'sev2', 'sev3', 'sev4'].includes(norm) ? norm : 'sev2';
+      }),
       summary: z.string().max(1000).optional(),
     }),
     async handler({ args, context }) {
@@ -290,9 +412,344 @@ export const ACTION_TOOLS = [
         severity: args.severity || 'sev2',
         status: 'investigating',
         summary: args.summary || '',
+        timeline: [{ message: 'Incident opened via JARVIS', authorId: context.userId }],
         createdBy: context.userId,
       });
       return { id: String(inc._id), title: inc.title, severity: inc.severity, status: inc.status };
+    },
+  },
+  {
+    name: 'incident.update',
+    description: 'Update an incident status (investigating/identified/monitoring/resolved), severity, or postmortem.',
+    category: 'incidents',
+    operation: 'write',
+    permissions: ['incident:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      incidentId: z.string().optional(),
+      title: z.string().min(2).max(200).optional(),
+      status: z.enum(['investigating', 'identified', 'monitoring', 'resolved']).optional(),
+      severity: z.string().optional(),
+      postmortem: z.string().max(4000).optional(),
+    }),
+    async handler({ args, context }) {
+      const Incident = getModel('Incident');
+      if (!Incident) throw Errors.notFound('Incident model');
+      let query;
+      if (args.incidentId && mongoose.isValidObjectId(args.incidentId)) {
+        query = { _id: args.incidentId, orgId: context.orgId };
+      } else if (args.title) {
+        const escaped = args.title.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query = { orgId: context.orgId, title: new RegExp(escaped, 'i') };
+      } else {
+        const latest = await Incident.findOne({ orgId: context.orgId, status: { $ne: 'resolved' } }).sort({ createdAt: -1 }).lean();
+        if (!latest) throw Errors.notFound('Open incident');
+        query = { _id: latest._id, orgId: context.orgId };
+      }
+      const update = {};
+      if (args.status) {
+        update.status = args.status;
+        update.resolvedAt = args.status === 'resolved' ? new Date() : null;
+      }
+      if (args.severity) {
+        const sev = args.severity.trim().toLowerCase();
+        if (['sev1', 'sev2', 'sev3', 'sev4'].includes(sev)) update.severity = sev;
+      }
+      if (args.postmortem !== undefined) update.postmortem = args.postmortem;
+      if (Object.keys(update).length === 0) throw Errors.badRequest('Provide status, severity, or postmortem to update.');
+      const inc = await Incident.findOneAndUpdate(query, { $set: update }, { returnDocument: 'after' }).lean();
+      if (!inc) throw Errors.notFound('Incident');
+      return { id: String(inc._id), title: inc.title, severity: inc.severity, status: inc.status };
+    },
+  },
+  {
+    name: 'release.update',
+    description: 'Update a release status (draft/ready/deployed/rolled_back), environment, or notes by version.',
+    category: 'releases',
+    operation: 'write',
+    permissions: ['release:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      releaseId: z.string().optional(),
+      version: z.string().min(1).max(60).optional(),
+      environment: z.enum(['dev', 'staging', 'production']).optional(),
+      status: z.enum(['draft', 'ready', 'deployed']).optional(),
+      notes: z.string().max(1000).optional(),
+    }),
+    async handler({ args, context }) {
+      const Release = getModel('Release');
+      if (!Release) throw Errors.notFound('Release model');
+      let query;
+      if (args.releaseId && mongoose.isValidObjectId(args.releaseId)) {
+        query = { _id: args.releaseId, orgId: context.orgId };
+      } else if (args.version) {
+        query = { orgId: context.orgId, version: args.version.trim() };
+      } else {
+        const latest = await Release.findOne({ orgId: context.orgId }).sort({ createdAt: -1 }).lean();
+        if (!latest) throw Errors.notFound('Release');
+        query = { _id: latest._id, orgId: context.orgId };
+      }
+      const update = {};
+      if (args.environment) update.environment = args.environment;
+      if (args.status) {
+        update.status = args.status;
+        if (args.status === 'deployed') update.deployedAt = new Date();
+      }
+      if (args.notes !== undefined) update.notes = args.notes;
+      if (Object.keys(update).length === 0) throw Errors.badRequest('Provide status, environment, or notes to update.');
+      const rel = await Release.findOneAndUpdate(query, { $set: update }, { returnDocument: 'after' }).lean();
+      if (!rel) throw Errors.notFound('Release');
+      return { id: String(rel._id), version: rel.version, environment: rel.environment, status: rel.status };
+    },
+  },
+  {
+    name: 'security.create_finding',
+    description: 'Log a new security finding inside the Security Center.',
+    category: 'security',
+    operation: 'write',
+    permissions: ['security:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: false,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      title: z.string().min(2).max(200),
+      severity: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+      source: z.enum(['sast', 'dependency', 'secret', 'rbac', 'manual']).optional(),
+      remediation: z.string().max(1000).optional(),
+    }),
+    async handler({ args, context }) {
+      const SecurityFinding = getModel('SecurityFinding');
+      if (!SecurityFinding) throw Errors.notFound('SecurityFinding model');
+      const doc = await SecurityFinding.create({
+        orgId: context.orgId,
+        title: args.title.trim(),
+        severity: args.severity || 'high',
+        source: args.source || 'manual',
+        status: 'open',
+        remediation: args.remediation || '',
+        createdBy: context.userId,
+      });
+      return { id: String(doc._id), title: doc.title, severity: doc.severity, status: doc.status };
+    },
+  },
+  {
+    name: 'security.update_finding',
+    description: 'Update status or remediation guidance on an existing security finding.',
+    category: 'security',
+    operation: 'write',
+    permissions: ['security:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      findingId: z.string().optional(),
+      title: z.string().min(2).max(200).optional(),
+      status: z.enum(['open', 'in_remediation', 'mitigated', 'accepted']).optional(),
+      remediation: z.string().max(1000).optional(),
+    }),
+    async handler({ args, context }) {
+      const SecurityFinding = getModel('SecurityFinding');
+      if (!SecurityFinding) throw Errors.notFound('SecurityFinding model');
+      let query;
+      if (args.findingId && mongoose.isValidObjectId(args.findingId)) {
+        query = { _id: args.findingId, orgId: context.orgId };
+      } else if (args.title) {
+        const escaped = args.title.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query = { orgId: context.orgId, title: new RegExp(escaped, 'i') };
+      } else {
+        throw Errors.badRequest('Provide findingId or title.');
+      }
+      const update = {};
+      if (args.status) update.status = args.status;
+      if (args.remediation !== undefined) update.remediation = args.remediation;
+      const doc = await SecurityFinding.findOneAndUpdate(query, { $set: update }, { returnDocument: 'after' }).lean();
+      if (!doc) throw Errors.notFound('Security finding');
+      return { id: String(doc._id), title: doc.title, status: doc.status, severity: doc.severity };
+    },
+  },
+  {
+    name: 'service.create',
+    description: 'Register a new microservice & SLO target inside Services & SLOs.',
+    category: 'services',
+    operation: 'write',
+    permissions: ['incident:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: false,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      name: z.string().min(2).max(100),
+      owner: z.string().max(80).optional(),
+      tier: z.enum(['tier0', 'tier1', 'tier2', 'tier3']).optional(),
+      sloTargetPct: z.number().min(90).max(100).optional(),
+    }),
+    async handler({ args, context }) {
+      const Service = getModel('Service');
+      if (!Service) throw Errors.notFound('Service model');
+      const svc = await Service.findOneAndUpdate(
+        { orgId: context.orgId, name: args.name.trim() },
+        {
+          $setOnInsert: {
+            orgId: context.orgId,
+            name: args.name.trim(),
+            owner: args.owner?.trim() || 'platform',
+            tier: args.tier || 'tier1',
+            sloTargetPct: args.sloTargetPct ?? 99.9,
+            health: 'healthy',
+          },
+        },
+        { upsert: true, returnDocument: 'after' }
+      ).lean();
+      return { id: String(svc._id), name: svc.name, tier: svc.tier, health: svc.health, sloTargetPct: svc.sloTargetPct };
+    },
+  },
+  {
+    name: 'service.update',
+    description: 'Update health status, owner, tier, or SLO target for a registered service.',
+    category: 'services',
+    operation: 'write',
+    permissions: ['incident:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      name: z.string().min(2).max(100),
+      health: z.enum(['healthy', 'degraded', 'down']).optional(),
+      tier: z.enum(['tier0', 'tier1', 'tier2', 'tier3']).optional(),
+      owner: z.string().max(80).optional(),
+      sloTargetPct: z.number().min(90).max(100).optional(),
+    }),
+    async handler({ args, context }) {
+      const Service = getModel('Service');
+      if (!Service) throw Errors.notFound('Service model');
+      const update = {};
+      if (args.health) update.health = args.health;
+      if (args.tier) update.tier = args.tier;
+      if (args.owner) update.owner = args.owner.trim();
+      if (args.sloTargetPct !== undefined) update.sloTargetPct = args.sloTargetPct;
+      if (Object.keys(update).length === 0) throw Errors.badRequest('Provide at least one field to update.');
+      const escaped = args.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const svc = await Service.findOneAndUpdate(
+        { orgId: context.orgId, name: new RegExp(`^${escaped}$`, 'i') },
+        { $set: update },
+        { returnDocument: 'after' }
+      ).lean();
+      if (!svc) throw Errors.notFound(`Service "${args.name}"`);
+      return { id: String(svc._id), name: svc.name, health: svc.health, tier: svc.tier, sloTargetPct: svc.sloTargetPct };
+    },
+  },
+  {
+    name: 'github.sync_now',
+    description: 'Trigger a live repository and pull-request sync for the organization active GitHub App installation.',
+    category: 'github',
+    operation: 'write',
+    permissions: ['github:manage'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: false,
+    timeoutMs: 30_000,
+    inputSchema: z.object({}).default({}),
+    async handler({ context }) {
+      if (!isGitHubAppConfigured()) {
+        throw Errors.badRequest('GitHub App is not configured on this server.');
+      }
+      const activeInsts = await GitHubInstallation.find({ orgId: context.orgId, status: 'active' }).lean();
+      if (activeInsts.length === 0) {
+        throw Errors.badRequest('No active GitHub App installation connected.');
+      }
+      let reposSynced = 0;
+      let prsSynced = 0;
+      for (const inst of activeInsts) {
+        const r = await syncInstallationForOrg(context.orgId, inst.installationId);
+        reposSynced += r.reposSynced;
+        prsSynced += r.prsSynced;
+      }
+      return { reposSynced, prsSynced, installationsSynced: activeInsts.length, status: 'synced' };
+    },
+  },
+  {
+    name: 'agents.dispatch_run',
+    description: 'Dispatch a multi-agent engineering collaboration run inside Agent Monitor.',
+    category: 'agents',
+    operation: 'write',
+    permissions: ['ai:invoke'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R2',
+    requiresApproval: false,
+    idempotent: false,
+    timeoutMs: 45_000,
+    inputSchema: z.object({
+      prompt: z.string().min(4).max(3000),
+      collaborative: z.boolean().optional(),
+      llmProvider: z.enum(['gemini', 'openai', 'anthropic', 'ollama']).optional(),
+    }),
+    async handler({ args, context }) {
+      const aiRes = await fetch(`${env.AI_SERVICE_URL}/v1/agents/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-service-token': env.AI_SERVICE_TOKEN,
+        },
+        body: JSON.stringify({
+          org_id: context.orgId,
+          user_id: context.userId,
+          prompt: args.prompt.trim(),
+          collaborative: args.collaborative !== undefined ? Boolean(args.collaborative) : true,
+          llm_provider: args.llmProvider || 'gemini',
+        }),
+        signal: AbortSignal.timeout(40_000),
+      });
+      if (!aiRes.ok) {
+        throw Errors.badRequest(`Agent orchestration returned HTTP ${aiRes.status}`);
+      }
+      const out = await aiRes.json();
+      const run = await AgentRun.create({
+        orgId: context.orgId,
+        userId: context.userId,
+        prompt: args.prompt.trim(),
+        selectedAgent: out.selectedAgent || 'supervisor',
+        targetAgents: out.targetAgents || [],
+        agentTitle: out.agentTitle || 'Multi-Agent Workforce',
+        agentMessages: out.agentMessages || [],
+        response: out.response || '',
+        provider: out.provider || 'gemini',
+        model: out.model || null,
+        totalLatencyMs: out.totalLatencyMs || 0,
+        totalTokens: out.totalTokens || 0,
+        estimatedCostUsd: out.estimatedCostUsd || 0,
+        events: out.events || [],
+      });
+      return {
+        id: String(run._id),
+        selectedAgent: run.selectedAgent,
+        agentTitle: run.agentTitle,
+        model: run.model,
+        responsePreview: String(run.response || '').slice(0, 400),
+      };
     },
   },
   {
@@ -374,6 +831,7 @@ export const ACTION_TOOLS = [
       taskPrompt: z.string().min(4).max(4000),
       baseBranch: z.string().min(1).max(80).optional(),
       llmProvider: z.string().optional(),
+      llmModel: z.string().optional(),
       requestPr: z.boolean().optional(),
       draft: z.boolean().optional(),
     }),
@@ -391,6 +849,7 @@ export const ACTION_TOOLS = [
       const baseBranch = args.baseBranch || matched?.defaultBranch || 'main';
       const taskPrompt = args.taskPrompt.trim();
       const llmProvider = args.llmProvider || 'gemini';
+      const llmModel = args.llmModel ? String(args.llmModel).trim() : undefined;
 
       const branchSlug = taskPrompt
         .toLowerCase()
@@ -421,6 +880,7 @@ export const ACTION_TOOLS = [
             task_prompt: taskPrompt,
             base_branch: baseBranch,
             llm_provider: llmProvider,
+            ...(llmModel ? { llm_model: llmModel } : {}),
           }),
           signal: AbortSignal.timeout(45_000),
         });
@@ -433,13 +893,16 @@ export const ACTION_TOOLS = [
 
       const policyReport = evaluateCoderPolicy(aiPlan.proposedEdits || []);
       const toolSteps = [...(aiPlan.toolSteps || [])];
+      const hasNoFiles = policyReport.checkedFiles === 0 || policyReport.filesWithContent === 0;
       toolSteps.push({
         tool: 'soc2_policy_gate',
         args: { checkedFiles: policyReport.checkedFiles, sha256: policyReport.sha256Digest.slice(0, 12) },
-        resultSummary: policyReport.passed
-          ? `Passed (${policyReport.filesWithContent}/${policyReport.checkedFiles} files with code, ${policyReport.warnings.length} warnings)`
-          : `Blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`,
-        status: policyReport.passed ? 'ok' : 'error',
+        resultSummary: !policyReport.passed
+          ? `Blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`
+          : hasNoFiles
+            ? 'Skipped — no generated files to scan (LLM fallback)'
+            : `Passed (${policyReport.filesWithContent}/${policyReport.checkedFiles} files with code, ${policyReport.warnings.length} warnings)`,
+        status: !policyReport.passed ? 'error' : hasNoFiles ? 'warning' : 'ok',
       });
 
       const session = await CodingSession.create({

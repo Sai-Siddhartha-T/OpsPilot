@@ -96,7 +96,7 @@ export function JarvisDrawer() {
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-white">JARVIS Command Center</h2>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[12px] text-slate-400">
                     LangGraph Multi-Agent Orchestrator • HITL Enforced
                   </p>
                 </div>
@@ -124,7 +124,7 @@ export function JarvisDrawer() {
                       {latestResult.run.agentTitle || latestResult.run.selectedAgent}
                     </Badge>
                     {latestResult.run.provider && (
-                      <Badge className="font-mono text-[10px]">
+                      <Badge className="font-mono text-[12px]">
                         {latestResult.run.provider} / {latestResult.run.model}
                       </Badge>
                     )}
@@ -135,7 +135,7 @@ export function JarvisDrawer() {
                     {(latestResult.run.events || []).map((ev, i) => (
                       <span
                         key={i}
-                        className="rounded border border-border-subtle bg-canvas/70 px-2 py-0.5 font-mono text-[10px] text-slate-400"
+                        className="rounded border border-border-subtle bg-canvas/70 px-2 py-0.5 font-mono text-[12px] text-slate-400"
                       >
                         {ev.node}:{ev.status}
                       </span>
@@ -159,11 +159,11 @@ export function JarvisDrawer() {
                             <ShieldAlert className="h-4 w-4 shrink-0" />
                             <span>{act.title}</span>
                           </div>
-                          <Badge className="font-mono text-[10px] uppercase border-amber-500/30 text-amber-200">
+                          <Badge className="font-mono text-[12px] uppercase border-amber-500/30 text-amber-200">
                             {act.riskLevel}
                           </Badge>
                         </div>
-                        <p className="text-[11px] text-slate-400">{act.rationale}</p>
+                        <p className="text-[12px] text-slate-400">{act.rationale}</p>
                         {currentStatus === 'pending_approval' ? (
                           <div className="flex items-center gap-2">
                             <Button
@@ -185,7 +185,7 @@ export function JarvisDrawer() {
                             </Button>
                           </div>
                         ) : (
-                          <Badge className="font-mono text-[10px] uppercase">
+                          <Badge className="font-mono text-[12px] uppercase">
                             status: {currentStatus}
                           </Badge>
                         )}
@@ -199,7 +199,7 @@ export function JarvisDrawer() {
                   <p className="text-xs font-medium text-slate-200">
                     Dispatch any engineering, SRE, QA, security, or PR request.
                   </p>
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-[12px] text-slate-500">
                     Try: &ldquo;Create task to harden webhook rate limiting&rdquo; to see the human-approval gate in action.
                   </p>
                 </div>

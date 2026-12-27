@@ -14,7 +14,7 @@ export function ApprovalToolUI({ args, action: directAction }) {
 
   if (isLoading && !action) {
     return (
-      <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2 text-[11px] text-amber-200">
+      <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2 text-[12px] text-amber-200">
         Loading approval request #{String(requestId).slice(-6)}...
       </div>
     );

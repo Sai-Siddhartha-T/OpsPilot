@@ -7,18 +7,20 @@ import { AppError, Errors } from '../utils/errors.js';
 import { computePayloadHash } from '../utils/hash.js';
 import { getToolSpec } from './toolRegistry.js';
 
-function sanitizeSummary(obj) {
-  if (!obj || typeof obj !== 'object') return {};
+function sanitizeSummary(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 3) return {};
   const out = {};
   for (const [k, v] of Object.entries(obj)) {
-    if (/secret|token|password|key|signature|authorization/i.test(k)) {
+    if (/secret|token|password|key|signature|authorization|bearer|cookie|credential|private/i.test(k)) {
       out[k] = '[REDACTED]';
     } else if (typeof v === 'string') {
       out[k] = v.slice(0, 200);
     } else if (typeof v === 'number' || typeof v === 'boolean' || v === null) {
       out[k] = v;
+    } else if (Array.isArray(v)) {
+      out[k] = `[array:${v.length}]`;
     } else {
-      out[k] = '[object]';
+      out[k] = sanitizeSummary(v, depth + 1);
     }
   }
   return out;
@@ -236,6 +238,29 @@ export async function dispatchTool({
       metadata: { source, risk: tool.risk, executionId: String(execution._id) },
       ip,
     });
+
+    // Realtime UI broadcast for every successful autonomous write mutation
+    if (tool.operation === 'write') {
+      const entityPayload = {
+        category: tool.category,
+        toolName: tool.name,
+        entityId: data?.id ? String(data.id) : null,
+        projectId: data?.projectId ? String(data.projectId) : null,
+        source,
+      };
+      emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.ENTITY_MUTATED, entityPayload);
+      if (tool.name === 'workitem.create_direct') {
+        emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.WORKITEM_CREATED, entityPayload);
+      } else if (tool.name === 'workitem.update' || tool.name === 'workitem.update_status') {
+        emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.WORKITEM_UPDATED, entityPayload);
+      } else if (tool.name === 'sprint.create' || tool.name === 'sprint.update') {
+        emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.SPRINT_UPDATED, entityPayload);
+      } else if (tool.name === 'github.sync_now') {
+        emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.GITHUB_SYNCED, entityPayload);
+      } else if (tool.name === 'agents.dispatch_run') {
+        emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.AI_RUN_EVENT, entityPayload);
+      }
+    }
 
     const evidence = {
       toolName: tool.name,

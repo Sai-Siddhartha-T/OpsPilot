@@ -54,17 +54,17 @@ export function ApprovalCard({ action: initialAction, compact = false }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <RiskBadge level={action.riskLevel} />
               <ApprovalStatus status={action.status} />
-              <Badge className="font-mono text-[9px]">{action.actionType}</Badge>
-              <span className="font-mono text-[9px] text-slate-500">
+              <Badge className="font-mono text-[12px]">{action.actionType}</Badge>
+              <span className="font-mono text-[12px] text-slate-500">
                 #{String(action._id).slice(-6)} • v{action.payloadVersion ?? 1}
               </span>
             </div>
             <p className="text-xs font-semibold text-white">{action.title}</p>
             {action.rationale && (
-              <p className="text-[11px] leading-relaxed text-slate-400">{action.rationale}</p>
+              <p className="text-[12px] leading-relaxed text-slate-400">{action.rationale}</p>
             )}
           </div>
-          <span className="font-mono text-[10px] text-slate-500">
+          <span className="font-mono text-[12px] text-slate-500">
             {formatRelativeTime(action.createdAt)}
           </span>
         </div>
@@ -72,7 +72,7 @@ export function ApprovalCard({ action: initialAction, compact = false }) {
         {/* Execution Result / Error */}
         {action.executionResult && (
           <div
-            className={`rounded-lg border px-3 py-2 font-mono text-[10px] ${
+            className={`rounded-lg border px-3 py-2 font-mono text-[12px] ${
               action.status === 'failed'
                 ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                 : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300'
@@ -116,7 +116,7 @@ export function ApprovalCard({ action: initialAction, compact = false }) {
                 Reject
               </Button>
               {!canApprove && (
-                <span className="text-[10px] text-amber-300/90">
+                <span className="text-[12px] text-amber-300/90">
                   Requires <code className="font-mono">{requiredPerm}</code>
                 </span>
               )}

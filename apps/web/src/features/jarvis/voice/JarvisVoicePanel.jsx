@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Mic, MicOff, PhoneOff, RefreshCw, Square } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Badge, Button } from '@/components/ui/primitives';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useJarvisStore } from '../JarvisStore.js';
 import { useJarvisNavigator } from '../navigation/useJarvisNavigator.js';
 import { useJarvisVoice } from './useJarvisVoice.js';
@@ -21,31 +22,48 @@ const STATUS_STYLE = {
 };
 
 const TOOL_QUERY_INVALIDATIONS = {
-  'project.create': [['projects'], ['orgs'], ['command'], ['analytics']],
-  'workspace.create': [['orgs'], ['projects'], ['command']],
-  'sprint.create': [['sprints'], ['projects']],
-  'workitem.create_direct': [['workitems'], ['board'], ['issues'], ['projects'], ['command']],
-  'workitem.update_status': [['workitems'], ['board'], ['issues'], ['projects']],
-  'incident.create': [['incidents'], ['sre'], ['command']],
-  'release.create': [['releases'], ['sre'], ['command']],
-  'team.create': [['teams'], ['orgs']],
-  'coder.launch_session': [['coder', 'sessions'], ['approvals'], ['ai']],
-  'propose_action': [['approvals'], ['ai']],
+  'project.create': [['projects'], ['workspaces'], ['audit-logs']],
+  'workspace.create': [['workspaces'], ['projects'], ['audit-logs']],
+  'sprint.create': [['sprints'], ['projects'], ['work-items'], ['predictions']],
+  'sprint.update': [['sprints'], ['projects'], ['work-items'], ['predictions']],
+  'workitem.create_direct': [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
+  'workitem.update': [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
+  'workitem.update_status': [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
+  'incident.create': [['ops', 'incidents'], ['incidents'], ['ops', 'analytics']],
+  'incident.update': [['ops', 'incidents'], ['incidents'], ['ops', 'analytics']],
+  'release.create': [['ops', 'releases'], ['ops', 'analytics']],
+  'release.update': [['ops', 'releases'], ['ops', 'analytics']],
+  'security.create_finding': [['ops', 'security']],
+  'security.update_finding': [['ops', 'security']],
+  'service.create': [['sre', 'services'], ['sre', 'alerts'], ['sre', 'metrics-summary']],
+  'service.update': [['sre', 'services'], ['sre', 'alerts'], ['sre', 'metrics-summary']],
+  'team.create': [['members']],
+  'github.sync_now': [['github']],
   'github.list_repositories': [['github']],
+  'agents.dispatch_run': [['ai', 'runs'], ['ai', 'actions']],
+  'coder.launch_session': [['coder', 'sessions'], ['approvals'], ['ai']],
+  'coder_launch_session': [['coder', 'sessions'], ['approvals'], ['ai']],
+  'workflow_run': [['workflows'], ['ai']],
+  'propose_action': [['approvals'], ['ai']],
 };
 
 const DEFAULT_MUTATION_KEYS = [
   ['projects'],
-  ['orgs'],
-  ['workitems'],
-  ['board'],
-  ['issues'],
+  ['workspaces'],
+  ['work-items'],
   ['sprints'],
+  ['ops', 'incidents'],
   ['incidents'],
-  ['releases'],
-  ['teams'],
+  ['ops', 'releases'],
+  ['ops', 'security'],
+  ['ops', 'analytics'],
+  ['sre', 'services'],
+  ['sre', 'traces'],
+  ['members'],
+  ['github'],
   ['approvals'],
   ['ai'],
+  ['audit-logs'],
 ];
 
 function invalidateQueriesForVoiceTool(queryClient, toolName, args) {
@@ -127,6 +145,21 @@ export function JarvisVoicePanel({ onTranscript }) {
         };
       }
 
+      const targetProjectId = payload?.result?.projectId;
+      if (targetProjectId) {
+        useAuthStore.getState().setActiveProjectId(String(targetProjectId));
+      }
+
+      const isCoderLaunch =
+        name === 'coder_launch_session' ||
+        (name === 'opspilot_execute_action' && args?.toolName === 'coder.launch_session');
+      if (isCoderLaunch && payload?.result?.id) {
+        executeNavigation({
+          route: '/coder',
+          query: { session: String(payload.result.id) },
+        });
+      }
+
       return {
         ok: true,
         status: payload?.status || 'succeeded',
@@ -181,12 +214,12 @@ export function JarvisVoicePanel({ onTranscript }) {
             Voice: {status}
           </Badge>
           {isActive && (
-            <span className="font-mono text-[10px] text-slate-400">
+            <span className="font-mono text-[12px] text-slate-400">
               {formatTime(sessionSeconds)}
             </span>
           )}
           {sessionInfo?.model && (
-            <span className="hidden sm:inline font-mono text-[9px] text-slate-500">
+            <span className="hidden sm:inline font-mono text-[12px] text-slate-500">
               {sessionInfo.model}
             </span>
           )}
@@ -227,12 +260,12 @@ export function JarvisVoicePanel({ onTranscript }) {
       </div>
 
       {error && (
-        <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
+        <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[12px] text-rose-300">
           {error}
         </p>
       )}
       {transcript && isActive && (
-        <p className="truncate text-[11px] text-slate-400 italic">{transcript}</p>
+        <p className="truncate text-[12px] text-slate-400 italic">{transcript}</p>
       )}
     </div>
   );

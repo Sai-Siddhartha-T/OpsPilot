@@ -16,11 +16,22 @@ import { isDockerAvailable } from '../services/sandbox.js';
 import { Errors } from '../utils/errors.js';
 import { computePayloadHash } from '../utils/hash.js';
 
+const GEMINI_ALLOWED_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.5-flash',
+];
+
 const createCoderSessionSchema = z.object({
   repoFullName: z.string().trim().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'Invalid owner/repo format'),
   taskPrompt: z.string().trim().min(1).max(6000),
   baseBranch: z.string().trim().min(1).max(120).default('main'),
   llmProvider: z.enum(['gemini', 'openai', 'anthropic', 'ollama']).default('gemini'),
+  llmModel: z.string().trim().min(1).max(120).optional(),
 });
 
 const requestPrSchema = z.object({
@@ -44,11 +55,12 @@ coderRouter.get('/status', requirePermission('ai:invoke'), async (_req, res) => 
         ? 'Host Docker sandbox is active (--network=none, 512MB RAM, read-only rootfs).'
         : 'SOC 2 Policy & Secret Gate active. Host Docker socket is intentionally unmounted inside the API container.',
       defaultModels: {
-        gemini: 'gemini-3.5-flash-lite',
+        gemini: GEMINI_ALLOWED_MODELS[0],
         openai: 'gpt-4o-mini',
         anthropic: 'claude-3-5-sonnet',
         ollama: 'llama3.1',
       },
+      allowedGeminiModels: GEMINI_ALLOWED_MODELS,
       allowedTools: ALLOWED_TOOL_NAMES,
       networkPolicy: 'none',
       resourceLimits: { memory: '512m', cpus: 1, pidsLimit: 128, readOnlyRootfs: true },
@@ -108,7 +120,12 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
     if (!parsed.success) {
       throw Errors.badRequest('Invalid coding session request', parsed.error.flatten().fieldErrors);
     }
-    const { repoFullName, taskPrompt, baseBranch, llmProvider } = parsed.data;
+    const { repoFullName, taskPrompt, baseBranch, llmProvider, llmModel } = parsed.data;
+    if (llmProvider === 'gemini' && llmModel && !GEMINI_ALLOWED_MODELS.includes(llmModel)) {
+      throw Errors.badRequest(
+        `Unsupported Gemini model "${llmModel}". Allowed: ${GEMINI_ALLOWED_MODELS.join(', ')}`
+      );
+    }
 
     // Warn/log if repository isn't synced under tenant yet (non-breaking for test fixtures)
     const connectedRepo = await Repository.exists({
@@ -151,6 +168,7 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
           task_prompt: taskPrompt,
           base_branch: baseBranch,
           llm_provider: llmProvider,
+          ...(llmModel ? { llm_model: llmModel } : {}),
         }),
         signal: AbortSignal.timeout(45_000),
       });
@@ -165,13 +183,16 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
 
     const policyReport = evaluateCoderPolicy(aiPlan.proposedEdits || []);
     const toolSteps = [...(aiPlan.toolSteps || [])];
+    const hasNoFiles = policyReport.checkedFiles === 0 || policyReport.filesWithContent === 0;
     toolSteps.push({
       tool: 'soc2_policy_gate',
       args: { checkedFiles: policyReport.checkedFiles, sha256: policyReport.sha256Digest.slice(0, 12) },
-      resultSummary: policyReport.passed
-        ? `Passed (${policyReport.filesWithContent}/${policyReport.checkedFiles} files with code, ${policyReport.warnings.length} warnings)`
-        : `Blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`,
-      status: policyReport.passed ? 'ok' : 'error',
+      resultSummary: !policyReport.passed
+        ? `Blocked: ${policyReport.blockers.map((b) => b.message).join('; ').slice(0, 180)}`
+        : hasNoFiles
+          ? 'Skipped — no generated files to scan (LLM fallback)'
+          : `Passed (${policyReport.filesWithContent}/${policyReport.checkedFiles} files with code, ${policyReport.warnings.length} warnings)`,
+      status: !policyReport.passed ? 'error' : hasNoFiles ? 'warning' : 'ok',
     });
 
     const session = await CodingSession.create({

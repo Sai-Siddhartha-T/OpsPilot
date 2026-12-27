@@ -5,7 +5,7 @@ export function JarvisToolActivity({ events = [] }) {
       {events.map((ev, i) => (
         <span
           key={i}
-          className="rounded border border-border-subtle bg-canvas/70 px-2 py-0.5 font-mono text-[10px] text-slate-400"
+          className="rounded border border-border-subtle bg-canvas/70 px-2 py-0.5 font-mono text-[12px] text-slate-400"
         >
           {ev.node}:{ev.status}
         </span>

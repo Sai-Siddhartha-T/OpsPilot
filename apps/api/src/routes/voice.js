@@ -143,6 +143,7 @@ voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'),
 
     if (toolName === 'github_list_repositories') resolvedName = 'github.list_repositories';
     else if (toolName === 'github_get_repo_readme') resolvedName = 'github.get_repo_readme';
+    else if (toolName === 'coder_launch_session') resolvedName = 'coder.launch_session';
     else if (toolName === 'nav_open_route') {
       resolvedName = 'nav.open_route';
       resolvedArgs = {
@@ -174,14 +175,17 @@ voiceRouter.post('/tool-call', voiceToolLimiter, requirePermission('ai:invoke'),
       });
     }
 
+    const isWriteTool = result.risk === 'R2' || result.toolName === 'coder.launch_session';
     return res.status(200).json({
       data: {
-        status: 'allowed_read',
+        status: isWriteTool ? 'succeeded' : 'allowed_read',
         toolName: result.toolName,
         executionId: result.executionId,
         evidence: result.evidence,
         result: result.data,
-        note: 'Read-only voice query executed via governed tool dispatcher.',
+        note: isWriteTool
+          ? 'Authorized action executed via governed tool dispatcher.'
+          : 'Read-only voice query executed via governed tool dispatcher.',
       },
     });
   } catch (err) {

@@ -729,4 +729,64 @@ export const PHASE4_MODULE_TOOLS = [
       };
     },
   },
+  {
+    name: 'trace.list',
+    description: 'List recent JARVIS tool execution traces and latencies for Trace Explorer.',
+    category: 'traces',
+    operation: 'read',
+    permissions: ['org:read'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R0',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      status: z.enum(['succeeded', 'failed', 'denied', 'awaiting_approval']).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    }).default({}),
+    async handler({ args, context }) {
+      const ToolExecution = getModel('ToolExecution');
+      if (!ToolExecution) return { count: 0, traces: [] };
+      const filter = { orgId: context.orgId };
+      if (args.status) filter.status = args.status;
+      const traces = await ToolExecution.find(filter)
+        .select('toolName category operation risk status source durationMs traceId createdAt error')
+        .sort({ createdAt: -1 })
+        .limit(args.limit ?? 30)
+        .lean();
+      return { count: traces.length, traces };
+    },
+  },
+  {
+    name: 'brain.search',
+    description: 'Safely search indexed Company Brain documents using escaped keyword matching inside the tenant.',
+    category: 'brain',
+    operation: 'read',
+    permissions: ['ai:invoke'],
+    tenantScoped: true,
+    resourceScoped: false,
+    risk: 'R0',
+    requiresApproval: false,
+    idempotent: true,
+    timeoutMs: 5000,
+    inputSchema: z.object({
+      query: z.string().min(1).max(200),
+      limit: z.number().int().min(1).max(25).optional(),
+    }),
+    async handler({ args, context }) {
+      const KnowledgeDocument = getModel('KnowledgeDocument');
+      if (!KnowledgeDocument) return { count: 0, documents: [] };
+      const safeRegex = new RegExp(args.query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const docs = await KnowledgeDocument.find({
+        orgId: context.orgId,
+        $or: [{ title: safeRegex }, { content: safeRegex }, { sourceType: safeRegex }],
+      })
+        .select('title sourceType status chunkCount updatedAt')
+        .sort({ updatedAt: -1 })
+        .limit(args.limit ?? 10)
+        .lean();
+      return { count: docs.length, query: args.query.trim(), documents: docs };
+    },
+  },
 ];

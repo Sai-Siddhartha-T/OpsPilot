@@ -38,7 +38,7 @@ export function TraceExplorerPage() {
           <p className="p-6 text-xs text-slate-400">No spans recorded yet. Trigger an API call to populate traces.</p>
         ) : (
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle text-[10px] uppercase text-slate-400">
+            <thead className="border-b border-border-subtle text-[12px] uppercase text-slate-400">
               <tr>
                 <th className="px-4 py-2.5">Trace ID</th>
                 <th className="px-4 py-2.5">Operation</th>
@@ -50,10 +50,10 @@ export function TraceExplorerPage() {
             <tbody className="divide-y divide-border-subtle/60">
               {spans.map((s) => (
                 <tr key={`${s.traceId}-${s.spanId}`} className="hover:bg-white/[0.02]">
-                  <td className="px-4 py-2 font-mono text-[10px] text-accent-cyan">
+                  <td className="px-4 py-2 font-mono text-[12px] text-accent-cyan">
                     {String(s.traceId).slice(0, 12)}…
                   </td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-slate-100">{s.name}</td>
+                  <td className="px-4 py-2 font-mono text-[12px] text-slate-100">{s.name}</td>
                   <td className="px-4 py-2 text-slate-400">{s.service}</td>
                   <td className="px-4 py-2">
                     <Badge
@@ -66,7 +66,7 @@ export function TraceExplorerPage() {
                       {s.statusCode || s.status}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2 text-right font-mono text-[11px] text-slate-300">
+                  <td className="px-4 py-2 text-right font-mono text-[12px] text-slate-300">
                     {s.durationMs} ms
                   </td>
                 </tr>

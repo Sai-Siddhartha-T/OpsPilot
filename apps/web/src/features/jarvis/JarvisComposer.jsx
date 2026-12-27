@@ -62,7 +62,7 @@ export function JarvisComposer() {
               className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
             >
               <span className="font-mono text-accent-cyan">{item.cmd}</span>
-              <span className="truncate ml-3 text-[11px] text-slate-400">{item.expansion}</span>
+              <span className="truncate ml-3 text-[12px] text-slate-400">{item.expansion}</span>
             </button>
           ))}
         </div>

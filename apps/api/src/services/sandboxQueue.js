@@ -95,10 +95,19 @@ export async function enqueueSandboxJob({
   return { job, duplicate: false };
 }
 
-export async function cancelSandboxJob({ orgId, jobId, actorId }) {
+export async function cancelSandboxJob({ orgId, jobId, actorId, reason = 'cancelled_by_user' }) {
+  const now = new Date();
   const job = await SandboxJob.findOneAndUpdate(
     { _id: jobId, orgId, status: { $in: ['queued', 'dispatched', 'running'] } },
-    { $set: { status: 'cancelled', completedAt: new Date() } },
+    {
+      $set: {
+        status: 'cancelled',
+        cancelRequestedAt: now,
+        cancelReason: String(reason).slice(0, 300),
+        completionNonce: null,
+        completedAt: now,
+      },
+    },
     { returnDocument: 'after' }
   );
   if (!job) throw Errors.notFound('Active sandbox job');
@@ -110,6 +119,7 @@ export async function cancelSandboxJob({ orgId, jobId, actorId }) {
     resourceType: 'sandbox_job',
     resourceId: String(job._id),
     traceId: job.correlationId,
+    metadata: { reason: job.cancelReason },
   });
   return job;
 }

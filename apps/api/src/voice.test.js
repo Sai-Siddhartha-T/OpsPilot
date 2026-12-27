@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { AIActionRequest } from './models/ai.js';
+import { CodingSession } from './models/codingSession.js';
 import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
@@ -85,5 +86,158 @@ describe('OpsPilot Voice API — Auth, RBAC & HITL Tool Authorization', () => {
     expect(persisted).toBeTruthy();
     expect(persisted.status).toBe('pending_approval');
     expect(persisted.riskLevel).toBe('high_risk');
+  });
+
+  it('routes coder_launch_session through RBAC, Zod validation, and CodingSession persistence', async () => {
+    const owner = await registerOrg(app, 'voice-coder', 'Voice Coder Owner');
+    const viewer = await createMemberToken(app, owner.orgId, 'viewer', 'voice-coder-viewer');
+
+    const viewerLaunch = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .set('x-org-id', owner.orgId)
+      .send({
+        toolName: 'coder_launch_session',
+        args: { repoFullName: 'acme/demo', taskPrompt: 'Build a counter page' },
+      });
+    expect(viewerLaunch.status).toBe(403);
+
+    const missingPrompt = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-org-id', owner.orgId)
+      .send({
+        toolName: 'coder_launch_session',
+        args: { repoFullName: 'acme/demo' },
+      });
+    expect(missingPrompt.status).toBe(400);
+
+    const launched = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-org-id', owner.orgId)
+      .send({
+        toolName: 'coder_launch_session',
+        args: {
+          repoFullName: 'acme/demo',
+          taskPrompt: 'Create a simple HTML hello page',
+        },
+      });
+    expect(launched.status).toBe(200);
+    expect(launched.body.data.status).toBe('succeeded');
+    expect(launched.body.data.toolName).toBe('coder.launch_session');
+    expect(launched.body.data.result.id).toBeTruthy();
+
+    const session = await CodingSession.findOne({
+      _id: launched.body.data.result.id,
+      orgId: owner.orgId,
+    }).lean();
+    expect(session).toBeTruthy();
+    expect(session.repoFullName).toBe('acme/demo');
+    expect(session.taskPrompt).toBe('Create a simple HTML hello page');
+  });
+
+  it('supports autonomous project -> workitem -> sprint -> incident (SEV2) -> security -> service -> trace lifecycle via voice', async () => {
+    const owner = await registerOrg(app, 'voice-auto', 'Voice Auto Owner');
+    const headers = { Authorization: `Bearer ${owner.token}`, 'x-org-id': owner.orgId };
+
+    // 1. Create project
+    const proj = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({ toolName: 'opspilot_execute_action', args: { toolName: 'project.create', name: 'Apollo' } });
+    expect(proj.status).toBe(200);
+    expect(proj.body.data.status).toBe('succeeded');
+    expect(proj.body.data.result.projectId).toBeTruthy();
+
+    // 2. Create work item tied to Apollo
+    const item = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'workitem.create_direct', projectName: 'Apollo', title: 'Wire realtime board', type: 'bug', priority: 'high' },
+      });
+    expect(item.status).toBe(200);
+    const issueKey = item.body.data.result.issueKey;
+    expect(item.body.data.result.projectId).toBe(proj.body.data.result.projectId);
+
+    // 3. Edit work item
+    const edited = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'workitem.update', issueKey, status: 'in_progress', storyPoints: 5 },
+      });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data.result.status).toBe('in_progress');
+    expect(edited.body.data.result.storyPoints).toBe(5);
+
+    // 4. Create & edit sprint
+    const sp = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'sprint.create', projectName: 'Apollo', name: 'Sprint 1' },
+      });
+    expect(sp.status).toBe(200);
+    const spUpd = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'sprint.update', sprintId: sp.body.data.result.id, status: 'active', goal: 'Ship live sync' },
+      });
+    expect(spUpd.status).toBe(200);
+    expect(spUpd.body.data.result.status).toBe('active');
+
+    // 5. Incident create accepts uppercase SEV2 (normalized to sev2) & resolve
+    const inc = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'incident.create', title: 'Checkout latency spike', severity: 'SEV2' },
+      });
+    expect(inc.status).toBe(200);
+    expect(inc.body.data.result.severity).toBe('sev2');
+
+    const incRes = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'incident.update', incidentId: inc.body.data.result.id, status: 'resolved' },
+      });
+    expect(incRes.status).toBe(200);
+    expect(incRes.body.data.result.status).toBe('resolved');
+
+    // 6. Security finding & Service SLO & Trace read
+    const sec = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'security.create_finding', title: 'Audit header check', severity: 'medium' },
+      });
+    expect(sec.status).toBe(200);
+
+    const svc = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({
+        toolName: 'opspilot_execute_action',
+        args: { toolName: 'service.create', name: 'payments-api', tier: 'tier0', sloTargetPct: 99.95 },
+      });
+    expect(svc.status).toBe(200);
+
+    const traces = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set(headers)
+      .send({ toolName: 'opspilot_query', args: { toolName: 'trace.list', limit: 10 } });
+    expect(traces.status).toBe(200);
+    expect(traces.body.data.result.count).toBeGreaterThanOrEqual(7);
   });
 });

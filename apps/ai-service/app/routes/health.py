@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from app.config import get_secret, settings
+from app.config import GEMINI_ALLOWED_MODELS, get_secret, settings
 from app.db import ping_mongo
 from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE
 
@@ -38,6 +38,7 @@ async def ready():
         "defaultLlmProvider": settings.default_llm_provider,
         "defaultEmbeddingProvider": settings.default_embedding_provider,
         "defaultGeminiModel": settings.gemini_model,
+        "allowedGeminiModels": list(GEMINI_ALLOWED_MODELS),
         "geminiSdkAvailable": GENAI_SDK_AVAILABLE,
         "providersConfigured": providers,
         "mongodbConfigured": mongo_configured,

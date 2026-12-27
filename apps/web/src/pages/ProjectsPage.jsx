@@ -56,57 +56,59 @@ export function ProjectsPage() {
         },
         onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create project'),
     });
-    return (<div className="mx-auto max-w-7xl space-y-6">
+    return (<div className="mx-auto max-w-[1520px] space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Projects & Workspaces</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#F4F7FB]">Projects & Workspaces</h1>
+          <p className="mt-1 text-[15px] text-[#94A3B8]">
             Organize repositories, sprints, and delivery streams inside tenant-isolated workspaces.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setWsModal(true)}>
-            <Plus className="h-3.5 w-3.5"/>
+        <div className="flex items-center gap-2.5">
+          <Button variant="secondary" onClick={() => setWsModal(true)}>
+            <Plus className="h-4 w-4"/>
             New Workspace
           </Button>
-          <Button size="sm" onClick={() => setProjModal(true)} disabled={workspaces.length === 0}>
-            <Plus className="h-3.5 w-3.5"/>
+          <Button onClick={() => setProjModal(true)} disabled={workspaces.length === 0}>
+            <Plus className="h-4 w-4"/>
             New Project
           </Button>
         </div>
       </div>
 
       {/* Workspaces strip */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-slate-500 mr-1">Workspaces:</span>
-        {workspaces.map((ws) => (<Badge key={ws._id} className="border-accent-indigo/25 bg-accent-indigo/10 text-indigo-200">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="text-[13px] font-medium text-[#94A3B8] mr-1">Workspaces:</span>
+        {workspaces.map((ws) => (<Badge key={ws._id} className="border-indigo-400/30 bg-indigo-500/12 px-3 py-1 text-[12.5px] text-indigo-200">
             {ws.name}
-            <span className="font-mono text-[10px] text-slate-400">/{ws.slug}</span>
+            <span className="font-mono text-[12px] text-[#94A3B8]">/{ws.slug}</span>
           </Badge>))}
       </div>
 
-      {projects.length === 0 ? (<EmptyState icon={<FolderKanban className="h-5 w-5"/>} title="No projects yet" description="Create your first project with a unique key (e.g., OPS) to start managing sprints and Kanban work items." action={<Button size="sm" onClick={() => setProjModal(true)}>
-              <Plus className="h-3.5 w-3.5"/> Create project
+      {projects.length === 0 ? (<EmptyState icon={<FolderKanban className="h-6 w-6"/>} title="No projects yet" description="Create your first project with a unique key (e.g., OPS) to start managing sprints and Kanban work items." action={<Button onClick={() => setProjModal(true)}>
+              <Plus className="h-4 w-4"/> Create project
             </Button>}/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {projects.map((p) => (<Card key={p._id} className="group cursor-pointer transition-all hover:border-accent-cyan/40" onClick={() => {
+          {projects.map((p) => (<Card key={p._id} className="group flex flex-col cursor-pointer hover:-translate-y-0.5 hover:border-sky-400/40" onClick={() => {
                     setActiveProjectId(p._id);
                     navigate('/board');
                 }}>
               <div className="flex items-center justify-between">
-                <Badge className="font-mono text-[11px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
+                <Badge className="font-mono text-[12px] border-sky-400/35 bg-sky-500/12 text-sky-300">
                   {p.key}
                 </Badge>
-                <span className="font-mono text-[10px] uppercase text-slate-500">{p.status}</span>
+                <span className="font-mono text-[12px] uppercase text-[#94A3B8]">{p.status}</span>
               </div>
-              <h3 className="mt-3 text-base font-semibold text-white group-hover:text-accent-cyan transition-colors">
+              <h3 className="mt-3.5 text-[17px] font-semibold text-[#F4F7FB] group-hover:text-sky-300 transition-colors">
                 {p.name}
               </h3>
-              <p className="mt-1 line-clamp-2 text-xs text-slate-400">
+              <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-relaxed text-[#94A3B8]">
                 {p.description || 'No description provided.'}
               </p>
-              <div className="mt-4 flex items-center justify-between border-t border-border-subtle pt-3 font-mono text-[10px] text-slate-500">
-                <span>branch: {p.defaultBranch}</span>
-                <span>{p.nextIssueNumber - 1} issues</span>
+              <div className="mt-auto pt-5">
+                <div className="flex items-center justify-between border-t border-white/[0.08] pt-3.5 font-mono text-[12.5px] text-[#94A3B8]">
+                  <span>branch: {p.defaultBranch}</span>
+                  <span>{p.nextIssueNumber - 1} {(p.nextIssueNumber - 1) === 1 ? 'issue' : 'issues'}</span>
+                </div>
               </div>
             </Card>))}
         </div>)}

@@ -25,11 +25,11 @@ function CircuitPipeline({ nodes = [] }) {
               className={`inline-flex items-center gap-2 rounded-lg border bg-surface-elevated/90 px-2.5 py-1.5 shadow-specular ${meta.border}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
-              <span className={`font-mono text-[9px] font-semibold tracking-[0.1em] ${meta.text}`}>
+              <span className={`font-mono text-[12px] font-semibold tracking-[0.1em] ${meta.text}`}>
                 {meta.code}
               </span>
               <span className="h-3 w-px bg-line-subtle" />
-              <span className="text-[11px] font-medium text-ink-primary">{n.label}</span>
+              <span className="text-[12px] font-medium text-ink-primary">{n.label}</span>
             </div>
             {i < nodes.length - 1 && (
               <span className="hidden sm:inline-block hud-rail-line" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function WorkflowStudioPage() {
             <Card key={tpl.id} className="tech-brackets space-y-3 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-core-cyan/75">
+                  <span className="font-mono text-[12px] uppercase tracking-[0.2em] text-core-cyan/75">
                     BP.{String(idx + 1).padStart(2, '0')} // {tpl.triggerType}
                   </span>
                   <h3 className="mt-1 font-display text-sm font-semibold text-ink-primary">
@@ -206,7 +206,7 @@ export function WorkflowStudioPage() {
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-medium text-ink-primary">
+                      <span className="font-mono text-[12px] font-medium text-ink-primary">
                         {ex.workflowName || ex.workflowId}
                       </span>
                       <Badge
@@ -224,7 +224,7 @@ export function WorkflowStudioPage() {
                         {ex.status}
                       </Badge>
                     </div>
-                    <p className="font-mono text-[10px] text-ink-muted">
+                    <p className="font-mono text-[12px] text-ink-muted">
                       Started {formatRelativeTime(ex.createdAt)} • Step {ex.currentStepIndex ?? 0}
                     </p>
                   </div>

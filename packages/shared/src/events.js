@@ -18,4 +18,5 @@ export const SOCKET_EVENTS = {
     GITHUB_SYNCED: 'github:synced',
     GITHUB_WEBHOOK_RECEIVED: 'github:webhook_received',
     GITHUB_PR_UPDATED: 'github:pr_updated',
+    ENTITY_MUTATED: 'entity:mutated',
 };
