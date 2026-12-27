@@ -127,6 +127,30 @@ services:
       retries: 5
       start_period: 10s
 
+  sandbox-worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.sandbox-worker
+    container_name: opspilot-sandbox-worker
+    profiles: ["sandbox"]
+    restart: "no"
+    read_only: true
+    user: "1001:1001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    tmpfs:
+      - /tmp/work:size=256m,mode=1700
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      - SANDBOX_API_URL=${SANDBOX_API_URL:-http://api:4000}
+      - SANDBOX_WORKER_ID=${SANDBOX_WORKER_ID:-sbx-hardened-local-1}
+      - SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN:-}
+      - SANDBOX_COMPLETION_KEY_HEX=${SANDBOX_COMPLETION_KEY_HEX:-}
+      - SANDBOX_WORK_ROOT=/tmp/work
+
 volumes:
   redis_data:
   ollama_data:

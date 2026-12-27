@@ -133,7 +133,8 @@ def detect_workload_imbalance(work_items: list[dict[str, Any]]) -> dict[str, Any
                 or (load == max_load and ratio_vs_min >= 2.0)
             )
         else:
-            overloaded = bool(z >= 1.5)
+            # Guard against tiny-std false positives (e.g. [5, 5, 6, 5, 4] gives z=1.58)
+            overloaded = bool(z >= 1.5 and (mean > 0 and load >= 1.25 * mean))
         assignees.append(
             {
                 "assigneeId": aid,

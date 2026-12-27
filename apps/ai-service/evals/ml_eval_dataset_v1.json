@@ -1,0 +1,132 @@
+{
+  "version": "1.0.0",
+  "description": "Reproducible, versioned evaluation dataset for OpsPilot predictive ML models (sprint velocity forecast, workload imbalance detection, and release risk scoring).",
+  "sprint_series": [
+    {
+      "id": "sprint-linear-growth",
+      "history": [
+        { "completedPoints": 20 },
+        { "completedPoints": 24 },
+        { "completedPoints": 28 },
+        { "completedPoints": 32 },
+        { "completedPoints": 36 }
+      ],
+      "actualNextPoints": 40.0
+    },
+    {
+      "id": "sprint-stable",
+      "history": [
+        { "completedPoints": 30 },
+        { "completedPoints": 31 },
+        { "completedPoints": 29 },
+        { "completedPoints": 30 },
+        { "completedPoints": 31 },
+        { "completedPoints": 29 }
+      ],
+      "actualNextPoints": 30.0
+    },
+    {
+      "id": "sprint-moderate-growth",
+      "history": [
+        { "completedPoints": 18 },
+        { "completedPoints": 21 },
+        { "completedPoints": 22 },
+        { "completedPoints": 26 },
+        { "completedPoints": 27 }
+      ],
+      "actualNextPoints": 30.0
+    },
+    {
+      "id": "sprint-declining",
+      "history": [
+        { "completedPoints": 42 },
+        { "completedPoints": 38 },
+        { "completedPoints": 36 },
+        { "completedPoints": 33 },
+        { "completedPoints": 30 }
+      ],
+      "actualNextPoints": 27.0
+    },
+    {
+      "id": "sprint-volatile",
+      "history": [
+        { "completedPoints": 25 },
+        { "completedPoints": 35 },
+        { "completedPoints": 24 },
+        { "completedPoints": 34 },
+        { "completedPoints": 26 },
+        { "completedPoints": 36 }
+      ],
+      "actualNextPoints": 30.0
+    },
+    {
+      "id": "sprint-with-none-guard",
+      "history": [
+        { "completedPoints": 10 },
+        { "completedPoints": null },
+        { "completedPoints": 12 },
+        { "completedPoints": 14 }
+      ],
+      "actualNextPoints": null,
+      "expectStatus": "ok"
+    }
+  ],
+  "insufficient_sprint_series": [
+    { "id": "sprint-sparse-2", "history": [{ "completedPoints": 10 }, { "completedPoints": 12 }] },
+    { "id": "sprint-sparse-0", "history": [] }
+  ],
+  "workload_cases": [
+    {
+      "id": "wl-balanced-small",
+      "expectedImbalance": false,
+      "items": [
+        { "assigneeId": "u1", "storyPoints": 5, "status": "in_progress" },
+        { "assigneeId": "u2", "storyPoints": 6, "status": "in_progress" },
+        { "assigneeId": "u3", "storyPoints": 5, "status": "todo" }
+      ]
+    },
+    {
+      "id": "wl-skewed-small",
+      "expectedImbalance": true,
+      "items": [
+        { "assigneeId": "u1", "storyPoints": 16, "status": "in_progress" },
+        { "assigneeId": "u2", "storyPoints": 3, "status": "in_progress" },
+        { "assigneeId": "u3", "storyPoints": 4, "status": "todo" }
+      ]
+    },
+    {
+      "id": "wl-balanced-large",
+      "expectedImbalance": false,
+      "items": [
+        { "assigneeId": "u1", "storyPoints": 5, "status": "in_progress" },
+        { "assigneeId": "u2", "storyPoints": 5, "status": "in_progress" },
+        { "assigneeId": "u3", "storyPoints": 6, "status": "todo" },
+        { "assigneeId": "u4", "storyPoints": 5, "status": "todo" },
+        { "assigneeId": "u5", "storyPoints": 4, "status": "in_review" }
+      ]
+    },
+    {
+      "id": "wl-skewed-large",
+      "expectedImbalance": true,
+      "items": [
+        { "assigneeId": "u1", "storyPoints": 22, "status": "in_progress" },
+        { "assigneeId": "u2", "storyPoints": 4, "status": "in_progress" },
+        { "assigneeId": "u3", "storyPoints": 5, "status": "todo" },
+        { "assigneeId": "u4", "storyPoints": 4, "status": "todo" },
+        { "assigneeId": "u5", "storyPoints": 5, "status": "in_review" }
+      ]
+    }
+  ],
+  "release_risk_cases": [
+    { "id": "rr-empty", "signals": { "totalRecords": 0 }, "expectedLevel": "unknown" },
+    { "id": "rr-clean", "signals": { "openCriticalBugs": 0, "openIncidents": 0, "openHighSecurityFindings": 0, "openPullRequests": 1, "totalRecords": 10 }, "expectedLevel": "low" },
+    { "id": "rr-low-prs", "signals": { "openCriticalBugs": 0, "openIncidents": 0, "openHighSecurityFindings": 0, "openPullRequests": 5, "totalRecords": 20 }, "expectedLevel": "low" },
+    { "id": "rr-med-bug", "signals": { "openCriticalBugs": 1, "openIncidents": 0, "openHighSecurityFindings": 0, "openPullRequests": 2, "totalRecords": 15 }, "expectedLevel": "medium" },
+    { "id": "rr-med-inc", "signals": { "openCriticalBugs": 0, "openIncidents": 1, "openHighSecurityFindings": 0, "openPullRequests": 1, "totalRecords": 15 }, "expectedLevel": "medium" },
+    { "id": "rr-med-sec", "signals": { "openCriticalBugs": 0, "openIncidents": 0, "openHighSecurityFindings": 1, "openPullRequests": 0, "totalRecords": 12 }, "expectedLevel": "medium" },
+    { "id": "rr-high-combo1", "signals": { "openCriticalBugs": 1, "openIncidents": 1, "openHighSecurityFindings": 0, "openPullRequests": 4, "totalRecords": 25 }, "expectedLevel": "high" },
+    { "id": "rr-high-combo2", "signals": { "openCriticalBugs": 0, "openIncidents": 2, "openHighSecurityFindings": 1, "openPullRequests": 2, "totalRecords": 30 }, "expectedLevel": "high" },
+    { "id": "rr-high-bugs", "signals": { "openCriticalBugs": 3, "openIncidents": 0, "openHighSecurityFindings": 0, "openPullRequests": 0, "totalRecords": 20 }, "expectedLevel": "high" },
+    { "id": "rr-high-sec", "signals": { "openCriticalBugs": 1, "openIncidents": 0, "openHighSecurityFindings": 2, "openPullRequests": 3, "totalRecords": 40 }, "expectedLevel": "high" }
+  ]
+}
