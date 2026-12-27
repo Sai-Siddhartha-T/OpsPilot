@@ -10,15 +10,30 @@ let mongod;
 export async function setup() {
   const version = process.env.MONGOMS_VERSION || '7.0.24';
   process.env.MONGOMS_VERSION = version;
-  mongod = await MongoMemoryServer.create({
-    binary: { version },
-  });
-  process.env.OPSPILOT_TEST_MONGO_URI = mongod.getUri();
+  try {
+    mongod = await MongoMemoryServer.create({
+      binary: { version },
+    });
+    process.env.OPSPILOT_TEST_MONGO_URI = mongod.getUri();
+  } catch (err) {
+    console.error(
+      `[vitest.globalSetup] Failed to start MongoMemoryServer (version=${version}, platform=${process.platform}, arch=${process.arch}):`,
+      err
+    );
+    throw err;
+  }
 }
 
 export async function teardown() {
+  delete process.env.OPSPILOT_TEST_MONGO_URI;
   if (mongod) {
-    await mongod.stop();
-    mongod = undefined;
+    try {
+      await mongod.stop();
+    } catch (err) {
+      // Ignore already-exited mongod processes during teardown
+      console.warn('[vitest.globalSetup] Non-fatal error stopping MongoMemoryServer:', err?.message || err);
+    } finally {
+      mongod = undefined;
+    }
   }
 }

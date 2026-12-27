@@ -17,8 +17,12 @@ export function requireApiKeyScope(requiredScope) {
 
       const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
       const record = await ScopedApiKey.findOne({ keyHash }).lean();
-      if (!record || record.revokedAt) {
-        next(Errors.unauthorized('Invalid or revoked API key'));
+      if (
+        !record ||
+        record.revokedAt ||
+        (record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now())
+      ) {
+        next(Errors.unauthorized('Invalid, expired, or revoked API key'));
         return;
       }
 

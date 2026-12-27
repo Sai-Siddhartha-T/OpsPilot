@@ -1,8 +1,11 @@
-import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
+import { WorkItem } from './models/engineering.js';
 import { Membership } from './models/identity.js';
+import { AIActionRequest } from './routes/ai.js';
+import { registerOrg } from './test/fixtures.js';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
 describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () => {
   const app = createApp();
@@ -15,15 +18,35 @@ describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () =>
     await disconnectIsolatedTestDb();
   });
 
-  it('supports initialize, RBAC-filtered tools/list, read tools, and HITL-gated proposal tool', async () => {
-    const reg = await request(app).post('/api/v1/auth/register').send({
-      email: 'mcp@ops.dev',
-      password: 'StrongPassword123!',
-      name: 'MCP Owner',
-      orgName: 'MCP Org',
-    });
-    const token = reg.body.accessToken;
-    const orgId = reg.body.organization.id;
+  it('supports initialize, RBAC-filtered tools/list, read tools, HITL proposal persistence, JSON-RPC errors, auth, and orgId spoofing', async () => {
+    const owner = await registerOrg(app, 'mcp-owner', 'MCP Owner');
+    const other = await registerOrg(app, 'mcp-other', 'Other Owner');
+    const { token, orgId, userId } = owner;
+
+    // Missing auth returns 401
+    const unauth = await request(app).post('/api/v1/mcp').send({ jsonrpc: '2.0', id: 0, method: 'initialize' });
+    expect(unauth.status).toBe(401);
+
+    // x-org-id spoofing returns 403
+    const spoofed = await request(app)
+      .post('/api/v1/mcp')
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-org-id', other.orgId)
+      .send({ jsonrpc: '2.0', id: 9, method: 'initialize' });
+    expect(spoofed.status).toBe(403);
+
+    // JSON-RPC invalid version & unknown method
+    const badVer = await request(app)
+      .post('/api/v1/mcp')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ jsonrpc: '1.0', id: 10, method: 'initialize' });
+    expect(badVer.status).toBe(400);
+
+    const badMethod = await request(app)
+      .post('/api/v1/mcp')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ jsonrpc: '2.0', id: 11, method: 'unknown/method' });
+    expect(badMethod.body?.error).toBeTruthy();
 
     // 1. initialize
     const init = await request(app)
@@ -33,7 +56,7 @@ describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () =>
     expect(init.status).toBe(200);
     expect(init.body.result.serverInfo.name).toBe('opspilot-mcp');
 
-    // 2. tools/list as owner includes proposal tool
+    // 2. tools/list as owner includes proposal tool and read tool
     const listOwner = await request(app)
       .post('/api/v1/mcp')
       .set('Authorization', `Bearer ${token}`)
@@ -41,7 +64,18 @@ describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () =>
     const ownerTools = listOwner.body.result.tools.map((t) => t.name);
     expect(ownerTools).toContain('opspilot_propose_work_item');
 
-    // 3. tools/call propose_work_item pauses at pending_approval (never writes WorkItem directly)
+    // Read-only MCP tool invocation via tools/call
+    const readToolName = ownerTools.find((n) => n !== 'opspilot_propose_work_item');
+    if (readToolName) {
+      const readRes = await request(app)
+        .post('/api/v1/mcp')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: readToolName, arguments: {} } });
+      expect(readRes.status).toBe(200);
+    }
+
+    // 3. tools/call propose_work_item pauses at pending_approval without mutating WorkItem
+    const beforeItems = await WorkItem.countDocuments({ orgId });
     const callProp = await request(app)
       .post('/api/v1/mcp')
       .set('Authorization', `Bearer ${token}`)
@@ -56,9 +90,12 @@ describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () =>
       });
     expect(callProp.status).toBe(200);
     expect(callProp.body.result.data.status).toBe('pending_approval');
+    expect(await WorkItem.countDocuments({ orgId })).toBe(beforeItems);
+    const reqDoc = await AIActionRequest.findOne({ orgId, title: /Add MCP integration docs/i }).lean();
+    expect(reqDoc).toBeTruthy();
 
-    // 4. Demote to viewer -> propose tool hidden and call blocked with 403
-    await Membership.updateOne({ orgId }, { $set: { role: 'viewer' } });
+    // 4. Demote to viewer scoped by { orgId, userId } -> propose tool hidden and call blocked with 403
+    await Membership.updateOne({ orgId, userId }, { $set: { role: 'viewer' } });
     const listViewer = await request(app)
       .post('/api/v1/mcp')
       .set('Authorization', `Bearer ${token}`)

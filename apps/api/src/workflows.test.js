@@ -1,9 +1,11 @@
-import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
+import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { Membership } from './models/identity.js';
 import { WORKFLOW_TEMPLATES } from './routes/workflows.js';
+import { registerOrg } from './test/fixtures.js';
+import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
 describe('OpsPilot API — Phase 13 (Workflow Automation Studio)', () => {
   const app = createApp();
@@ -17,14 +19,8 @@ describe('OpsPilot API — Phase 13 (Workflow Automation Studio)', () => {
   });
 
   it('pauses at human approval gate, blocks unauthorized resume, and completes after approval', async () => {
-    const reg = await request(app).post('/api/v1/auth/register').send({
-      email: 'wf@ops.dev',
-      password: 'StrongPassword123!',
-      name: 'WF Owner',
-      orgName: 'WF Org',
-    });
-    const token = reg.body.accessToken;
-    const orgId = reg.body.organization.id;
+    const { token, orgId, userId } = await registerOrg(app, 'wf', 'WF Owner');
+    const other = await registerOrg(app, 'wf-other', 'Other Owner');
 
     const tpl = WORKFLOW_TEMPLATES[0];
     const wf = await request(app)
@@ -47,8 +43,29 @@ describe('OpsPilot API — Phase 13 (Workflow Automation Studio)', () => {
     expect(exec.body.data.status).toBe('awaiting_approval');
     expect(exec.body.data.approvalActionId).toBeTruthy();
 
-    // Viewer cannot resume
-    await Membership.updateOne({ orgId }, { $set: { role: 'viewer' } });
+    // Missing workflow returns 404
+    const missingId = new mongoose.Types.ObjectId().toString();
+    const missingRes = await request(app)
+      .post(`/api/v1/workflows/${missingId}/run`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(missingRes.status).toBe(404);
+
+    // Cross-tenant run & resume blocked (403/404)
+    const crossRun = await request(app)
+      .post(`/api/v1/workflows/${wf.body.data._id}/run`)
+      .set('Authorization', `Bearer ${other.token}`)
+      .send({});
+    expect([403, 404]).toContain(crossRun.status);
+
+    const crossResume = await request(app)
+      .post(`/api/v1/workflows/executions/${exec.body.data._id}/resume`)
+      .set('Authorization', `Bearer ${other.token}`)
+      .send({ decision: 'approve' });
+    expect([403, 404]).toContain(crossResume.status);
+
+    // Viewer cannot resume (scoped strictly by { orgId, userId })
+    await Membership.updateOne({ orgId, userId }, { $set: { role: 'viewer' } });
     const denied = await request(app)
       .post(`/api/v1/workflows/executions/${exec.body.data._id}/resume`)
       .set('Authorization', `Bearer ${token}`)
@@ -56,7 +73,7 @@ describe('OpsPilot API — Phase 13 (Workflow Automation Studio)', () => {
     expect(denied.status).toBe(403);
 
     // Owner approves and resumes to completion
-    await Membership.updateOne({ orgId }, { $set: { role: 'owner' } });
+    await Membership.updateOne({ orgId, userId }, { $set: { role: 'owner' } });
     const resumed = await request(app)
       .post(`/api/v1/workflows/executions/${exec.body.data._id}/resume`)
       .set('Authorization', `Bearer ${token}`)
@@ -64,5 +81,18 @@ describe('OpsPilot API — Phase 13 (Workflow Automation Studio)', () => {
     expect(resumed.status).toBe(200);
     expect(resumed.body.data.status).toBe('completed');
     expect(resumed.body.data.stepLogs.length).toBeGreaterThanOrEqual(6);
+
+    // Second run rejected cleanly
+    const exec2 = await request(app)
+      .post(`/api/v1/workflows/${wf.body.data._id}/run`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(exec2.status).toBe(201);
+    const rejected = await request(app)
+      .post(`/api/v1/workflows/executions/${exec2.body.data._id}/resume`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ decision: 'reject' });
+    expect(rejected.status).toBe(200);
+    expect(['rejected', 'cancelled']).toContain(rejected.body.data.status);
   });
 });

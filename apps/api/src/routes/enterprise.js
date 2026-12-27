@@ -43,6 +43,7 @@ const apiKeySchema = new mongoose.Schema(
     prefix: { type: String, required: true },
     keyHash: { type: String, required: true, unique: true },
     scopes: [{ type: String }],
+    expiresAt: { type: Date, default: null },
     revokedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },

@@ -3,10 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "lint": "node --check src/server.js && node --check src/app.js",
+    "typecheck": "node -e \"console.log('JavaScript/JSX workspace (no TypeScript migration per AGENTS.md)')\"",
     "test": "vitest run",
+    "test:security": "vitest run src/security.stage5.test.js src/jarvis.hardening.test.js src/coder.policy.test.js",
+    "test:coverage": "vitest run --coverage",
     "test:watch": "vitest"
   },
   "dependencies": {

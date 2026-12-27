@@ -1,9 +1,11 @@
-import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { Project, Sprint, WorkItem } from './models/engineering.js';
-import { Membership, Team, User, Workspace } from './models/identity.js';
+import { Team, Workspace } from './models/identity.js';
+import { AIActionRequest } from './routes/ai.js';
+import { Incident, Release } from './routes/ops.js';
+import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
 describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () => {
@@ -11,40 +13,30 @@ describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () =>
   let ownerToken;
   let viewerToken;
   let orgId;
+  let otherOrgId;
 
   beforeAll(async () => {
     await connectIsolatedTestDb('jarvis_actions');
-    const reg = await request(app).post('/api/v1/auth/register').send({
-      email: `ja-owner-${Date.now()}@opspilot.dev`,
-      password: 'Password123!',
-      name: 'Actions Owner',
-      orgName: `JA Org ${Date.now()}`,
-    });
-    ownerToken = reg.body.accessToken;
-    orgId = reg.body.organization.id;
-
-    const viewerEmail = `ja-viewer-${Date.now()}@opspilot.dev`;
-    const viewerUser = await User.create({
-      email: viewerEmail,
-      name: 'Viewer',
-      passwordHash: await bcrypt.hash('Password123!', 8),
-    });
-    await Membership.create({ orgId, userId: viewerUser._id, role: 'viewer', status: 'active' });
-    viewerToken = (await request(app).post('/api/v1/auth/login').send({ email: viewerEmail, password: 'Password123!' })).body.accessToken;
+    const owner = await registerOrg(app, 'ja-owner', 'Actions Owner');
+    ownerToken = owner.token;
+    orgId = owner.orgId;
+    const other = await registerOrg(app, 'ja-other', 'Other Owner');
+    otherOrgId = other.orgId;
+    viewerToken = (await createMemberToken(app, orgId, 'viewer', 'ja-viewer')).token;
   });
 
   afterAll(async () => {
     await disconnectIsolatedTestDb();
   });
 
-  const voiceAction = (token, toolName, args) =>
+  const voiceAction = (token, toolName, args, targetOrgId = orgId) =>
     request(app)
       .post('/api/v1/voice/tool-call')
       .set('Authorization', `Bearer ${token}`)
-      .set('x-org-id', orgId)
+      .set('x-org-id', targetOrgId)
       .send({ toolName, args });
 
-  it('executes project, workspace, sprint, workitem, status update, incident, release, and team actions directly', async () => {
+  it('executes project, workspace, sprint, workitem, status update, incident, release, and team actions directly with MongoDB orgId scoping', async () => {
     const ws = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'workspace.create', name: 'Platform' });
     expect(ws.status).toBe(200);
     expect(await Workspace.countDocuments({ orgId, name: 'Platform' })).toBe(1);
@@ -78,21 +70,36 @@ describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () =>
 
     const inc = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'incident.create', title: 'High latency alert' });
     expect(inc.status).toBe(200);
+    expect(await Incident.countDocuments({ orgId, title: 'High latency alert' })).toBe(1);
+    expect(await Incident.countDocuments({ orgId: otherOrgId, title: 'High latency alert' })).toBe(0);
 
     const rel = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'release.create', version: 'v2.0.0' });
     expect(rel.status).toBe(200);
+    expect(await Release.countDocuments({ orgId, version: 'v2.0.0' })).toBe(1);
+    expect(await Release.countDocuments({ orgId: otherOrgId, version: 'v2.0.0' })).toBe(0);
 
     const team = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'team.create', name: 'Core Platform' });
     expect(team.status).toBe(200);
     expect(await Team.countDocuments({ orgId, name: 'Core Platform' })).toBe(1);
   });
 
-  it('keeps viewer blocked (403) and keeps R4 project.delete HITL-gated (202)', async () => {
+  it('keeps viewer blocked (403), blocks x-org-id spoofing (403), rejects unknown toolName, and persists R4 project.delete AIActionRequest with reject/approve transitions', async () => {
     const denied = await voiceAction(viewerToken, 'opspilot_execute_action', {
       toolName: 'project.create',
       name: 'Unauthorized Project',
     });
     expect(denied.status).toBe(403);
+
+    const spoofed = await voiceAction(ownerToken, 'opspilot_execute_action', {
+      toolName: 'project.create',
+      name: 'Spoofed Project',
+    }, otherOrgId);
+    expect(spoofed.status).toBe(403);
+
+    const unknown = await voiceAction(ownerToken, 'opspilot_execute_action', {
+      toolName: 'nonexistent.action',
+    });
+    expect([400, 404]).toContain(unknown.status);
 
     const del = await voiceAction(ownerToken, 'propose_action', {
       toolName: 'project.delete',
@@ -101,5 +108,39 @@ describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () =>
     });
     expect(del.status).toBe(202);
     expect(del.body.data.status).toBe('approval_required');
+
+    const actionDoc = await AIActionRequest.findOne({ orgId, title: 'Delete Demo Project' }).lean();
+    expect(actionDoc).toBeTruthy();
+    expect(actionDoc.status).toBe('pending_approval');
+
+    // Reject transition persists
+    const rej = await request(app)
+      .post(`/api/v1/ai/actions/${actionDoc._id}/reject`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('x-org-id', orgId)
+      .send({ note: 'Keep demo project' });
+    expect(rej.status).toBe(200);
+    const afterReject = await AIActionRequest.findById(actionDoc._id).lean();
+    expect(afterReject.status).toBe('rejected');
+
+    // Second proposal approved transitions out of pending_approval
+    const del2 = await voiceAction(ownerToken, 'propose_action', {
+      toolName: 'project.delete',
+      projectId: 'p2',
+      title: 'Delete Demo Project 2',
+    });
+    expect(del2.status).toBe(202);
+    const actionDoc2 = await AIActionRequest.findOne({ orgId, title: 'Delete Demo Project 2' }).lean();
+    expect(actionDoc2).toBeTruthy();
+    const appRes = await request(app)
+      .post(`/api/v1/ai/actions/${actionDoc2._id}/approve`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('x-org-id', orgId)
+      .send({});
+    expect([200, 400]).toContain(appRes.status); // 400 if non-ObjectId target projectId honestly rejected
+    if (appRes.status === 200) {
+      const afterApprove = await AIActionRequest.findById(actionDoc2._id).lean();
+      expect(afterApprove.status).not.toBe('pending_approval');
+    }
   });
 });

@@ -1,11 +1,11 @@
-import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { Project } from './models/engineering.js';
 import { Repository } from './models/github.js';
-import { Membership, User } from './models/identity.js';
 import { ToolExecution } from './models/toolExecution.js';
+import { AIActionRequest } from './routes/ai.js';
+import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
 describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice Gate', () => {
@@ -20,53 +20,28 @@ describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice 
   beforeAll(async () => {
     await connectIsolatedTestDb('jarvis_foundation');
 
-    const regA = await request(app).post('/api/v1/auth/register').send({
-      email: `jf-owner-a-${Date.now()}@opspilot.dev`,
-      password: 'Password123!',
-      name: 'Owner A',
-      orgName: `JF Org A ${Date.now()}`,
-    });
-    ownerAToken = regA.body.accessToken;
-    ownerAOrgId = regA.body.organization.id;
+    const regA = await registerOrg(app, 'jf-owner-a', 'Owner A');
+    ownerAToken = regA.token;
+    ownerAOrgId = regA.orgId;
 
-    const regB = await request(app).post('/api/v1/auth/register').send({
-      email: `jf-owner-b-${Date.now()}@opspilot.dev`,
-      password: 'Password123!',
-      name: 'Owner B',
-      orgName: `JF Org B ${Date.now()}`,
-    });
-    ownerBToken = regB.body.accessToken;
-    ownerBOrgId = regB.body.organization.id;
+    const regB = await registerOrg(app, 'jf-owner-b', 'Owner B');
+    ownerBToken = regB.token;
+    ownerBOrgId = regB.orgId;
 
-    const devEmail = `jf-dev-${Date.now()}@opspilot.dev`;
-    const devUser = await User.create({
-      email: devEmail,
-      name: 'Dev A',
-      passwordHash: await bcrypt.hash('Password123!', 8),
-    });
-    await Membership.create({ orgId: ownerAOrgId, userId: devUser._id, role: 'developer', status: 'active' });
-    devAToken = (await request(app).post('/api/v1/auth/login').send({ email: devEmail, password: 'Password123!' })).body.accessToken;
-
-    const viewerEmail = `jf-viewer-${Date.now()}@opspilot.dev`;
-    const viewerUser = await User.create({
-      email: viewerEmail,
-      name: 'Viewer A',
-      passwordHash: await bcrypt.hash('Password123!', 8),
-    });
-    await Membership.create({ orgId: ownerAOrgId, userId: viewerUser._id, role: 'viewer', status: 'active' });
-    viewerAToken = (await request(app).post('/api/v1/auth/login').send({ email: viewerEmail, password: 'Password123!' })).body.accessToken;
+    devAToken = (await createMemberToken(app, ownerAOrgId, 'developer', 'jf-dev')).token;
+    viewerAToken = (await createMemberToken(app, ownerAOrgId, 'viewer', 'jf-viewer')).token;
 
     await Project.create({
       orgId: ownerAOrgId,
       workspaceId: ownerAOrgId,
-      createdBy: regA.body.user.id,
+      createdBy: regA.userId,
       name: 'Alpha Project',
       key: 'ALP',
     });
     await Project.create({
       orgId: ownerBOrgId,
       workspaceId: ownerBOrgId,
-      createdBy: regB.body.user.id,
+      createdBy: regB.userId,
       name: 'Beta Secret Project',
       key: 'BET',
     });
@@ -116,7 +91,7 @@ describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice 
     expect(ownerNames).toContain('project.delete');
   });
 
-  it('executes R0 reads with strict tenant isolation and persists ToolExecution', async () => {
+  it('executes R0 reads with strict tenant isolation, persists ToolExecution, and blocks cross-tenant GET/spoofing', async () => {
     const res = await request(app)
       .post('/api/v1/jarvis/tools/execute')
       .set('Authorization', `Bearer ${ownerAToken}`)
@@ -139,9 +114,24 @@ describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice 
     const exec = await ToolExecution.findById(res.body.data.executionId).lean();
     expect(exec.status).toBe('succeeded');
     expect(String(exec.orgId)).toBe(ownerAOrgId);
+
+    // Mismatched x-org-id returns 403
+    const spoofed = await request(app)
+      .post('/api/v1/jarvis/tools/execute')
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .set('x-org-id', ownerBOrgId)
+      .send({ toolName: 'github.list_repositories', args: {} });
+    expect(spoofed.status).toBe(403);
+
+    // Cross-tenant GET by executionId cannot leak Org A record
+    const crossGet = await request(app)
+      .get(`/api/v1/jarvis/executions/${res.body.data.executionId}`)
+      .set('Authorization', `Bearer ${ownerBToken}`)
+      .set('x-org-id', ownerBOrgId);
+    expect([403, 404]).toContain(crossGet.status);
   });
 
-  it('validates R1 navigation routes and rejects unregistered routes and malformed args', async () => {
+  it('validates R1 navigation routes and rejects unregistered internal routes, javascript URIs, and missing args', async () => {
     const okNav = await request(app)
       .post('/api/v1/jarvis/tools/execute')
       .set('Authorization', `Bearer ${ownerAToken}`)
@@ -150,15 +140,22 @@ describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice 
     expect(okNav.status).toBe(200);
     expect(okNav.body.data.data.navigationIntent.route).toBe('/github');
 
-    const badNav = await request(app)
-      .post('/api/v1/jarvis/tools/execute')
-      .set('Authorization', `Bearer ${ownerAToken}`)
-      .set('x-org-id', ownerAOrgId)
-      .send({ toolName: 'nav.open_route', args: { route: 'javascript:alert(1)' } });
-    expect(badNav.status).toBe(400);
+    for (const badArgs of [
+      { route: 'javascript:alert(1)' },
+      { route: '/admin' },
+      { route: '/settings' },
+      {},
+    ]) {
+      const badNav = await request(app)
+        .post('/api/v1/jarvis/tools/execute')
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .set('x-org-id', ownerAOrgId)
+        .send({ toolName: 'nav.open_route', args: badArgs });
+      expect(badNav.status, `nav args ${JSON.stringify(badArgs)}`).toBe(400);
+    }
   });
 
-  it('rejects unknown tools (no denylist fallthrough) and enforces R3/R4 HITL gating on voice & API', async () => {
+  it('rejects unknown tools, enforces R3/R4 HITL gating with persisted AIActionRequest & state transition', async () => {
     const unknownVoice = await request(app)
       .post('/api/v1/voice/tool-call')
       .set('Authorization', `Bearer ${ownerAToken}`)
@@ -181,6 +178,20 @@ describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice 
     expect(ownerDelete.status).toBe(202);
     expect(ownerDelete.body.data.status).toBe('awaiting_approval');
     expect(ownerDelete.body.data.risk).toBe('R4');
+
+    const storedExec = await ToolExecution.findById(ownerDelete.body.data.executionId).lean();
+    expect(storedExec.status).toBe('awaiting_approval');
+
+    const reqDoc = await AIActionRequest.findOne({ orgId: ownerAOrgId, title: 'Delete Alpha' }).lean();
+    expect(reqDoc).toBeTruthy();
+
+    const rejectRes = await request(app)
+      .post(`/api/v1/ai/actions/${reqDoc._id}/reject`)
+      .set('Authorization', `Bearer ${ownerAToken}`)
+      .set('x-org-id', ownerAOrgId)
+      .send({ note: 'Do not delete Alpha' });
+    expect(rejectRes.status).toBe(200);
+    expect((await AIActionRequest.findById(reqDoc._id).lean()).status).toBe('rejected');
 
     // Cross-tenant executions list isolation
     const bExecs = await request(app)

@@ -1,10 +1,9 @@
-import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { Project, Sprint, WorkItem } from './models/engineering.js';
 import { Commit, GitHubInstallation, Repository, WebhookEvent } from './models/github.js';
-import { Membership, User } from './models/identity.js';
+import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
 describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligence', () => {
@@ -12,44 +11,28 @@ describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligenc
   let ownerAToken;
   let ownerAOrgId;
   let devAToken;
+  let viewerAToken;
   let ownerBToken;
   let ownerBOrgId;
 
   beforeAll(async () => {
     await connectIsolatedTestDb('jarvis_modules');
 
-    const regA = await request(app).post('/api/v1/auth/register').send({
-      email: `jm-owner-a-${Date.now()}@opspilot.dev`,
-      password: 'Password123!',
-      name: 'Owner A',
-      orgName: `JM Org A ${Date.now()}`,
-    });
-    ownerAToken = regA.body.accessToken;
-    ownerAOrgId = regA.body.organization.id;
-    const ownerAUserId = regA.body.user.id;
+    const regA = await registerOrg(app, 'jm-owner-a', 'Owner A');
+    ownerAToken = regA.token;
+    ownerAOrgId = regA.orgId;
 
-    const regB = await request(app).post('/api/v1/auth/register').send({
-      email: `jm-owner-b-${Date.now()}@opspilot.dev`,
-      password: 'Password123!',
-      name: 'Owner B',
-      orgName: `JM Org B ${Date.now()}`,
-    });
-    ownerBToken = regB.body.accessToken;
-    ownerBOrgId = regB.body.organization.id;
+    const regB = await registerOrg(app, 'jm-owner-b', 'Owner B');
+    ownerBToken = regB.token;
+    ownerBOrgId = regB.orgId;
 
-    const devEmail = `jm-dev-${Date.now()}@opspilot.dev`;
-    const devUser = await User.create({
-      email: devEmail,
-      name: 'Dev A',
-      passwordHash: await bcrypt.hash('Password123!', 8),
-    });
-    await Membership.create({ orgId: ownerAOrgId, userId: devUser._id, role: 'developer', status: 'active' });
-    devAToken = (await request(app).post('/api/v1/auth/login').send({ email: devEmail, password: 'Password123!' })).body.accessToken;
+    devAToken = (await createMemberToken(app, ownerAOrgId, 'developer', 'jm-dev')).token;
+    viewerAToken = (await createMemberToken(app, ownerAOrgId, 'viewer', 'jm-viewer')).token;
 
     const projA = await Project.create({
       orgId: ownerAOrgId,
       workspaceId: ownerAOrgId,
-      createdBy: ownerAUserId,
+      createdBy: regA.userId,
       name: 'OpsPilot Core',
       key: 'OPC',
     });
@@ -59,7 +42,7 @@ describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligenc
       projectId: projA._id,
       name: 'Sprint 1',
       status: 'active',
-      createdBy: ownerAUserId,
+      createdBy: regA.userId,
     });
     await WorkItem.create({
       orgId: ownerAOrgId,
@@ -70,7 +53,7 @@ describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligenc
       type: 'bug',
       status: 'todo',
       priority: 'high',
-      reporterId: ownerAUserId,
+      reporterId: regA.userId,
     });
     const repoA = await Repository.create({
       orgId: ownerAOrgId,
@@ -111,7 +94,7 @@ describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligenc
       .set('x-org-id', orgId)
       .send({ toolName, args });
 
-  it('retrieves real data across all 21 OpsPilot modules for Owner A', async () => {
+  it('retrieves seeded org-scoped records across all 21 OpsPilot modules for Owner A', async () => {
     const toolsToCheck = [
       'command.get_overview',
       'sprint.list',
@@ -147,6 +130,18 @@ describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligenc
     expect(overview.body.data.data.unresolvedBugs).toBe(1);
     expect(overview.body.data.data.repos).toBe(1);
 
+    const sprints = await execTool(ownerAToken, ownerAOrgId, 'sprint.list');
+    expect(sprints.body.data.data.sprints[0].name).toBe('Sprint 1');
+
+    const workItems = await execTool(ownerAToken, ownerAOrgId, 'workitem.list');
+    expect(workItems.body.data.data.items[0].issueKey).toBe('OPC-1');
+
+    const installs = await execTool(ownerAToken, ownerAOrgId, 'github.list_installations');
+    expect(installs.body.data.data.installations[0].installationId).toBe(90001);
+
+    const webhooks = await execTool(ownerAToken, ownerAOrgId, 'github.list_webhook_events');
+    expect(webhooks.body.data.data.events[0].deliveryId).toBe('jm-del-1');
+
     const commits = await execTool(ownerAToken, ownerAOrgId, 'github.list_commits');
     expect(commits.body.data.data.commits[0].sha).toBe('deadbeef1234');
 
@@ -155,13 +150,24 @@ describe('OpsPilot Phase 4 — Complete 21-Module JARVIS Application Intelligenc
     expect(forecast.body.data.data.note).toMatch(/Insufficient historical/i);
   });
 
-  it('enforces RBAC on audit.list_logs and strict cross-tenant isolation', async () => {
+  it('enforces RBAC, blocks x-org-id spoofing (403), and enforces strict cross-tenant isolation across seeded models', async () => {
     const devAudit = await execTool(devAToken, ownerAOrgId, 'audit.list_logs');
     expect(devAudit.status).toBe(403);
 
-    const bCommits = await execTool(ownerBToken, ownerBOrgId, 'github.list_commits');
-    expect(bCommits.status).toBe(200);
-    expect(bCommits.body.data.data.count).toBe(0);
+    const viewerAudit = await execTool(viewerAToken, ownerAOrgId, 'audit.list_logs');
+    expect(viewerAudit.status).toBe(403);
+
+    const viewerRead = await execTool(viewerAToken, ownerAOrgId, 'sprint.list');
+    expect(viewerRead.status).toBe(403);
+
+    const spoofed = await execTool(ownerAToken, ownerBOrgId, 'sprint.list');
+    expect(spoofed.status).toBe(403);
+
+    expect((await execTool(ownerBToken, ownerBOrgId, 'github.list_commits')).body.data.data.count).toBe(0);
+    expect((await execTool(ownerBToken, ownerBOrgId, 'sprint.list')).body.data.data.sprints).toHaveLength(0);
+    expect((await execTool(ownerBToken, ownerBOrgId, 'github.list_installations')).body.data.data.installations).toHaveLength(0);
+    expect((await execTool(ownerBToken, ownerBOrgId, 'github.list_webhook_events')).body.data.data.events).toHaveLength(0);
+    expect((await execTool(ownerBToken, ownerBOrgId, 'workitem.list')).body.data.data.items).toHaveLength(0);
 
     const bOverview = await execTool(ownerBToken, ownerBOrgId, 'command.get_overview');
     expect(bOverview.body.data.data.projects).toBe(0);
