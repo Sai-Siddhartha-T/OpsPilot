@@ -5,18 +5,21 @@ import { SOCKET_EVENTS } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Commit, GitHubInstallation, PullRequest, Repository, WebhookEvent, } from '../models/github.js';
+import { Organization } from '../models/identity.js';
 import { emitToRoom } from '../realtime/socket.js';
-import { AIActionRequest, computePayloadHash } from '../routes/ai.js';
+import { AIActionRequest } from '../routes/ai.js';
 import { Alert } from '../routes/sre.js';
 import { fetchInstallationRepositories, fetchRepositoryPullRequests, } from '../services/github.js';
-let redisConnection = null;
+import { computePayloadHash } from '../utils/hash.js';
+let queueRedisConnection = null;
+let workerRedisConnection = null;
 let githubQueue = null;
 let githubWorker = null;
 let redisReady = false;
 export function isRedisReady() {
     return redisReady;
 }
-export async function processWebhookEvent(jobData) {
+export async function processWebhookEvent(jobData, options = {}) {
     const { deliveryId, event, action, installationId, payload } = jobData;
     if (mongoose.connection.readyState !== 1) {
         return;
@@ -197,9 +200,10 @@ export async function processWebhookEvent(jobData) {
                         htmlUrl: record.html_url || null,
                         mode: 'observe_and_recommend',
                     };
+                    const orgDoc = await Organization.findById(orgId).select('ownerId').lean();
                     const proposal = await AIActionRequest.create({
                         orgId,
-                        requestedByUserId: orgId,
+                        requestedByUserId: orgDoc?.ownerId || orgId,
                         requestedByAgent: 'devops',
                         actionType: 'incident.remediation_proposal',
                         riskLevel: 'high',
@@ -247,6 +251,10 @@ export async function processWebhookEvent(jobData) {
             ).catch(() => {});
         }
         logger.error({ err, deliveryId, event }, 'Failed to process GitHub webhook event');
+        // Rethrow inside BullMQ worker so configured attempts/backoff retries actually execute
+        if (options.rethrowOnError) {
+            throw err;
+        }
     }
 }
 export async function syncInstallationForOrg(orgId, installationId) {
@@ -301,22 +309,27 @@ export async function initGitHubQueue() {
     if (env.NODE_ENV === 'test')
         return;
     try {
-        redisConnection = new Redis(env.REDIS_URL, {
+        const redisOpts = {
             maxRetriesPerRequest: null,
             lazyConnect: true,
             retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
-        });
-        redisConnection.on('ready', () => {
+        };
+        queueRedisConnection = new Redis(env.REDIS_URL, redisOpts);
+        workerRedisConnection = new Redis(env.REDIS_URL, redisOpts);
+        queueRedisConnection.on('ready', () => {
             redisReady = true;
-            logger.info('Redis connected for BullMQ');
+            logger.info('Redis connected for BullMQ queue');
         });
-        redisConnection.on('error', (err) => {
+        queueRedisConnection.on('error', (err) => {
             redisReady = false;
-            logger.warn({ err: err.message }, 'Redis unavailable — webhook jobs will run inline');
+            logger.warn({ err: err.message }, 'Redis queue unavailable — webhook jobs will run inline');
         });
-        await redisConnection.connect();
+        workerRedisConnection.on('error', (err) => {
+            logger.warn({ err: err.message }, 'Redis worker connection error');
+        });
+        await Promise.all([queueRedisConnection.connect(), workerRedisConnection.connect()]);
         githubQueue = new Queue('github-events', {
-            connection: redisConnection,
+            connection: queueRedisConnection,
             defaultJobOptions: {
                 attempts: 3,
                 backoff: { type: 'exponential', delay: 2000 },
@@ -325,8 +338,8 @@ export async function initGitHubQueue() {
             },
         });
         githubWorker = new Worker('github-events', async (job) => {
-            await processWebhookEvent(job.data);
-        }, { connection: redisConnection, concurrency: 5 });
+            await processWebhookEvent(job.data, { rethrowOnError: true });
+        }, { connection: workerRedisConnection, concurrency: 5 });
     }
     catch (err) {
         redisReady = false;
@@ -354,5 +367,13 @@ export async function enqueueWebhookEvent(job) {
 export async function closeGitHubQueue() {
     await githubWorker?.close();
     await githubQueue?.close();
-    await redisConnection?.quit();
+    await Promise.allSettled([
+        queueRedisConnection?.quit(),
+        workerRedisConnection?.quit(),
+    ]);
+    githubWorker = null;
+    githubQueue = null;
+    queueRedisConnection = null;
+    workerRedisConnection = null;
+    redisReady = false;
 }

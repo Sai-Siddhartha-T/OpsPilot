@@ -14,6 +14,11 @@ const installationSchema = new Schema({
 }, { timestamps: true });
 installationSchema.index({ orgId: 1, installationId: 1 }, { unique: true });
 installationSchema.index({ installationId: 1 });
+// DB-level guarantee: only one non-disconnected tenant can own a given GitHub installationId
+installationSchema.index(
+  { installationId: 1 },
+  { unique: true, partialFilterExpression: { status: { $in: ['active', 'pending_approval', 'suspended'] } }, name: 'uniq_active_installation' }
+);
 export const GitHubInstallation = mongoose.model('GitHubInstallation', installationSchema);
 const repositorySchema = new Schema({
     orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },

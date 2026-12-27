@@ -1,15 +1,35 @@
+import mongoose from 'mongoose';
 import { Router } from 'express';
+import { z } from 'zod';
 import { SOCKET_EVENTS } from '@opspilot/shared';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { CodingSession } from '../models/codingSession.js';
-import { AIActionRequest, computePayloadHash } from './ai.js';
+import { Repository } from '../models/github.js';
+import { AIActionRequest } from './ai.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
 import { evaluateCoderPolicy } from '../services/coderPolicy.js';
 import { ALLOWED_TOOL_NAMES } from '../services/repoTools.js';
 import { isDockerAvailable } from '../services/sandbox.js';
 import { Errors } from '../utils/errors.js';
+import { computePayloadHash } from '../utils/hash.js';
+
+const createCoderSessionSchema = z.object({
+  repoFullName: z.string().trim().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'Invalid owner/repo format'),
+  taskPrompt: z.string().trim().min(1).max(6000),
+  baseBranch: z.string().trim().min(1).max(120).default('main'),
+  llmProvider: z.enum(['gemini', 'openai', 'anthropic', 'ollama']).default('gemini'),
+});
+
+const requestPrSchema = z.object({
+  draft: z.boolean().optional().default(true),
+});
+
+const cancelSessionSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});
 
 export const coderRouter = Router();
 coderRouter.use(requireAuth, requireTenant);
@@ -38,9 +58,14 @@ coderRouter.get('/status', requirePermission('ai:invoke'), async (_req, res) => 
 
 coderRouter.get('/sessions', requirePermission('ai:invoke'), async (req, res, next) => {
   try {
-    const sessions = await CodingSession.find({ orgId: req.tenant.orgId })
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+    const filter = { orgId: req.tenant.orgId };
+    if (typeof req.query.status === 'string' && req.query.status) {
+      filter.status = req.query.status;
+    }
+    const sessions = await CodingSession.find(filter)
       .sort({ createdAt: -1 })
-      .limit(50)
+      .limit(limit)
       .lean();
     const actionIds = sessions.map((s) => s.approvalActionId).filter(Boolean);
     const actions = actionIds.length
@@ -65,6 +90,7 @@ coderRouter.get('/sessions', requirePermission('ai:invoke'), async (req, res, ne
 
 coderRouter.get('/sessions/:id', requirePermission('ai:invoke'), async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw Errors.badRequest('Invalid session ID');
     const session = await CodingSession.findOne({
       _id: req.params.id,
       orgId: req.tenant.orgId,
@@ -78,15 +104,22 @@ coderRouter.get('/sessions/:id', requirePermission('ai:invoke'), async (req, res
 
 coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, next) => {
   try {
-    const { repoFullName, taskPrompt, baseBranch = 'main', llmProvider = 'gemini' } = req.body ?? {};
-    if (!repoFullName || !String(repoFullName).trim()) {
-      throw Errors.badRequest('repoFullName is required');
+    const parsed = createCoderSessionSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      throw Errors.badRequest('Invalid coding session request', parsed.error.flatten().fieldErrors);
     }
-    if (!taskPrompt || !String(taskPrompt).trim()) {
-      throw Errors.badRequest('taskPrompt is required');
+    const { repoFullName, taskPrompt, baseBranch, llmProvider } = parsed.data;
+
+    // Warn/log if repository isn't synced under tenant yet (non-breaking for test fixtures)
+    const connectedRepo = await Repository.exists({
+      orgId: req.tenant.orgId,
+      fullName: repoFullName,
+    });
+    if (!connectedRepo) {
+      logger.warn({ orgId: req.tenant.orgId, repoFullName }, 'Coder session requested for unlinked repository');
     }
 
-    const branchSlug = String(taskPrompt)
+    const branchSlug = taskPrompt
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
@@ -103,26 +136,31 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
     };
 
     try {
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-service-token': env.AI_SERVICE_TOKEN,
+      };
+      const tp = req.header('traceparent');
+      if (tp) headers.traceparent = tp;
       const aiRes = await fetch(`${env.AI_SERVICE_URL}/v1/coder/plan`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-service-token': env.AI_SERVICE_TOKEN,
-        },
+        headers,
         body: JSON.stringify({
           org_id: req.tenant.orgId,
-          repo_full_name: String(repoFullName).trim(),
-          task_prompt: String(taskPrompt).trim(),
-          base_branch: String(baseBranch),
+          repo_full_name: repoFullName,
+          task_prompt: taskPrompt,
+          base_branch: baseBranch,
           llm_provider: llmProvider,
         }),
         signal: AbortSignal.timeout(45_000),
       });
       if (aiRes.ok) {
         aiPlan = await aiRes.json();
+      } else {
+        logger.warn({ status: aiRes.status, repoFullName }, 'AI coder planner returned non-OK status');
       }
-    } catch {
-      // Keep honest degraded plan summary if AI service is not running locally
+    } catch (aiErr) {
+      logger.warn({ err: aiErr?.message || aiErr, repoFullName }, 'AI coder planner unreachable; using fallback plan');
     }
 
     const policyReport = evaluateCoderPolicy(aiPlan.proposedEdits || []);
@@ -217,7 +255,11 @@ coderRouter.post(
         );
       }
 
-      const draft = req.body?.draft !== undefined ? Boolean(req.body.draft) : true;
+      const parsedPr = requestPrSchema.safeParse(req.body ?? {});
+      if (!parsedPr.success) {
+        throw Errors.badRequest('Invalid PR request body', parsedPr.error.flatten().fieldErrors);
+      }
+      const { draft } = parsedPr.data;
       const payload = {
         codingSessionId: session._id.toString(),
         repoFullName: session.repoFullName,
@@ -232,6 +274,7 @@ coderRouter.post(
 
       const approvalAction = await AIActionRequest.create({
         orgId: req.tenant.orgId,
+        workspaceId: session.workspaceId || null,
         requestedByUserId: req.auth.userId,
         requestedByAgent: 'developer_agent',
         actionType: 'github.create_pull_request',
@@ -243,6 +286,7 @@ coderRouter.post(
         payload,
         payloadVersion: 1,
         payloadHash: computePayloadHash(payload),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         status: 'pending_approval',
       });
 
@@ -293,6 +337,11 @@ coderRouter.post(
       });
       if (!session) throw Errors.notFound('Coding session');
 
+      const parsedCancel = cancelSessionSchema.safeParse(req.body ?? {});
+      if (!parsedCancel.success) {
+        throw Errors.badRequest('Invalid cancel note', parsedCancel.error.flatten().fieldErrors);
+      }
+      const cancelNote = parsedCancel.data.note || 'Cancelled from Dev Workforce';
       if (session.approvalActionId) {
         await AIActionRequest.findOneAndUpdate(
           {
@@ -305,7 +354,7 @@ coderRouter.post(
               status: 'cancelled',
               reviewedByUserId: req.auth.userId,
               reviewedAt: new Date(),
-              reviewNote: req.body?.note || 'Cancelled from Dev Workforce',
+              reviewNote: cancelNote,
             },
             $inc: { version: 1 },
           }
@@ -317,7 +366,7 @@ coderRouter.post(
       session.toolSteps.push({
         tool: 'session_cancelled',
         args: {},
-        resultSummary: req.body?.note || 'Cancelled by engineer',
+        resultSummary: cancelNote,
         status: 'error',
       });
       await session.save();

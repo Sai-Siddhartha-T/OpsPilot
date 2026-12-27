@@ -45,25 +45,42 @@ githubWebhookRouter.post('/github', async (req, res, next) => {
         const installationObj = payload.installation;
         const repoObj = payload.repository;
         const action = typeof payload.action === 'string' ? payload.action : undefined;
-        await WebhookEvent.create({
-            deliveryId,
-            event,
-            action,
-            installationId: installationObj?.id,
-            repositoryFullName: repoObj?.full_name,
-            status: 'received',
-            payloadSummary: {
-                sender: payload.sender?.login,
+        try {
+            await WebhookEvent.create({
+                deliveryId,
+                event,
                 action,
-            },
-        });
-        const mode = await enqueueWebhookEvent({
-            deliveryId,
-            event,
-            action,
-            installationId: installationObj?.id,
-            payload,
-        });
+                installationId: installationObj?.id,
+                repositoryFullName: repoObj?.full_name,
+                status: 'received',
+                payloadSummary: {
+                    sender: payload.sender?.login,
+                    action,
+                },
+            });
+        } catch (createErr) {
+            if (createErr?.code === 11000) {
+                res.status(200).json({ ok: true, duplicate: true, deliveryId });
+                return;
+            }
+            throw createErr;
+        }
+        let mode;
+        try {
+            mode = await enqueueWebhookEvent({
+                deliveryId,
+                event,
+                action,
+                installationId: installationObj?.id,
+                payload,
+            });
+        } catch (queueErr) {
+            await WebhookEvent.updateOne(
+                { deliveryId, status: 'received' },
+                { $set: { status: 'failed', error: queueErr?.message || 'Queue enqueue failed', processedAt: new Date() } }
+            ).catch(() => {});
+            throw queueErr;
+        }
         res.status(202).json({ ok: true, deliveryId, event, dispatch: mode });
     }
     catch (err) {
@@ -292,9 +309,10 @@ githubRouter.get('/status', requirePermission('github:read'), async (req, res, n
             data: {
                 appConfigured: isGitHubAppConfigured(),
                 webhookSecretConfigured: Boolean(env.GITHUB_WEBHOOK_SECRET),
-                defaultInstallationId: env.GITHUB_INSTALLATION_ID
-                    ? Number(env.GITHUB_INSTALLATION_ID)
-                    : null,
+                defaultInstallationId:
+                    env.NODE_ENV !== 'production' && env.GITHUB_INSTALLATION_ID
+                        ? Number(env.GITHUB_INSTALLATION_ID)
+                        : null,
                 redisReady: isRedisReady(),
                 installations,
                 repoCount,
@@ -313,12 +331,24 @@ githubRouter.post('/sync', requirePermission('github:manage'), async (req, res, 
         }
         const bodyInstallationId = Number(req.body?.installationId);
         let installationIds = [];
-        if (Number.isFinite(bodyInstallationId) && bodyInstallationId > 0) {
-            installationIds = [bodyInstallationId];
+        if (req.body?.installationId !== undefined) {
+            if (!Number.isInteger(bodyInstallationId) || bodyInstallationId <= 0) {
+                throw Errors.badRequest('installationId must be a positive integer');
+            }
+            // Strict ownership check prevents cross-tenant installation IDOR
+            const owned = await GitHubInstallation.findOne({
+                orgId: req.tenant.orgId,
+                installationId: bodyInstallationId,
+                status: 'active',
+            }).lean();
+            if (!owned) {
+                throw Errors.forbidden('Installation does not belong to this organization or is not active');
+            }
+            installationIds = [owned.installationId];
         } else {
             const activeInsts = await GitHubInstallation.find({ orgId: req.tenant.orgId, status: 'active' }).lean();
             installationIds = activeInsts.map((i) => i.installationId);
-            if (installationIds.length === 0 && env.GITHUB_INSTALLATION_ID) {
+            if (installationIds.length === 0 && env.NODE_ENV !== 'production' && env.GITHUB_INSTALLATION_ID) {
                 installationIds = [Number(env.GITHUB_INSTALLATION_ID)];
             }
         }
@@ -393,9 +423,12 @@ githubRouter.get('/webhooks', requirePermission('github:read'), async (req, res,
 // --- Self-Service Multi-Tenant Installation Onboarding ---
 githubRouter.post('/installations/link', requirePermission('github:manage'), async (req, res, next) => {
     try {
+        if (env.NODE_ENV === 'production') {
+            throw Errors.forbidden('Manual installation linking is disabled in production; use the verified OAuth Connect GitHub flow.');
+        }
         const installationId = Number(req.body?.installationId);
-        if (!Number.isFinite(installationId) || installationId <= 0) {
-            throw Errors.badRequest('Valid installationId is required');
+        if (!Number.isInteger(installationId) || installationId <= 0) {
+            throw Errors.badRequest('Valid positive integer installationId is required');
         }
         const existingOtherTenant = await GitHubInstallation.findOne({
             installationId,

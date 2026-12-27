@@ -20,17 +20,8 @@ import {
   upsertRepoFile,
 } from '../services/github.js';
 import { AppError, Errors } from '../utils/errors.js';
-
-function canonicalJson(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
-}
-
-export function computePayloadHash(payload) {
-  return crypto.createHash('sha256').update(canonicalJson(payload ?? {})).digest('hex');
-}
+import { computePayloadHash } from '../utils/hash.js';
+export { computePayloadHash };
 
 async function notifyLangGraphResume({ orgId, threadId, decision, actorId, note }) {
   if (!threadId) return null;

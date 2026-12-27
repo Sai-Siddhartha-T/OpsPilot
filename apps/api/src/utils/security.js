@@ -42,6 +42,11 @@ function parseObfuscatedIpv4(host) {
   return null;
 }
 
+/** Escapes user input for safe literal MongoDB $regex matching (prevents ReDoS & injection). */
+export function escapeRegex(value) {
+  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function isSafeExternalUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);

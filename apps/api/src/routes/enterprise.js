@@ -1,9 +1,32 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { Router } from 'express';
+import { z } from 'zod';
+import { ROLE_PERMISSIONS, hasPermission } from '@opspilot/shared';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { writeAuditLog } from '../services/audit.js';
 import { Errors } from '../utils/errors.js';
+import { escapeRegex } from '../utils/security.js';
+
+const ALL_VALID_SCOPES = new Set(Object.values(ROLE_PERMISSIONS).flat());
+const ALLOWED_AI_PROVIDERS = ['gemini', 'openai', 'anthropic', 'ollama'];
+
+const governancePolicyUpdateSchema = z.object({
+  dataRetentionDays: z.number().int().min(7).max(3650).optional(),
+  requireHumanApprovalForAiWrites: z.boolean().optional(),
+  allowedAiProviders: z.array(z.enum(['gemini', 'openai', 'anthropic', 'ollama'])).min(1).optional(),
+  ssoEnabled: z.boolean().optional(),
+  ssoProvider: z.enum(['none', 'oidc', 'saml']).optional(),
+  ssoIssuerUrl: z
+    .string()
+    .max(500)
+    .refine(
+      (v) => !v || /^https?:\/\//i.test(v),
+      'ssoIssuerUrl must use http:// or https://'
+    )
+    .optional(),
+  scimEnabled: z.boolean().optional(),
+});
 
 const cloudCostSchema = new mongoose.Schema(
   {
@@ -43,6 +66,7 @@ const apiKeySchema = new mongoose.Schema(
     prefix: { type: String, required: true },
     keyHash: { type: String, required: true, unique: true },
     scopes: [{ type: String }],
+    lastUsedAt: { type: Date, default: null },
     expiresAt: { type: Date, default: null },
     revokedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -159,12 +183,13 @@ enterpriseRouter.post('/finops', requirePermission('org:read'), async (req, res,
 // --- B. Meeting Intelligence (Consent Required) ---
 enterpriseRouter.get('/meetings', requirePermission('project:read'), async (req, res, next) => {
   try {
-    const q = String(req.query.q || '').trim();
+    const q = String(req.query.q || '').trim().slice(0, 120);
     const filter = { orgId: req.tenant.orgId };
     if (q) {
+      const safeRegex = escapeRegex(q);
       filter.$or = [
-        { title: { $regex: q, $options: 'i' } },
-        { transcript: { $regex: q, $options: 'i' } },
+        { title: { $regex: safeRegex, $options: 'i' } },
+        { transcript: { $regex: safeRegex, $options: 'i' } },
       ];
     }
     const meetings = await MeetingRecord.find(filter).sort({ createdAt: -1 }).limit(50).lean();
@@ -236,23 +261,21 @@ enterpriseRouter.get('/governance', requirePermission('org:read'), async (req, r
 
 enterpriseRouter.patch('/governance/policy', requirePermission('member:manage'), async (req, res, next) => {
   try {
-    const allowed = {};
-    for (const field of [
-      'dataRetentionDays',
-      'requireHumanApprovalForAiWrites',
-      'allowedAiProviders',
-      'ssoEnabled',
-      'ssoProvider',
-      'ssoIssuerUrl',
-      'scimEnabled',
-    ]) {
-      if (req.body[field] !== undefined) allowed[field] = req.body[field];
+    const parsed = governancePolicyUpdateSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      throw Errors.badRequest('Invalid governance policy update', parsed.error.flatten().fieldErrors);
+    }
+    const allowed = parsed.data;
+    if (allowed.allowedAiProviders) {
+      allowed.allowedAiProviders = allowed.allowedAiProviders.filter((p) =>
+        ALLOWED_AI_PROVIDERS.includes(p)
+      );
     }
 
     const policy = await GovernancePolicy.findOneAndUpdate(
       { orgId: req.tenant.orgId },
       { $set: allowed },
-      { upsert: true, returnDocument: 'after' }
+      { upsert: true, returnDocument: 'after', runValidators: true }
     );
 
     await writeAuditLog({
@@ -274,8 +297,26 @@ enterpriseRouter.patch('/governance/policy', requirePermission('member:manage'),
 
 enterpriseRouter.post('/governance/api-keys', requirePermission('member:manage'), async (req, res, next) => {
   try {
-    const { name, scopes = ['project:read'] } = req.body ?? {};
+    const { name, scopes = ['project:read'], expiresAt = null } = req.body ?? {};
     if (!name || !String(name).trim()) throw Errors.badRequest('API key name is required');
+    const requestedScopes = Array.isArray(scopes) ? scopes.map(String) : ['project:read'];
+    if (requestedScopes.length === 0) throw Errors.badRequest('At least one valid scope is required');
+    for (const scope of requestedScopes) {
+      if (!ALL_VALID_SCOPES.has(scope)) {
+        throw Errors.badRequest(`Invalid API key scope: ${scope}`);
+      }
+      // Prevent privilege escalation: caller cannot mint keys with scopes they lack
+      if (!hasPermission(req.tenant.role, scope)) {
+        throw Errors.forbidden(`Cannot grant scope "${scope}" exceeding caller role "${req.tenant.role}"`);
+      }
+    }
+    let parsedExpiry = null;
+    if (expiresAt !== null && expiresAt !== undefined && expiresAt !== '') {
+      parsedExpiry = new Date(expiresAt);
+      if (Number.isNaN(parsedExpiry.getTime()) || parsedExpiry.getTime() <= Date.now()) {
+        throw Errors.badRequest('expiresAt must be a valid future ISO timestamp');
+      }
+    }
 
     const rawKey = `opsp_${crypto.randomBytes(24).toString('base64url')}`;
     const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
@@ -283,10 +324,11 @@ enterpriseRouter.post('/governance/api-keys', requirePermission('member:manage')
 
     const doc = await ScopedApiKey.create({
       orgId: req.tenant.orgId,
-      name: String(name).trim(),
+      name: String(name).trim().slice(0, 120),
       prefix,
       keyHash,
-      scopes: Array.isArray(scopes) ? scopes : ['project:read'],
+      scopes: [...new Set(requestedScopes)],
+      expiresAt: parsedExpiry,
       createdBy: req.auth.userId,
     });
 
@@ -319,12 +361,26 @@ enterpriseRouter.post('/governance/api-keys', requirePermission('member:manage')
 
 enterpriseRouter.delete('/governance/api-keys/:id', requirePermission('member:manage'), async (req, res, next) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw Errors.badRequest('Invalid API key ID');
+    }
     const key = await ScopedApiKey.findOneAndUpdate(
       { _id: req.params.id, orgId: req.tenant.orgId },
       { $set: { revokedAt: new Date() } },
       { returnDocument: 'after' }
     );
     if (!key) throw Errors.notFound('API key');
+    await writeAuditLog({
+      orgId: req.tenant.orgId,
+      actorType: 'user',
+      actorId: req.auth.userId,
+      action: 'governance.apikey.revoked',
+      resourceType: 'api_key',
+      resourceId: key._id.toString(),
+      traceId: req.requestId,
+      metadata: { prefix: key.prefix },
+      ip: req.ip,
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);

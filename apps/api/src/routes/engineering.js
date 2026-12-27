@@ -1,12 +1,19 @@
+import mongoose from 'mongoose';
 import { Router } from 'express';
 import { SOCKET_EVENTS, createCommentSchema, createProjectSchema, createSprintSchema, createWorkItemSchema, updateProjectSchema, updateSprintSchema, updateWorkItemSchema, } from '@opspilot/shared';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { Comment, Notification, Project, Sprint, WorkItem } from '../models/engineering.js';
-import { Workspace } from '../models/identity.js';
+import { Membership, Workspace } from '../models/identity.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
 import { Errors } from '../utils/errors.js';
+
+function assertObjectId(id, label = 'ID') {
+  if (!id || !mongoose.isValidObjectId(id)) {
+    throw Errors.badRequest(`Invalid ${label}`);
+  }
+}
 export const engineeringRouter = Router();
 engineeringRouter.use(requireAuth, requireTenant);
 // --- Projects ---
@@ -110,18 +117,26 @@ engineeringRouter.patch('/sprints/:sprintId', requirePermission('sprint:manage')
 engineeringRouter.get('/work-items', requirePermission('project:read'), async (req, res, next) => {
     try {
         const filter = { orgId: req.tenant.orgId };
-        if (req.query.projectId)
+        if (typeof req.query.projectId === 'string' && req.query.projectId) {
+            assertObjectId(req.query.projectId, 'projectId');
             filter.projectId = req.query.projectId;
-        if (req.query.sprintId)
+        }
+        if (typeof req.query.sprintId === 'string' && req.query.sprintId) {
+            assertObjectId(req.query.sprintId, 'sprintId');
             filter.sprintId = req.query.sprintId;
-        if (req.query.status)
+        }
+        if (typeof req.query.status === 'string' && req.query.status)
             filter.status = req.query.status;
-        if (req.query.type)
+        if (typeof req.query.type === 'string' && req.query.type)
             filter.type = req.query.type;
-        if (req.query.assigneeId)
+        if (typeof req.query.assigneeId === 'string' && req.query.assigneeId) {
+            assertObjectId(req.query.assigneeId, 'assigneeId');
             filter.assigneeId = req.query.assigneeId;
+        }
+        const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
         const items = await WorkItem.find(filter)
             .sort({ status: 1, position: 1, createdAt: -1 })
+            .limit(limit)
             .lean();
         res.json({ data: items });
     }
@@ -131,18 +146,33 @@ engineeringRouter.get('/work-items', requirePermission('project:read'), async (r
 });
 engineeringRouter.post('/work-items', requirePermission('workitem:create'), validateBody(createWorkItemSchema), async (req, res, next) => {
     try {
-        const project = await Project.findOneAndUpdate({ _id: req.body.projectId, orgId: req.tenant.orgId }, { $inc: { nextIssueNumber: 1 } }, { returnDocument: 'before' });
-        if (!project)
+        // Validate project, sprint, and assignee BEFORE incrementing nextIssueNumber counter
+        const projectExists = await Project.findOne({ _id: req.body.projectId, orgId: req.tenant.orgId }).lean();
+        if (!projectExists)
             throw Errors.notFound('Project');
         if (req.body.sprintId) {
             const sprintExists = await Sprint.exists({
                 _id: req.body.sprintId,
                 orgId: req.tenant.orgId,
-                projectId: project._id,
+                projectId: projectExists._id,
             });
             if (!sprintExists)
                 throw Errors.notFound('Sprint');
         }
+        if (req.body.assigneeId) {
+            const memberExists = await Membership.exists({
+                orgId: req.tenant.orgId,
+                userId: req.body.assigneeId,
+                status: 'active',
+            });
+            if (!memberExists)
+                throw Errors.badRequest('Assignee must be an active member of this organization');
+        }
+        const project = await Project.findOneAndUpdate(
+            { _id: req.body.projectId, orgId: req.tenant.orgId },
+            { $inc: { nextIssueNumber: 1 } },
+            { returnDocument: 'before' }
+        );
         const issueKey = `${project.key}-${project.nextIssueNumber}`;
         const item = await WorkItem.create({
             ...req.body,
@@ -171,9 +201,33 @@ engineeringRouter.post('/work-items', requirePermission('workitem:create'), vali
 });
 engineeringRouter.patch('/work-items/:itemId', requirePermission('workitem:update'), validateBody(updateWorkItemSchema), async (req, res, next) => {
     try {
-        const item = await WorkItem.findOneAndUpdate({ _id: req.params.itemId, orgId: req.tenant.orgId }, { $set: req.body }, { returnDocument: 'after' });
-        if (!item)
+        assertObjectId(req.params.itemId, 'itemId');
+        const current = await WorkItem.findOne({ _id: req.params.itemId, orgId: req.tenant.orgId }).lean();
+        if (!current)
             throw Errors.notFound('Work item');
+        if (req.body.sprintId) {
+            const sprintExists = await Sprint.exists({
+                _id: req.body.sprintId,
+                orgId: req.tenant.orgId,
+                projectId: current.projectId,
+            });
+            if (!sprintExists)
+                throw Errors.notFound('Sprint');
+        }
+        if (req.body.assigneeId) {
+            const memberExists = await Membership.exists({
+                orgId: req.tenant.orgId,
+                userId: req.body.assigneeId,
+                status: 'active',
+            });
+            if (!memberExists)
+                throw Errors.badRequest('Assignee must be an active member of this organization');
+        }
+        const item = await WorkItem.findOneAndUpdate(
+            { _id: req.params.itemId, orgId: req.tenant.orgId },
+            { $set: req.body },
+            { returnDocument: 'after', runValidators: true }
+        );
         emitToRoom(`project:${item.projectId}`, SOCKET_EVENTS.WORKITEM_UPDATED, item);
         res.json({ data: item });
     }
@@ -183,12 +237,19 @@ engineeringRouter.patch('/work-items/:itemId', requirePermission('workitem:updat
 });
 engineeringRouter.delete('/work-items/:itemId', requirePermission('workitem:delete'), async (req, res, next) => {
     try {
+        assertObjectId(req.params.itemId, 'itemId');
         const item = await WorkItem.findOneAndDelete({
             _id: req.params.itemId,
             orgId: req.tenant.orgId,
         });
         if (!item)
             throw Errors.notFound('Work item');
+        // Cascade-remove orphaned comments tied to the deleted work item
+        await Comment.deleteMany({
+            orgId: req.tenant.orgId,
+            resourceType: 'workitem',
+            resourceId: item._id,
+        });
         emitToRoom(`project:${item.projectId}`, SOCKET_EVENTS.WORKITEM_DELETED, { id: item._id });
         await writeAuditLog({
             orgId: req.tenant.orgId,
@@ -210,6 +271,9 @@ engineeringRouter.delete('/work-items/:itemId', requirePermission('workitem:dele
 // --- Comments ---
 engineeringRouter.get('/work-items/:itemId/comments', requirePermission('project:read'), async (req, res, next) => {
     try {
+        assertObjectId(req.params.itemId, 'itemId');
+        const exists = await WorkItem.exists({ _id: req.params.itemId, orgId: req.tenant.orgId });
+        if (!exists) throw Errors.notFound('Work item');
         const comments = await Comment.find({
             orgId: req.tenant.orgId,
             resourceType: 'workitem',
@@ -226,12 +290,23 @@ engineeringRouter.get('/work-items/:itemId/comments', requirePermission('project
 });
 engineeringRouter.post('/work-items/:itemId/comments', requirePermission('comment:create'), validateBody(createCommentSchema), async (req, res, next) => {
     try {
+        assertObjectId(req.params.itemId, 'itemId');
         const item = await WorkItem.findOne({
             _id: req.params.itemId,
             orgId: req.tenant.orgId,
         }).lean();
         if (!item)
             throw Errors.notFound('Work item');
+        if (req.body.parentCommentId) {
+            assertObjectId(req.body.parentCommentId, 'parentCommentId');
+            const parentExists = await Comment.exists({
+                _id: req.body.parentCommentId,
+                orgId: req.tenant.orgId,
+                resourceType: 'workitem',
+                resourceId: item._id,
+            });
+            if (!parentExists) throw Errors.notFound('Parent comment');
+        }
         const comment = await Comment.create({
             orgId: req.tenant.orgId,
             resourceType: 'workitem',
@@ -240,6 +315,7 @@ engineeringRouter.post('/work-items/:itemId/comments', requirePermission('commen
             body: req.body.body,
             parentCommentId: req.body.parentCommentId ?? null,
         });
+        await comment.populate('authorId', 'name email avatarUrl');
         emitToRoom(`project:${item.projectId}`, SOCKET_EVENTS.COMMENT_CREATED, comment);
         res.status(201).json({ data: comment });
     }
@@ -265,7 +341,17 @@ engineeringRouter.get('/notifications', async (req, res, next) => {
 });
 engineeringRouter.patch('/notifications/:id/read', async (req, res, next) => {
     try {
-        const notification = await Notification.findOneAndUpdate({ _id: req.params.id, orgId: req.tenant.orgId, userId: req.auth.userId }, { $set: { readAt: new Date() } }, { returnDocument: 'after' });
+        assertObjectId(req.params.id, 'notification ID');
+        // Preserve original readAt timestamp if already read
+        await Notification.updateOne(
+            { _id: req.params.id, orgId: req.tenant.orgId, userId: req.auth.userId, readAt: null },
+            { $set: { readAt: new Date() } }
+        );
+        const notification = await Notification.findOne({
+            _id: req.params.id,
+            orgId: req.tenant.orgId,
+            userId: req.auth.userId,
+        });
         if (!notification)
             throw Errors.notFound('Notification');
         res.json({ data: notification });

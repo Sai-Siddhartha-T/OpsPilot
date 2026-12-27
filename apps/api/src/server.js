@@ -4,7 +4,7 @@ import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { closeGitHubQueue, initGitHubQueue } from './queues/githubQueue.js';
-import { initSocketServer } from './realtime/socket.js';
+import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 
 const SHUTDOWN_TIMEOUT_MS = Number(process.env.SHUTDOWN_TIMEOUT_MS || 10_000);
 
@@ -51,6 +51,11 @@ async function main() {
     server.close(async (closeErr) => {
       if (closeErr) {
         logger.error({ err: closeErr }, 'Error while closing HTTP server');
+      }
+      try {
+        await closeSocketServer();
+      } catch (err) {
+        logger.error({ err }, 'Error closing Socket.IO server during shutdown');
       }
       try {
         await closeGitHubQueue();

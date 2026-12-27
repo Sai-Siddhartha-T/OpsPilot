@@ -13,9 +13,11 @@ const userSchema = new Schema({
 export const User = mongoose.model('User', userSchema);
 const refreshTokenSchema = new Schema({
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    orgId: { type: Schema.Types.ObjectId, ref: 'Organization', default: null, index: true },
+    familyId: { type: String, default: null, index: true },
     tokenHash: { type: String, required: true, unique: true, index: true },
     expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
-    revokedAt: { type: Date },
+    revokedAt: { type: Date, default: null },
     replacedByHash: { type: String },
     userAgent: { type: String },
     ip: { type: String },

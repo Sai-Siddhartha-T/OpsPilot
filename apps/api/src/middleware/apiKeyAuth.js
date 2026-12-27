@@ -33,6 +33,7 @@ export function requireApiKeyScope(requiredScope) {
 
       req.tenant = { orgId: String(record.orgId), role: 'service_account' };
       req.apiKey = { id: String(record._id), name: record.name, scopes: record.scopes || [] };
+      void ScopedApiKey.updateOne({ _id: record._id }, { $set: { lastUsedAt: new Date() } }).catch(() => {});
       next();
     } catch (err) {
       next(err);
