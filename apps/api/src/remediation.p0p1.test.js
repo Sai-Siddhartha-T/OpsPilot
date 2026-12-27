@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -21,7 +24,7 @@ describe('OpsPilot P0/P1 Remediation Regression Suite', () => {
   const app = createApp();
   const prevSecret = env.GITHUB_WEBHOOK_SECRET;
   const prevAppId = env.GITHUB_APP_ID;
-  const prevKey = env.GITHUB_PRIVATE_KEY_PEM;
+  const prevKeyPath = env.GITHUB_PRIVATE_KEY_PATH;
 
   beforeAll(async () => {
     await connectIsolatedTestDb('remediation_p0p1');
@@ -31,7 +34,7 @@ describe('OpsPilot P0/P1 Remediation Regression Suite', () => {
   afterAll(async () => {
     env.GITHUB_WEBHOOK_SECRET = prevSecret;
     env.GITHUB_APP_ID = prevAppId;
-    env.GITHUB_PRIVATE_KEY_PEM = prevKey;
+    env.GITHUB_PRIVATE_KEY_PATH = prevKeyPath;
     vi.restoreAllMocks();
     await disconnectIsolatedTestDb();
   });
@@ -108,14 +111,22 @@ describe('OpsPilot P0/P1 Remediation Regression Suite', () => {
       status: 'active',
     });
 
-    // Enable dummy app config check for /sync route reaching ownership check
+    // Create a temporary placeholder key file so isGitHubAppConfigured() passes in CI
+    // without relying on a local .env or real .pem file, then remove it immediately.
+    const tmpKeyPath = path.join(os.tmpdir(), `opspilot-ci-placeholder-${Date.now()}.pem`);
+    fs.writeFileSync(tmpKeyPath, 'placeholder-for-ownership-check-test');
     env.GITHUB_APP_ID = '123456';
-    env.GITHUB_PRIVATE_KEY_PEM = 'placeholder-for-ownership-check-test';
+    env.GITHUB_PRIVATE_KEY_PATH = tmpKeyPath;
 
-    const idorRes = await request(app)
-      .post('/api/v1/github/sync')
-      .set('Authorization', `Bearer ${orgB.token}`)
-      .send({ installationId: instId });
+    let idorRes;
+    try {
+      idorRes = await request(app)
+        .post('/api/v1/github/sync')
+        .set('Authorization', `Bearer ${orgB.token}`)
+        .send({ installationId: instId });
+    } finally {
+      fs.rmSync(tmpKeyPath, { force: true });
+    }
     expect(idorRes.status).toBe(403);
 
     // Webhook E11000 race / duplicate handling
