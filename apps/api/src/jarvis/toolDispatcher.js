@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
 import { SOCKET_EVENTS, hasAllPermissions, hasPermission } from '@opspilot/shared';
 import { ToolExecution } from '../models/toolExecution.js';
 import { emitToRoom } from '../realtime/socket.js';
@@ -48,8 +49,22 @@ async function withTimeout(promise, timeoutMs, toolName, controller) {
 }
 
 const LEASE_MS = 30_000;
+const initializedIndexKeys = new Map();
+
+async function ensureToolExecutionIndexes() {
+  const dbKey = `${mongoose.connection.id}:${mongoose.connection.name || ''}`;
+  if (!initializedIndexKeys.has(dbKey)) {
+    const p = ToolExecution.init().catch((err) => {
+      initializedIndexKeys.delete(dbKey);
+      throw err;
+    });
+    initializedIndexKeys.set(dbKey, p);
+  }
+  await initializedIndexKeys.get(dbKey);
+}
 
 async function reserveExecution({ key, tool, args, tenant, auth, source, workspaceId, threadId, requestId }) {
+  await ensureToolExecutionIndexes();
   const scopedKey = `v2:${crypto.createHash('sha256').update(JSON.stringify([
     String(tenant.orgId), String(auth.userId), tool.name, tool.operation, key,
   ])).digest('hex')}`;

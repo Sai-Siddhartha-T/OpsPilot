@@ -19,6 +19,7 @@ describe('OpsPilot Phase 3 — JARVIS Tool Registry, Dispatcher & Unified Voice 
 
   beforeAll(async () => {
     await connectIsolatedTestDb('jarvis_foundation');
+    await ToolExecution.init();
 
     const regA = await registerOrg(app, 'jf-owner-a', 'Owner A');
     ownerAToken = regA.token;
