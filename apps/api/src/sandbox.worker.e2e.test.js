@@ -23,6 +23,10 @@ beforeAll(async () => {
 
   // Create a real disposable Git repository with a passing Node test & commit
   repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opspilot-sbx-repo-'));
+  fs.writeFileSync(
+    path.join(repoDir, 'package.json'),
+    JSON.stringify({ name: 'opspilot-sbx-repo', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2) + '\n'
+  );
   fs.writeFileSync(path.join(repoDir, 'math.js'), 'export const add = (a, b) => a + b;\n');
   fs.writeFileSync(
     path.join(repoDir, 'math.test.js'),
