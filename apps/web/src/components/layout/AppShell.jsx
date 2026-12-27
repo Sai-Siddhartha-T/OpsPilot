@@ -383,7 +383,7 @@ export function AppShell() {
                 <OpsPilotLogo size={28} idPrefix="mobile-opspilot" />
                 <div className="leading-tight">
                   <p className="text-[14px] font-semibold text-white">OpsPilot</p>
-                  <p className="text-[11px] text-[#91A0B4]">{org?.name ?? 'Workspace'}</p>
+                  <p className="text-[12px] text-[#91A0B4]">{org?.name ?? 'Workspace'}</p>
                 </div>
               </div>
               <button
@@ -398,7 +398,7 @@ export function AppShell() {
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
               {NAV_GROUPS.map((group) => (
                 <div key={group.label} className="mb-5 space-y-1">
-                  <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#718198]">
+                  <p className="px-2.5 pb-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-[#8EA0B8]">
                     {group.label}
                   </p>
                   {group.items.map((item) => {

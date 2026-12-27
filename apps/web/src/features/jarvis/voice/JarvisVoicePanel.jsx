@@ -8,6 +8,7 @@ import { useJarvisStore } from '../JarvisStore.js';
 import { useJarvisNavigator } from '../navigation/useJarvisNavigator.js';
 import { useJarvisVoice } from './useJarvisVoice.js';
 import { createVoiceTranscriptManager } from './voiceTranscriptManager.js';
+import { invalidateMutationQueries } from '@/features/shared/queryInvalidation.js';
 
 const STATUS_STYLE = {
   idle: 'text-slate-400',
@@ -20,66 +21,6 @@ const STATUS_STYLE = {
   disconnected: 'border-slate-600/50 bg-slate-700/30 text-slate-300',
   error: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
 };
-
-const TOOL_QUERY_INVALIDATIONS = {
-  'project.create': [['projects'], ['workspaces'], ['audit-logs']],
-  'workspace.create': [['workspaces'], ['projects'], ['audit-logs']],
-  'sprint.create': [['sprints'], ['projects'], ['work-items'], ['predictions']],
-  'sprint.update': [['sprints'], ['projects'], ['work-items'], ['predictions']],
-  'workitem.create_direct': [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
-  'workitem.update': [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
-  'workitem.update_status': [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
-  'incident.create': [['ops', 'incidents'], ['incidents'], ['ops', 'analytics']],
-  'incident.update': [['ops', 'incidents'], ['incidents'], ['ops', 'analytics']],
-  'release.create': [['ops', 'releases'], ['ops', 'analytics']],
-  'release.update': [['ops', 'releases'], ['ops', 'analytics']],
-  'security.create_finding': [['ops', 'security']],
-  'security.update_finding': [['ops', 'security']],
-  'service.create': [['sre', 'services'], ['sre', 'alerts'], ['sre', 'metrics-summary']],
-  'service.update': [['sre', 'services'], ['sre', 'alerts'], ['sre', 'metrics-summary']],
-  'team.create': [['members']],
-  'github.sync_now': [['github']],
-  'github.list_repositories': [['github']],
-  'agents.dispatch_run': [['ai', 'runs'], ['ai', 'actions']],
-  'coder.launch_session': [['coder', 'sessions'], ['approvals'], ['ai']],
-  'coder_launch_session': [['coder', 'sessions'], ['approvals'], ['ai']],
-  'workflow_run': [['workflows'], ['ai']],
-  'propose_action': [['approvals'], ['ai']],
-};
-
-const DEFAULT_MUTATION_KEYS = [
-  ['projects'],
-  ['workspaces'],
-  ['work-items'],
-  ['sprints'],
-  ['ops', 'incidents'],
-  ['incidents'],
-  ['ops', 'releases'],
-  ['ops', 'security'],
-  ['ops', 'analytics'],
-  ['sre', 'services'],
-  ['sre', 'traces'],
-  ['members'],
-  ['github'],
-  ['approvals'],
-  ['ai'],
-  ['audit-logs'],
-];
-
-function invalidateQueriesForVoiceTool(queryClient, toolName, args) {
-  const rawName = String(args?.toolName || toolName || '');
-  const normalized = rawName.includes('.') ? rawName : rawName.replace(/_/g, '.');
-  const keys =
-    TOOL_QUERY_INVALIDATIONS[rawName] ||
-    TOOL_QUERY_INVALIDATIONS[normalized] ||
-    (toolName === 'opspilot_execute_action' || toolName === 'propose_action'
-      ? DEFAULT_MUTATION_KEYS
-      : null);
-  if (!keys) return;
-  for (const queryKey of keys) {
-    queryClient.invalidateQueries({ queryKey });
-  }
-}
 
 export function JarvisVoicePanel({ onTranscript }) {
   const queryClient = useQueryClient();
@@ -132,7 +73,14 @@ export function JarvisVoicePanel({ onTranscript }) {
       const res = await api.post('/api/v1/voice/tool-call', { toolName: name, args });
       const payload = res?.data;
 
-      invalidateQueriesForVoiceTool(queryClient, name, args);
+      const actualToolName = args?.toolName || payload?.toolName || name;
+      invalidateMutationQueries(queryClient, {
+        toolName: name === 'workflow_run' ? 'workflow.run' : actualToolName,
+        category: name === 'workflow_run' ? 'workflows' : payload?.evidence?.sourceModule,
+        operation: payload?.status === 'allowed_read' ? 'read' : 'write',
+        status: payload?.status,
+        approvalRequired: payload?.status === 'approval_required',
+      });
 
       if (name === 'nav_open_route' && payload?.result?.navigationIntent) {
         const navOutcome = executeNavigation(payload.result.navigationIntent);

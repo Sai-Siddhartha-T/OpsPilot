@@ -16,6 +16,9 @@ const agentRunSchema = new mongoose.Schema(
     totalTokens: { type: Number, default: 0 },
     estimatedCostUsd: { type: Number, default: 0 },
     events: { type: Array, default: [] },
+    toolResults: { type: Array, default: [] },
+    evidence: { type: Array, default: [] },
+    replanningCount: { type: Number, default: 0 },
     traceId: { type: String },
   },
   { timestamps: true }

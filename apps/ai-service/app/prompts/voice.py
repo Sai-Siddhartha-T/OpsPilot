@@ -1,6 +1,7 @@
 """Server-owned Gemini Live voice system instruction and strictly typed function declarations."""
 
 from __future__ import annotations
+from copy import deepcopy
 
 # Exact OpsPilot sidebar order matching apps/web/src/components/layout/AppShell.jsx.
 REGISTERED_ROUTES = [
@@ -276,3 +277,33 @@ VOICE_FUNCTION_DECLARATIONS = [
         "parameters": {"type": "OBJECT", "properties": {}},
     },
 ]
+
+
+def build_voice_function_declarations(allowed_tool_names: list[str]) -> list[dict]:
+    """Filter voice tools and their enum values against Node's current RBAC catalog."""
+    allowed = set(allowed_tool_names)
+    declaration_access = {
+        "github_list_repositories": ("github.list_repositories", None),
+        "github_get_repo_readme": ("github.get_repo_readme", None),
+        "opspilot_query": (None, ("toolName", READ_TOOL_NAMES)),
+        "opspilot_execute_action": (None, ("toolName", DIRECT_ACTION_TOOL_NAMES)),
+        "propose_action": (None, ("toolName", PROPOSED_ACTION_TOOL_NAMES)),
+        "nav_open_route": ("nav.open_route", None),
+        "coder_launch_session": ("coder.launch_session", None),
+    }
+    output: list[dict] = []
+    for declaration in deepcopy(VOICE_FUNCTION_DECLARATIONS):
+        name = declaration["name"]
+        access = declaration_access.get(name)
+        if access:
+            canonical_name, enum_info = access
+            if canonical_name and canonical_name not in allowed:
+                continue
+            if enum_info:
+                prop_name, candidates = enum_info
+                visible = [tool_name for tool_name in candidates if tool_name in allowed]
+                if not visible:
+                    continue
+                declaration["parameters"]["properties"][prop_name]["enum"] = visible
+        output.append(declaration)
+    return output

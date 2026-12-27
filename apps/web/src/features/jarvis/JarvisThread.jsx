@@ -66,7 +66,7 @@ function AssistantMessage() {
         )}
       </div>
 
-      <AgentStatusToolUI events={meta.events} />
+      <AgentStatusToolUI events={meta.events} evidence={meta.evidence} replanningCount={meta.replanningCount} />
 
       {meta.error && (
         <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">

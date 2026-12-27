@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Security%20Audit-339%20Files%20Clean-0EA5E9?style=flat-square" alt="Security Audit Clean" />
 </p>
 
-[Architecture](#architecture-overview) · [Security Model](#security-multi-tenancy--compliance-model) · [AI & Multi-Agent Plane](#ai--multi-agent-intelligence-plane) · [JARVIS (Text + Voice)](#jarvis-autonomous-command-center-text--live-voice) · [Dev Workforce](#enterprise-autonomous-developer-workforce-soc-2-aligned) · [Quick Start](#quick-start--local-development) · [Verified Evidence](#verified-evidence-matrix)
+[Screenshots & Demo](#screenshots--live-demonstration) · [Architecture](#architecture-overview) · [AI Dev Experience (Code0)](#ai-development-experience--building-with-code0) · [Security Model](#security-multi-tenancy--compliance-model) · [JARVIS (Text + Voice)](#jarvis-autonomous-command-center-text--live-voice) · [Dev Workforce](#enterprise-autonomous-developer-workforce-soc-2-aligned) · [Quick Start](#quick-start--local-development)
 
 </div>
 
@@ -46,6 +46,8 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 ## Table of Contents
 
 - [At a Glance](#at-a-glance)
+- [Screenshots & Live Demonstration](#screenshots--live-demonstration)
+- [AI Development Experience — Building with Code0](#ai-development-experience--building-with-code0)
 - [Architecture Overview](#architecture-overview)
 - [HITL & Zero-Trust Execution Sequence](#hitl--zero-trust-execution-sequence)
 - [Enterprise Obsidian UI & Design System](#enterprise-obsidian-ui--design-system)
@@ -79,6 +81,54 @@ Most AI engineering tools operate *outside* your platform as stateless chat wrap
 | **Automated Test Suites** | **35** Vitest API suites (**100/100** baseline) · **54/54** pytest · **2** `node --test` suites (**15/15** tests) · **3** Playwright specs (**5/5** passing) |
 | **AI Evaluation Gate** | `golden_dataset_v1.json` — **`overallScore: 1.0`**, independent hard-fail **`tenant_isolation_rate == 1.0`** |
 | **Security & Repo Hygiene** | **339** tracked files passing `scripts/security-audit.js` · `0` high/critical prod `npm audit` findings · invariants codified in `AGENTS.md` |
+
+---
+
+## Screenshots & Live Demonstration
+
+All screenshots below were captured directly from the live Docker Compose deployment at `http://localhost:5173/` running the **Enterprise Obsidian UI** (`0` console errors, `0` failed requests).
+
+### Core Platform Views
+
+| Command Center (`/` — JARVIS Intelligence Core) | GitHub Intelligence (`/github`) |
+| :---: | :---: |
+| ![OpsPilot Command Center](docs/assets/overview.png) | ![OpsPilot GitHub Intelligence](docs/assets/github-intel.png) |
+
+| Autonomous Dev Workforce IDE (`/coder`) | Projects & Workspaces (`/projects`) |
+| :---: | :---: |
+| ![OpsPilot Dev Workforce IDE](docs/assets/dev-workforce-ide.png) | ![OpsPilot Projects and Workspaces](docs/assets/projects.png) |
+
+### Short Demonstration — Zero-Refresh Autonomous JARVIS Workflow
+
+This real end-to-end run demonstrates JARVIS operating OpsPilot **without a single manual page refresh**:
+
+1. **Create a project via JARVIS:** Open the drawer (`Cmd/Ctrl+J` or top-right **JARVIS** button) and issue *"Create a project called Jarvis Live QA"*. The Node API executes `project.create` via `toolDispatcher`, writes an immutable `AuditLog` entry, broadcasts `entity:mutated` over Socket.IO, increments the **Projects** KPI live, and auto-selects the new project context — **`Jarvis Live QA` (`JARV`)** immediately appears on `/projects`.
+2. **Update the Kanban board live:** Switch to `/board` and issue *"Create a task called Verify live board sync"*. JARVIS executes `workitem.create_direct`, returns real MongoDB provenance (`_Evidence: workitem.create_direct • provenance mongodb_`), and **`JARV-1: Verify live board sync`** renders dynamically inside **To Do (1)** with zero refresh.
+3. **Launch Dev Workforce coding runs:** Issue *"Go to Dev Workforce and launch a coding session on Sai-Siddharth-T/Demo to write C++ code for adding 2 numbers"*. JARVIS navigates to `/coder`, invokes `coder.launch_session` using **`gemini-3.5-flash-lite`** (with automatic Gemini 3 & `gemini-4-hydrogen` fallback), generates reviewable files, runs the SOC 2 CC6.8 gate, and pauses at **HITL Approval** before opening any Draft PR.
+
+| Step 1 — JARVIS Creates `Jarvis Live QA` (Live `/projects`) | Step 2 — `JARV-1` Renders Dynamically on `/board` (Zero Refresh) |
+| :---: | :---: |
+| ![Live JARVIS project creation](docs/assets/demo-jarvis-create-project.png) | ![Live zero-refresh Kanban board update](docs/assets/demo-jarvis-live-kanban.png) |
+
+| Kanban Board View (`/board` — Unclipped Project Selector) |
+| :---: |
+| ![OpsPilot Kanban Board](docs/assets/kanban-board.png) |
+
+---
+
+## AI Development Experience — Building with Code0
+
+OpsPilot was engineered using **Code0**, an AI coding assistant extension inside **VS Code**, as a collaborative pair-programming workflow alongside strict automated verification (`vitest`, `pytest`, `node --test`, `security-audit.js`, and live Docker/Chrome QA). Rather than letting AI output go unchecked, Code0 was used inside the editor to reason across the monorepo, make surgical multi-file edits, diagnose runtime failures from real logs, and write regression tests immediately after every fix.
+
+### 5 Development Activities Using Code0
+
+| # | Development Activity | How Code0 Helped | What Was Independently Verified | Final Outcome |
+| --- | --- | --- | --- | --- |
+| **1** | **Multi-Tenant Security, HITL Integrity & Session Hardening** (`auth.js`, `github.js`, `enterprise.js`, `utils/hash.js`) | Audited auth/webhook/approval routes inside VS Code and drafted atomic refresh-token rotation with reuse-detection revocation, canonical SHA-256 `payloadHash` checks, `403` cross-tenant `installationId` IDOR blocking, and `E11000` webhook deduplication. | Executed `npm run test:api` (`security.stage5.test.js`, `remediation.p0p1.test.js`), ran `node scripts/security-audit.js`, and confirmed `0` hardcoded secrets or tracked `.env`/`.pem`/`.key` files across `339` files. | Cross-tenant IDORs blocked (`403`), concurrent webhook races deduplicated, and HITL approvals cryptographically bound to canonical payloads. |
+| **2** | **Gemini 3 & `gemini-4-hydrogen` Migration + Fallback Chain** (`config.py`, `gemini_sdk.py`, `coder.py`, `CoderWorkspacePage.jsx`) | Located every stale `gemini-2.5-flash` reference across Python, Node, and React after a live `404 NOT_FOUND` error, implemented `_call_with_model_fallback()` with a strict Gemini 3 + `gemini-4-hydrogen` allowlist, added an interactive **Gemini Model** picker, and replaced misleading `0/0 Passed OK` policy traces with `warning`. | Benchmarked every candidate model live against the Gemini API key (`gemini-3.5-flash-lite` responded in `0.95s`), ran `test_gemini_models.py` (`54/54` pytest), and executed a live `/v1/coder/plan` C++ test on `Sai-Siddhartha-T/Demo`. | Retired `gemini-2.5-*` models eliminated; Dev Workforce reliably generated `add_numbers.cpp` + `README.md` via `gemini-3.5-flash-lite` with automatic fallback on `404`/`429`/`5xx`. |
+| **3** | **JARVIS Voice Navigation & 22-Section Real-Time Sync** (`voice.py`, `routes/voice.js`, `toolDispatcher.js`, `useRealtimeEvents.js`, `JarvisVoicePanel.jsx`) | Traced the full Gemini Live voice loop end-to-end, fixed `Dev Workforce (/coder)` vs `Team & RBAC (/team)` disambiguation, added `coder_launch_session` + 12 new module tools, normalized `SEV1`–`SEV4` to lowercase `sev1`–`sev4`, added `SOCKET_EVENTS.ENTITY_MUTATED`, and fixed mismatched TanStack Query keys. | Verified live `POST /v1/voice/token` payload (`26` read + `19` action tools, exact route order, prompt-injection & emotion rules), ran `voice.test.js` & `navigation.test.mjs`, and tested live Chrome zero-refresh rendering (`Jarvis Live QA` → `JARV-1` on `/board`). | Voice & text JARVIS operate all 22 sidebar modules with zero-refresh UI sync, accurate `/coder` navigation, and preserved R3/R4 HITL gates. |
+| **4** | **Enterprise Obsidian UI Redesign & Workforce IDE Polish** (`index.css`, `CrystalCard.jsx`, `AppShell.jsx`, `OverviewPage.jsx`, `CoderWorkspacePage.jsx`, `BoardPage.jsx`) | Refactored design tokens and 9 core UI files from flat dark boxes to layered obsidian elevation (`16px` root scale, hard `12px` text floor, specular top-edge glints), fixed clipped `/coder` status bar & `/board` selector, added sidebar bottom fade mask, and implemented a single-flight `refreshPromise` auth lock (`api.js`). | Ran micro-text regex audit (`0` hits for `9px–11.5px`), built production bundle (`npm run build:web` with `0` chunk-size warnings), rebuilt Docker `opspilot-web`, and visually inspected all 5 routes in live Chrome (`0` console errors, `0` HTTP ≥ 400 errors). | High-clarity, unclipped Enterprise Obsidian UI deployed live with `Cache-Control: no-cache, must-revalidate` on `/` and crisp `100%` edge-to-edge layout. |
+| **5** | **Automated Regression Testing & CI Remediation** (`voice.test.js`, `test_gemini_models.py`, `test_voice_token.py`, `models/codingSession.js`, `navigation.test.mjs`) | Generated targeted unit and integration tests for every new tool, route, and security guardrail, and helped diagnose a real Mongoose schema bug when `voice.test.js` returned `500` because `'warning'` was missing from `CodingSession.toolSteps[].status`. | Re-ran full verification after patching `codingSession.js`: `pytest` (`54/54`), API Vitest (`7/7` targeted suites, `23/23` tests; `35/35` suites, `100/100` baseline), `node --test` (`15/15`), and `git diff --check`. | Caught and resolved real schema/runtime mismatches before deployment; all test suites, security audits, and all 5 Docker services (`healthy`) passed cleanly. |
 
 ---
 

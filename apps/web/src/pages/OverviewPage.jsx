@@ -151,7 +151,7 @@ export function OverviewPage() {
             <div aria-hidden="true" className="overview-hero-scrim" />
             <div className="relative z-10 grid min-h-[470px] grid-cols-1 gap-5 p-5 sm:p-7 xl:grid-cols-[minmax(0,1.15fr)_minmax(260px,0.85fr)] xl:gap-2 xl:p-8">
               <div className="flex min-w-0 flex-col items-start justify-center py-2">
-                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/[0.07] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
+                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/[0.07] px-3 py-1.5 font-mono text-[12px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,0.8)]" />
                   Engineering systems live
                 </div>
@@ -240,7 +240,7 @@ export function OverviewPage() {
                   size={248}
                   onClick={() => setJarvisOpen(true)}
                 />
-                <div className="-mt-1 rounded-full border border-white/[0.12] bg-[#080C14]/70 px-3 py-1.5 text-center font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-100/85 backdrop-blur-md">
+                <div className="-mt-1 rounded-full border border-white/[0.12] bg-[#080C14]/70 px-3 py-1.5 text-center font-mono text-[12px] font-semibold uppercase tracking-[0.16em] text-sky-100/85 backdrop-blur-md">
                   JARVIS Intelligence Core
                 </div>
               </div>

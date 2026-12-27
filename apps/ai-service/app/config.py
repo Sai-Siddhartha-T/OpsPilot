@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     mongodb_uri: SecretStr | None = None
     mongodb_db_name: str = "opspilot"
+    opspilot_api_url: str = "http://localhost:4000"
     coder_workspace_root: str | None = None
 
     @model_validator(mode="after")

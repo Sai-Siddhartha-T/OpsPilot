@@ -86,3 +86,30 @@ export const createCommentSchema = z.object({
     body: z.string().trim().min(1).max(5000),
     parentCommentId: z.string().nullable().optional(),
 });
+// Cross-service agent tool contracts. Node remains the authority for schemas,
+// RBAC, risk policy, and persisted execution results.
+export const agentToolExecutionRequestSchema = z.object({
+    toolName: z.string().trim().min(1).max(160),
+    args: z.record(z.string(), z.unknown()).default({}),
+    idempotencyKey: z.string().trim().min(1).max(180).nullable().optional(),
+    workspaceId: z.string().min(1).nullable().optional(),
+    threadId: z.string().trim().max(160).nullable().optional(),
+});
+export const agentEvidenceSchema = z.object({
+    toolName: z.string().min(1),
+    executionId: z.string().min(1),
+    sourceModule: z.string().min(1),
+    retrievedAt: z.string().datetime(),
+    status: z.enum(['succeeded', 'awaiting_approval', 'failed', 'denied']),
+    provenance: z.string().min(1),
+    recordCount: z.number().nonnegative().optional(),
+});
+export const agentToolResultSchema = z.object({
+    status: z.enum(['succeeded', 'awaiting_approval', 'failed', 'denied']),
+    executionId: z.string().optional(),
+    toolName: z.string().optional(),
+    risk: z.enum(['R0', 'R1', 'R2', 'R3', 'R4']).optional(),
+    evidence: agentEvidenceSchema.optional(),
+    data: z.unknown().optional(),
+    error: z.string().max(500).optional(),
+});

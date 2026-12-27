@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { WorkItem } from './models/engineering.js';
 import { Membership } from './models/identity.js';
 import { AIActionRequest } from './models/ai.js';
+import { ToolExecution } from './models/toolExecution.js';
 import { registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
@@ -93,6 +94,22 @@ describe('OpsPilot Stage 3 — Model Context Protocol (MCP) JSON-RPC 2.0', () =>
     expect(await WorkItem.countDocuments({ orgId })).toBe(beforeItems);
     const reqDoc = await AIActionRequest.findOne({ orgId, title: /Add MCP integration docs/i }).lean();
     expect(reqDoc).toBeTruthy();
+    expect(reqDoc.payloadVersion).toBe(1);
+    expect(reqDoc.payloadHash).toMatch(/^[a-f0-9]{64}$/);
+    const mcpExecution = await ToolExecution.findOne({ orgId, approvalRequestId: reqDoc._id }).lean();
+    expect(mcpExecution?.source).toBe('mcp');
+    expect(mcpExecution?.status).toBe('awaiting_approval');
+
+    const invalidArgs = await request(app)
+      .post('/api/v1/mcp')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        jsonrpc: '2.0',
+        id: 31,
+        method: 'tools/call',
+        params: { name: 'opspilot_list_work_items', arguments: { limit: 101 } },
+      });
+    expect(invalidArgs.status).toBe(400);
 
     // 4. Demote to viewer scoped by { orgId, userId } -> propose tool hidden and call blocked with 403
     await Membership.updateOne({ orgId, userId }, { $set: { role: 'viewer' } });

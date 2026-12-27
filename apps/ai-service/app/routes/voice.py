@@ -8,7 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from app.config import get_secret, settings
 from app.deps import verify_internal_token
-from app.prompts.voice import SERVER_VOICE_SYSTEM_INSTRUCTION, VOICE_FUNCTION_DECLARATIONS
+from app.prompts.voice import (
+    DIRECT_ACTION_TOOL_NAMES,
+    PROPOSED_ACTION_TOOL_NAMES,
+    READ_TOOL_NAMES,
+    SERVER_VOICE_SYSTEM_INSTRUCTION,
+    build_voice_function_declarations,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/voice", tags=["voice"])
@@ -33,6 +39,15 @@ class VoiceTokenRequest(BaseModel):
     org_id: str = Field(..., min_length=1)
     workspace_id: str | None = None
     user_id: str | None = None
+    tool_names: list[str] = Field(default_factory=lambda: [
+        *READ_TOOL_NAMES,
+        *DIRECT_ACTION_TOOL_NAMES,
+        *PROPOSED_ACTION_TOOL_NAMES,
+        "nav.open_route",
+        "github.list_repositories",
+        "github.get_repo_readme",
+        "coder.launch_session",
+    ])
 
 
 @router.post("/token", dependencies=[Depends(verify_internal_token)])
@@ -50,6 +65,7 @@ async def create_voice_token(req: VoiceTokenRequest) -> dict:
 
     normalized_model = raw_model if raw_model.startswith("models/") else f"models/{raw_model}"
     session_id = f"voice_{uuid.uuid4().hex[:12]}"
+    voice_tools = build_voice_function_declarations(req.tool_names)
     now = datetime.now(timezone.utc)
     new_session_expires_at = (now + timedelta(seconds=60)).isoformat()
     expires_at = (now + timedelta(minutes=10)).isoformat()
@@ -75,7 +91,7 @@ async def create_voice_token(req: VoiceTokenRequest) -> dict:
                     "config": {
                         "response_modalities": ["AUDIO"],
                         "system_instruction": SERVER_VOICE_SYSTEM_INSTRUCTION,
-                        "tools": [{"function_declarations": VOICE_FUNCTION_DECLARATIONS}],
+                        "tools": [{"function_declarations": voice_tools}],
                     },
                 },
             },
@@ -89,7 +105,7 @@ async def create_voice_token(req: VoiceTokenRequest) -> dict:
             "newSessionExpiresAt": new_session_expires_at,
             "responseModalities": ["AUDIO"],
             "systemInstruction": SERVER_VOICE_SYSTEM_INSTRUCTION,
-            "tools": [{"functionDeclarations": VOICE_FUNCTION_DECLARATIONS}],
+            "tools": [{"functionDeclarations": voice_tools}],
             "audioFormat": {
                 "sampleRate": 16000,
                 "inputSampleRate": 16000,

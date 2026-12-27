@@ -45,6 +45,11 @@ def _get_http_client() -> httpx.AsyncClient:
     return _SHARED_HTTP_CLIENT
 
 
+def get_http_client() -> httpx.AsyncClient:
+    """Returns the shared pooled client to internal service integrations."""
+    return _get_http_client()
+
+
 async def _stream_with_startup_retry(
     url: str,
     *,

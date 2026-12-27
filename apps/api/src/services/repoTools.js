@@ -290,7 +290,7 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
     case 'create_pull_request': {
       return {
         requiresApproval: true,
-        actionType: 'github.create_pull_request',
+        actionType: 'github.create_pr',
         riskLevel: 'high_risk',
         payload: {
           repoFullName: args.repoFullName || null,

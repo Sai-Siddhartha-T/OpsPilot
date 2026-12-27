@@ -10,6 +10,20 @@ export function signAccessToken(payload) {
 export function verifyAccessToken(token) {
     return jwt.verify(token, env.JWT_ACCESS_SECRET);
 }
+export function signAgentDelegationToken({ userId, orgId }) {
+    return jwt.sign(
+        { sub: String(userId), orgId: String(orgId), purpose: 'agent_tool_dispatch' },
+        env.JWT_ACCESS_SECRET,
+        { expiresIn: '5m', audience: 'opspilot-ai-service' },
+    );
+}
+export function verifyAgentDelegationToken(token) {
+    const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, { audience: 'opspilot-ai-service' });
+    if (payload.purpose !== 'agent_tool_dispatch' || !payload.sub || !payload.orgId) {
+        throw new Error('Invalid agent delegation token');
+    }
+    return payload;
+}
 export function generateRefreshToken() {
     return crypto.randomBytes(48).toString('base64url');
 }

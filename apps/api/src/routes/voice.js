@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { hasAllPermissions } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { dispatchTool } from '../jarvis/toolDispatcher.js';
+import { listToolsForRole } from '../jarvis/toolRegistry.js';
 import { runEngineeringWorkflow } from '../jarvis/workflows.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
@@ -30,6 +32,7 @@ voiceRouter.post(
   async (req, res, next) => {
     try {
       const workspaceId = req.body?.workspaceId || null;
+      const toolNames = listToolsForRole(req.tenant.role, hasAllPermissions).map((tool) => tool.name);
       const aiRes = await fetch(`${env.AI_SERVICE_URL}/v1/voice/token`, {
         method: 'POST',
         headers: {
@@ -41,6 +44,7 @@ voiceRouter.post(
           org_id: req.tenant.orgId,
           workspace_id: workspaceId,
           user_id: req.auth.userId,
+          tool_names: toolNames,
         }),
         signal: AbortSignal.timeout(15_000),
       });

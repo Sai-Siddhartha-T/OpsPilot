@@ -657,6 +657,9 @@ export function useJarvisStream() {
           model: payload.model || null,
           agentTitle: payload.agentTitle || m.agentTitle,
           events: payload.events || m.events,
+          toolResults: payload.toolResults || m.toolResults || [],
+          evidence: payload.evidence || m.evidence || [],
+          replanningCount: payload.replanningCount ?? m.replanningCount ?? 0,
         }));
         void queryClient.invalidateQueries({ queryKey: ['ai'] });
       } else if (type === 'run.failed') {

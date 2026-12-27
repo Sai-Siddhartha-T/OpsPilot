@@ -5,6 +5,7 @@ import { io } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@opspilot/shared';
 import { useJarvisStore } from '@/features/jarvis/JarvisStore.js';
 import { useAuthStore } from '@/store/useAuthStore';
+import { invalidateMutationQueries } from './queryInvalidation.js';
 
 /**
  * Single Socket.IO listener syncing TanStack Query approval & engineering caches.
@@ -86,28 +87,11 @@ export function useRealtimeEvents() {
     socket.on(SOCKET_EVENTS.GITHUB_PR_UPDATED, invalidateGithub);
     socket.on(SOCKET_EVENTS.ENTITY_MUTATED, (evt) => {
       const cat = String(evt?.category || '').toLowerCase();
-      const map = {
-        projects: [['projects'], ['workspaces'], ['audit-logs']],
-        engineering: [['work-items'], ['projects'], ['sprints'], ['ops', 'analytics'], ['predictions']],
-        sprints: [['sprints'], ['work-items'], ['projects'], ['predictions']],
-        incidents: [['ops', 'incidents'], ['incidents'], ['ops', 'analytics']],
-        releases: [['ops', 'releases'], ['ops', 'analytics']],
-        security: [['ops', 'security']],
-        services: [['sre', 'services'], ['sre', 'alerts'], ['sre', 'metrics-summary']],
-        team: [['members']],
-        github: [['github']],
-        agents: [['ai', 'runs'], ['ai', 'actions']],
-        coder: [['coder', 'sessions'], ['ai'], ['approvals']],
-        workflows: [['workflows'], ['ai']],
-        brain: [['brain']],
-        enterprise: [['enterprise']],
-      };
-      const keys = map[cat] || [['projects'], ['work-items'], ['sprints']];
-      for (const queryKey of keys) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
-      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
-      void queryClient.invalidateQueries({ queryKey: ['sre', 'traces'] });
+      invalidateMutationQueries(queryClient, {
+        category: cat,
+        toolName: evt?.toolName,
+        operation: 'write',
+      });
       if (evt?.projectId && ['engineering', 'sprints', 'projects'].includes(cat)) {
         useAuthStore.getState().setActiveProjectId(String(evt.projectId));
       }

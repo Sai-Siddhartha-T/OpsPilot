@@ -395,3 +395,31 @@ export async function createGitHubPullRequest(installationId, owner, repo, { tit
         headSha: data?.head?.sha || null,
     };
 }
+
+export async function createGitHubIssueComment(installationId, owner, repo, issueNumber, body) {
+    const token = await getInstallationToken(installationId);
+    const res = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${Number(issueNumber)}/comments`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({ body: String(body || '').slice(0, 4000) }),
+    });
+    if (!res.ok) {
+        if (res.status === 403) tokenCache.delete(installationId);
+        const errBody = await res.text().catch(() => '');
+        const err = new Error(
+            res.status === 403
+                ? `GitHub App lacks 'Issues: Read and write' permission on ${owner}/${repo}.`
+                : `Failed to post GitHub issue comment (${res.status}): ${errBody.slice(0, 180)}`
+        );
+        err.statusCode = res.status;
+        err.code = res.status === 403 ? 'GITHUB_PERMISSION_DENIED' : 'GITHUB_API_ERROR';
+        throw err;
+    }
+    const data = await res.json();
+    return { id: data.id, htmlUrl: data.html_url, issueNumber: Number(issueNumber) };
+}

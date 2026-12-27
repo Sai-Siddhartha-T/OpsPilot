@@ -204,7 +204,18 @@ export async function dispatchTool({
   // 5. Execute R0/R1 handler inside bounded timeout
   try {
     const data = await withTimeout(
-      tool.handler({ args: validArgs, context: { orgId: tenant.orgId, userId: auth.userId, role: tenant.role } }),
+      tool.handler({
+        args: validArgs,
+        context: {
+          orgId: tenant.orgId,
+          userId: auth.userId,
+          role: tenant.role,
+          workspaceId,
+          threadId,
+          requestId,
+          source,
+        },
+      }),
       tool.timeoutMs,
       tool.name
     );
@@ -273,8 +284,10 @@ export async function dispatchTool({
           ? 'router-intent'
           : tool.name === 'github.get_repo_readme'
             ? 'github-api'
-            : 'mongodb',
-      recordCount: data?.count ?? data?.projectCount ?? data?.memberCount ?? undefined,
+            : tool.name === 'brain.search'
+              ? data?.mode === 'vector' ? 'company-brain-vector-search' : 'company-brain-keyword-fallback'
+              : 'mongodb',
+      recordCount: data?.count ?? data?.projectCount ?? data?.memberCount ?? data?.citations?.length ?? undefined,
     };
 
     return {

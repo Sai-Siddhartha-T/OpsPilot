@@ -19,6 +19,7 @@ import { engineeringRouter } from './routes/engineering.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { githubCallbackRouter, githubRouter, githubWebhookRouter } from './routes/github.js';
 import { healthRouter } from './routes/health.js';
+import { internalAgentRouter } from './routes/internalAgent.js';
 import { jarvisRouter } from './routes/jarvis.js';
 import { mcpRouter } from './routes/mcp.js';
 import { opsRouter } from './routes/ops.js';
@@ -69,6 +70,7 @@ export function createApp() {
     app.use('/api/v1/webhooks', githubWebhookRouter);
     app.use('/api/v1/auth/sso', ssoRouter);
     app.use('/api/v1/auth', authRouter);
+    app.use('/api/v1/internal/agent', internalAgentRouter);
     app.use('/api/v1/scim/v2', scimRouter);
     app.use('/api/v1/orgs', orgsRouter);
     app.use('/api/v1/github', githubCallbackRouter);

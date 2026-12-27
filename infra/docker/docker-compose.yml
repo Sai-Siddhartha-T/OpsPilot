@@ -25,6 +25,7 @@ services:
       - ../../.env
     environment:
       - AI_SERVICE_ENV=production
+      - OPSPILOT_API_URL=http://api:4000
       - OLLAMA_BASE_URL=http://ollama:11434
     ports:
       - "8010:8000"

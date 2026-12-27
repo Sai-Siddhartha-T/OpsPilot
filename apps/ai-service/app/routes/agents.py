@@ -28,6 +28,8 @@ router = APIRouter(prefix="/v1/agents", tags=["agents"])
 
 class AgentRunRequest(BaseModel):
     org_id: str = Field(..., min_length=1)
+    user_id: str | None = None
+    delegation_token: str | None = None
     workspace_id: str | None = None
     thread_id: str | None = None
     run_id: str | None = None
@@ -79,7 +81,10 @@ async def run_agent(req: AgentRunRequest) -> dict:
     final_state = await agent_graph.ainvoke(
         {
             "org_id": req.org_id,
+            "user_id": req.user_id,
+            "delegation_token": req.delegation_token,
             "workspace_id": req.workspace_id,
+            "run_id": req.run_id,
             "prompt": req.prompt,
             "requested_agent": req.requested_agent,
             "collaborative": req.collaborative,
@@ -101,6 +106,9 @@ async def run_agent(req: AgentRunRequest) -> dict:
         "estimatedCostUsd": final_state.get("estimated_cost_usd", 0.0),
         "events": final_state.get("events", []),
         "proposedActions": final_state.get("proposed_actions", []),
+        "toolResults": final_state.get("tool_results", []),
+        "evidence": final_state.get("evidence", []),
+        "replanningCount": final_state.get("replanning_count", 0),
     }
 
 
@@ -140,7 +148,7 @@ async def stream_agent(req: AgentRunRequest):
             precomputed_proposed = None
 
             # Fast single-agent path: true token-by-token LLM streaming without slicing completed text
-            if not req.collaborative:
+            if not req.collaborative and not req.delegation_token:
                 targets = await classify_agent_async(
                     req.prompt,
                     requested_agent=req.requested_agent,
@@ -279,6 +287,8 @@ async def stream_agent(req: AgentRunRequest):
             config = {"configurable": {"thread_id": thread_id}}
             initial_input: dict = {
                 "org_id": req.org_id,
+                "user_id": req.user_id,
+                "delegation_token": req.delegation_token,
                 "workspace_id": req.workspace_id,
                 "thread_id": thread_id,
                 "run_id": run_id,
@@ -446,6 +456,9 @@ async def stream_agent(req: AgentRunRequest):
                         "totalTokens": last_state.get("total_tokens", 0),
                         "estimatedCostUsd": last_state.get("estimated_cost_usd", 0.0),
                         "events": last_state.get("events", []),
+                        "toolResults": last_state.get("tool_results", []),
+                        "evidence": last_state.get("evidence", []),
+                        "replanningCount": last_state.get("replanning_count", 0),
                         "interrupted": bool(interrupted_payload),
                     },
                 )

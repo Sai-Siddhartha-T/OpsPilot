@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { SOCKET_EVENTS } from '@opspilot/shared';
 import { env } from '../config/env.js';
 import { CodingSession } from '../models/codingSession.js';
 import { Project, Sprint, WorkItem } from '../models/engineering.js';
@@ -7,10 +9,13 @@ import { GitHubInstallation, Repository } from '../models/github.js';
 import { Team, Workspace } from '../models/identity.js';
 import { AgentRun, AIActionRequest } from '../models/ai.js';
 import { syncInstallationForOrg } from '../queues/githubQueue.js';
+import { emitToRoom } from '../realtime/socket.js';
 import { evaluateCoderPolicy } from '../services/coderPolicy.js';
 import { isGitHubAppConfigured } from '../services/github.js';
 import { Errors } from '../utils/errors.js';
 import { computePayloadHash } from '../utils/hash.js';
+import { signAgentDelegationToken } from '../utils/jwt.js';
+import { getToolSpec } from './toolRegistry.js';
 
 const getModel = (name) => mongoose.models[name] || null;
 
@@ -397,19 +402,18 @@ export const ACTION_TOOLS = [
     timeoutMs: 5000,
     inputSchema: z.object({
       title: z.string().min(2).max(200),
-      severity: z.string().optional().transform((v) => {
-        const norm = String(v || 'sev2').trim().toLowerCase();
-        return ['sev1', 'sev2', 'sev3', 'sev4'].includes(norm) ? norm : 'sev2';
-      }),
+      severity: z.string().optional(),
       summary: z.string().max(1000).optional(),
     }),
     async handler({ args, context }) {
       const Incident = getModel('Incident');
       if (!Incident) throw Errors.notFound('Incident model');
+      const requestedSeverity = String(args.severity || 'sev2').trim().toLowerCase();
+      const severity = ['sev1', 'sev2', 'sev3', 'sev4'].includes(requestedSeverity) ? requestedSeverity : 'sev2';
       const inc = await Incident.create({
         orgId: context.orgId,
         title: args.title.trim(),
-        severity: args.severity || 'sev2',
+        severity,
         status: 'investigating',
         summary: args.summary || '',
         timeline: [{ message: 'Incident opened via JARVIS', authorId: context.userId }],
@@ -717,6 +721,8 @@ export const ACTION_TOOLS = [
         body: JSON.stringify({
           org_id: context.orgId,
           user_id: context.userId,
+          delegation_token: signAgentDelegationToken({ userId: context.userId, orgId: context.orgId }),
+          run_id: `run_${crypto.randomBytes(6).toString('hex')}`,
           prompt: args.prompt.trim(),
           collaborative: args.collaborative !== undefined ? Boolean(args.collaborative) : true,
           llm_provider: args.llmProvider || 'gemini',
@@ -742,13 +748,54 @@ export const ACTION_TOOLS = [
         totalTokens: out.totalTokens || 0,
         estimatedCostUsd: out.estimatedCostUsd || 0,
         events: out.events || [],
+        toolResults: out.toolResults || [],
+        evidence: out.evidence || [],
+        replanningCount: out.replanningCount || 0,
       });
+      const createdActions = [];
+      for (const proposed of out.proposedActions || []) {
+        const actionType = String(proposed?.actionType || '');
+        const spec = getToolSpec(actionType);
+        if (!spec?.requiresApproval) {
+          throw Errors.badRequest(`Agent proposed unregistered or non-approval tool: ${actionType || '(empty)'}`);
+        }
+        const rawPayload = proposed?.payload && typeof proposed.payload === 'object' ? proposed.payload : {};
+        const parsedPayload = spec.inputSchema.safeParse(rawPayload);
+        if (!parsedPayload.success) {
+          throw Errors.badRequest(
+            `Invalid payload for proposed ${actionType}: ${parsedPayload.error.issues.map((issue) => issue.message).join('; ')}`
+          );
+        }
+        const payload = { ...parsedPayload.data };
+        if (actionType === 'workitem.create' && rawPayload.status === 'todo') payload.status = 'todo';
+        const action = await AIActionRequest.create({
+          orgId: context.orgId,
+          workspaceId: context.workspaceId || null,
+          runId: run._id,
+          threadId: context.threadId || null,
+          requestedByUserId: context.userId,
+          requestedByAgent: proposed.agent || out.selectedAgent || null,
+          actionType,
+          riskLevel: spec.approvalRiskLevel || (spec.risk === 'R4' ? 'high_risk' : 'standard'),
+          title: String(proposed.title || payload.title || `Approved ${actionType}`).slice(0, 140),
+          rationale: String(proposed.rationale || '').slice(0, 2000),
+          targetResource: proposed.targetResource || null,
+          payload,
+          payloadVersion: 1,
+          payloadHash: computePayloadHash(payload),
+          status: 'pending_approval',
+        });
+        createdActions.push(action);
+        emitToRoom(`org:${context.orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, action);
+        emitToRoom(`org:${context.orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, action);
+      }
       return {
         id: String(run._id),
         selectedAgent: run.selectedAgent,
         agentTitle: run.agentTitle,
         model: run.model,
         responsePreview: String(run.response || '').slice(0, 400),
+        approvalActionIds: createdActions.map((action) => String(action._id)),
       };
     },
   },
@@ -940,7 +987,7 @@ export const ACTION_TOOLS = [
           orgId: context.orgId,
           requestedByUserId: context.userId,
           requestedByAgent: 'developer_agent',
-          actionType: 'github.create_pull_request',
+          actionType: 'github.create_pr',
           riskLevel: 'high_risk',
           title: `Open ${draft ? 'Draft ' : ''}PR on ${session.repoFullName}: ${taskPrompt.slice(0, 80)}`,
           rationale:

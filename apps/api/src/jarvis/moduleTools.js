@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { env } from '../config/env.js';
 import { isDatabaseReady } from '../config/db.js';
 import { Project, Sprint, WorkItem } from '../models/engineering.js';
 import { Commit, GitHubInstallation, PullRequest, Repository, WebhookEvent } from '../models/github.js';
@@ -760,7 +761,7 @@ export const PHASE4_MODULE_TOOLS = [
   },
   {
     name: 'brain.search',
-    description: 'Safely search indexed Company Brain documents using escaped keyword matching inside the tenant.',
+    description: 'Search tenant-scoped Company Brain chunks using the existing vector retrieval service with a keyword fallback.',
     category: 'brain',
     operation: 'read',
     permissions: ['ai:invoke'],
@@ -772,21 +773,33 @@ export const PHASE4_MODULE_TOOLS = [
     timeoutMs: 5000,
     inputSchema: z.object({
       query: z.string().min(1).max(200),
-      limit: z.number().int().min(1).max(25).optional(),
+      limit: z.number().int().min(1).max(20).optional(),
     }),
     async handler({ args, context }) {
-      const KnowledgeDocument = getModel('KnowledgeDocument');
-      if (!KnowledgeDocument) return { count: 0, documents: [] };
-      const safeRegex = new RegExp(args.query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      const docs = await KnowledgeDocument.find({
-        orgId: context.orgId,
-        $or: [{ title: safeRegex }, { content: safeRegex }, { sourceType: safeRegex }],
-      })
-        .select('title sourceType status chunkCount updatedAt')
-        .sort({ updatedAt: -1 })
-        .limit(args.limit ?? 10)
-        .lean();
-      return { count: docs.length, query: args.query.trim(), documents: docs };
+      const response = await fetch(`${env.AI_SERVICE_URL}/v1/brain/search`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-service-token': env.AI_SERVICE_TOKEN,
+        },
+        body: JSON.stringify({
+          org_id: context.orgId,
+          workspace_id: context.workspaceId || null,
+          query: args.query.trim(),
+          limit: Math.min(args.limit ?? 10, 20),
+          synthesize: false,
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) throw new Error(`Company Brain search returned HTTP ${response.status}`);
+      const result = await response.json();
+      const citations = Array.isArray(result.citations) ? result.citations : [];
+      return {
+        query: args.query.trim(),
+        mode: result.mode || 'unknown',
+        count: citations.length,
+        citations,
+      };
     },
   },
 ];

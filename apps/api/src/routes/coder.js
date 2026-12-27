@@ -298,7 +298,7 @@ coderRouter.post(
         workspaceId: session.workspaceId || null,
         requestedByUserId: req.auth.userId,
         requestedByAgent: 'developer_agent',
-        actionType: 'github.create_pull_request',
+        actionType: 'github.create_pr',
         riskLevel: 'high_risk',
         title: `Open ${draft ? 'Draft ' : ''}PR on ${session.repoFullName}: ${session.taskPrompt.slice(0, 80)}`,
         rationale:
