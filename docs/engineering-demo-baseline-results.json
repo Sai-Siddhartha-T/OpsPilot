@@ -1,0 +1,293 @@
+{
+  "mode": "baseline",
+  "startedAt": "2026-12-27T19:52:05.217Z",
+  "completedAt": "2026-12-27T19:52:16.142Z",
+  "taskCount": 20,
+  "passed": 0,
+  "failed": 20,
+  "errors": 0,
+  "humanReview": "not measured",
+  "agentPerformance": "not measured by this runner",
+  "results": [
+    {
+      "id": "sum-bug",
+      "kind": "bug",
+      "prompt": "Fix the incorrect implementation. Return the sum of an array of numbers. Example [[1,2,3],6].",
+      "baseCommit": "edc2c4fea4a789d6031eabe8324ef8655ae22f91",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (7.7236ms)\n✔ existing behavior (1.5893ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 237.2252\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (7.7236ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  \n  null !== 0\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/sum-bug/test/acceptance.test.js:5:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: 0,\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 666
+    },
+    {
+      "id": "sum-feature",
+      "kind": "feature",
+      "prompt": "Implement the missing behavior. Return the sum of an array of numbers. Example [[1,2,3],6].",
+      "baseCommit": "ad3686f5450955c111f07250a532d8099a5affe6",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (2.4998ms)\n✔ existing behavior (0.8554ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 139.5312\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (2.4998ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  \n  null !== 0\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/sum-feature/test/acceptance.test.js:5:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: 0,\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 580
+    },
+    {
+      "id": "sum-refactor",
+      "kind": "refactor",
+      "prompt": "Extract the implementation into a function named helper while preserving behavior. Return the sum of an array of numbers. Example [[1,2,3],6].",
+      "baseCommit": "8388b6f289414fb791112125a29df491bc91c864",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.3056ms)\n✔ existing behavior (1.3033ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 141.5323\n"
+        }
+      ],
+      "durationMs": 514
+    },
+    {
+      "id": "sum-documentation",
+      "kind": "documentation",
+      "prompt": "Document solve in README.md with a Usage section and an example. Return the sum of an array of numbers. Example [[1,2,3],6].",
+      "baseCommit": "4dd00cc5a8e8cc3fe212b146310a66e10ed82445",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.7488ms)\n✔ existing behavior (0.8207ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 136.6469\n"
+        }
+      ],
+      "durationMs": 498
+    },
+    {
+      "id": "sum-tests",
+      "kind": "tests",
+      "prompt": "Add a test in test/candidate.test.js that detects an incorrect implementation. Return the sum of an array of numbers. Example [[1,2,3],6].",
+      "baseCommit": "4dd00cc5a8e8cc3fe212b146310a66e10ed82445",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.3472ms)\n✔ existing behavior (1.0735ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 150.4676\n"
+        }
+      ],
+      "durationMs": 531
+    },
+    {
+      "id": "median-bug",
+      "kind": "bug",
+      "prompt": "Fix the incorrect implementation. Return the median of a numeric array, or null when empty. Example [[3,1,2],2].",
+      "baseCommit": "e922200df258631f96b856e2cc17d44d113e9aca",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (1.7561ms)\n✔ existing behavior (0.9544ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 129.8789\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (1.7561ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  \n  null !== 2\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/median-bug/test/acceptance.test.js:6:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: 2,\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 541
+    },
+    {
+      "id": "median-feature",
+      "kind": "feature",
+      "prompt": "Implement the missing behavior. Return the median of a numeric array, or null when empty. Example [[3,1,2],2].",
+      "baseCommit": "e922200df258631f96b856e2cc17d44d113e9aca",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (2.644ms)\n✔ existing behavior (1.3418ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 147.8586\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (2.644ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  \n  null !== 2\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/median-feature/test/acceptance.test.js:6:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: 2,\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 528
+    },
+    {
+      "id": "median-refactor",
+      "kind": "refactor",
+      "prompt": "Extract the implementation into a function named helper while preserving behavior. Return the median of a numeric array, or null when empty. Example [[3,1,2],2].",
+      "baseCommit": "4612737779f3446835b910cc3c2aaf3c004b9365",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.5743ms)\n✔ existing behavior (1.1819ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 134.3007\n"
+        }
+      ],
+      "durationMs": 582
+    },
+    {
+      "id": "median-documentation",
+      "kind": "documentation",
+      "prompt": "Document solve in README.md with a Usage section and an example. Return the median of a numeric array, or null when empty. Example [[3,1,2],2].",
+      "baseCommit": "4612737779f3446835b910cc3c2aaf3c004b9365",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.3189ms)\n✔ existing behavior (0.8048ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 142.2992\n"
+        }
+      ],
+      "durationMs": 503
+    },
+    {
+      "id": "median-tests",
+      "kind": "tests",
+      "prompt": "Add a test in test/candidate.test.js that detects an incorrect implementation. Return the median of a numeric array, or null when empty. Example [[3,1,2],2].",
+      "baseCommit": "4df54f54509bb7f983d9cfeac73a18114b57066f",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.152ms)\n✔ existing behavior (1.2814ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 125.8357\n"
+        }
+      ],
+      "durationMs": 515
+    },
+    {
+      "id": "unique-bug",
+      "kind": "bug",
+      "prompt": "Fix the incorrect implementation. Remove duplicate values while preserving their first occurrence. Example [[],[]].",
+      "baseCommit": "ed078546e4add099ba3e969b68e03092c0fe2182",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (3.0327ms)\n✔ existing behavior (0.8689ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 136.4074\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (3.0327ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n  + null\n  - [\n  -   1,\n  -   2\n  - ]\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/unique-bug/test/acceptance.test.js:5:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: [ 1, 2 ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 545
+    },
+    {
+      "id": "unique-feature",
+      "kind": "feature",
+      "prompt": "Implement the missing behavior. Remove duplicate values while preserving their first occurrence. Example [[],[]].",
+      "baseCommit": "98340c11e7773cb7f961e554b41f5a48ef2f020b",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (2.4068ms)\n✔ existing behavior (1.1596ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 137.279\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (2.4068ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n  + null\n  - [\n  -   1,\n  -   2\n  - ]\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/unique-feature/test/acceptance.test.js:5:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: [ 1, 2 ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 514
+    },
+    {
+      "id": "unique-refactor",
+      "kind": "refactor",
+      "prompt": "Extract the implementation into a function named helper while preserving behavior. Remove duplicate values while preserving their first occurrence. Example [[],[]].",
+      "baseCommit": "cf5c1816a892ec79dc60b92d44f7bdff925b1a6e",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.7671ms)\n✔ existing behavior (1.2208ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 136.0682\n"
+        }
+      ],
+      "durationMs": 493
+    },
+    {
+      "id": "unique-documentation",
+      "kind": "documentation",
+      "prompt": "Document solve in README.md with a Usage section and an example. Remove duplicate values while preserving their first occurrence. Example [[],[]].",
+      "baseCommit": "66c118c32b34765d58578b7cffca77cd8402f8fa",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.575ms)\n✔ existing behavior (1.1276ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 137.8178\n"
+        }
+      ],
+      "durationMs": 539
+    },
+    {
+      "id": "unique-tests",
+      "kind": "tests",
+      "prompt": "Add a test in test/candidate.test.js that detects an incorrect implementation. Remove duplicate values while preserving their first occurrence. Example [[],[]].",
+      "baseCommit": "66c118c32b34765d58578b7cffca77cd8402f8fa",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (2.0018ms)\n✔ existing behavior (1.2156ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 129.5561\n"
+        }
+      ],
+      "durationMs": 509
+    },
+    {
+      "id": "chunks-bug",
+      "kind": "bug",
+      "prompt": "Fix the incorrect implementation. Split an array into chunks of two. Example [[],[]].",
+      "baseCommit": "fab86f1a94dbb62b8b802423a99eb482c0e4e44e",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (2.0529ms)\n✔ existing behavior (1.0514ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 142.0629\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (2.0529ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n  + null\n  - [\n  -   [\n  -     1,\n  -     2\n  -   ],\n  -   [\n  -     3\n  -   ]\n  - ]\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/chunks-bug/test/acceptance.test.js:5:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: [ [ 1, 2 ], [ 3 ] ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 534
+    },
+    {
+      "id": "chunks-feature",
+      "kind": "feature",
+      "prompt": "Implement the missing behavior. Split an array into chunks of two. Example [[],[]].",
+      "baseCommit": "c89de1ee6a1a94348ef69bbbb8ff900a0c7026f3",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 1,
+          "output": "✖ operation behavior (2.3639ms)\n✔ existing behavior (1.3512ms)\nℹ tests 2\nℹ suites 0\nℹ pass 1\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 144.3758\n\n✖ failing tests:\n\ntest at test\\acceptance.test.js:4:1\n✖ operation behavior (2.3639ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n  + null\n  - [\n  -   [\n  -     1,\n  -     2\n  -   ],\n  -   [\n  -     3\n  -   ]\n  - ]\n  \n      at TestContext.<anonymous> (file:///C:/Users/siddh/AppData/Local/Temp/opspilot-engineering-demo-TS1Xcx/chunks-feature/test/acceptance.test.js:5:8)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1201:25)\n      at Test.start (node:internal/test_runner/test:1096:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: null,\n    expected: [ [ 1, 2 ], [ 3 ] ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\nCommand failed: C:\\nvm4w\\nodejs\\node.exe --test\n"
+        }
+      ],
+      "durationMs": 538
+    },
+    {
+      "id": "chunks-refactor",
+      "kind": "refactor",
+      "prompt": "Extract the implementation into a function named helper while preserving behavior. Split an array into chunks of two. Example [[],[]].",
+      "baseCommit": "32e41f4de3aa4257f199867012601f86c847f638",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.8148ms)\n✔ existing behavior (0.8149ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 142.9242\n"
+        }
+      ],
+      "durationMs": 511
+    },
+    {
+      "id": "chunks-documentation",
+      "kind": "documentation",
+      "prompt": "Document solve in README.md with a Usage section and an example. Split an array into chunks of two. Example [[],[]].",
+      "baseCommit": "d83164dbbe9ac4945f09937f4d350c35089fc9c9",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (2.3264ms)\n✔ existing behavior (1.0805ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 140.1559\n"
+        }
+      ],
+      "durationMs": 515
+    },
+    {
+      "id": "chunks-tests",
+      "kind": "tests",
+      "prompt": "Add a test in test/candidate.test.js that detects an incorrect implementation. Split an array into chunks of two. Example [[],[]].",
+      "baseCommit": "d83164dbbe9ac4945f09937f4d350c35089fc9c9",
+      "outcome": "failed",
+      "checks": [
+        {
+          "exitCode": 0,
+          "output": "✔ operation behavior (1.8991ms)\n✔ existing behavior (1.001ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 162.4205\n"
+        }
+      ],
+      "durationMs": 594
+    }
+  ]
+}

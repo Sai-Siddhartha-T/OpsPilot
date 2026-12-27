@@ -19,6 +19,8 @@
     "dev:api": "npm run dev -w @opspilot/api",
     "dev:web": "npm run dev -w @opspilot/web",
     "test:api": "npm run test -w @opspilot/api",
+    "test:worker": "node --test apps/sandbox-worker/worker.checks.test.js",
+    "eval:engineering:reference": "node examples/engineering-demo/run.js --mode reference",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",

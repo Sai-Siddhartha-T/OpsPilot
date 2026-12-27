@@ -13,6 +13,7 @@ import { writeAuditLog } from '../services/audit.js';
 import { evaluateCoderPolicy } from '../services/coderPolicy.js';
 import { ALLOWED_TOOL_NAMES } from '../services/repoTools.js';
 import { isDockerAvailable } from '../services/sandbox.js';
+import { getEngineeringEvidence } from '../services/engineeringEvidence.js';
 import { Errors } from '../utils/errors.js';
 import { computePayloadHash } from '../utils/hash.js';
 
@@ -44,6 +45,33 @@ const cancelSessionSchema = z.object({
 
 export const coderRouter = Router();
 coderRouter.use(requireAuth, requireTenant);
+
+const evidenceQuerySchema = z.object({
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+  repository: z.string().trim().max(200).optional(),
+  outcome: z.enum(['successful', 'failed', 'rejected', 'incomplete', 'unverified']).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+coderRouter.get('/evidence', requirePermission('ai:invoke'), async (req, res, next) => {
+  try {
+    const parsed = evidenceQuerySchema.safeParse(req.query);
+    if (!parsed.success) throw Errors.badRequest('Invalid evidence filters');
+    const { from, to, ...filters } = parsed.data;
+    if (from && to && new Date(from) > new Date(to)) throw Errors.badRequest('Invalid date range');
+    const data = await getEngineeringEvidence({
+      orgId: new mongoose.Types.ObjectId(req.tenant.orgId),
+      ...filters,
+      from: from ? new Date(from) : undefined,
+      to: to ? new Date(to) : undefined,
+    });
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+});
 
 coderRouter.get('/status', requirePermission('ai:invoke'), async (_req, res) => {
   const dockerAvailable = await isDockerAvailable();

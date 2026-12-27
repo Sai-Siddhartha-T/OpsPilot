@@ -26,6 +26,7 @@ const EnterprisePage = lazy(() => import('@/pages/EnterprisePage.jsx').then((m) 
 const ReleasesPage = lazy(() => import('@/pages/ReleasesPage.jsx').then((m) => ({ default: m.ReleasesPage })));
 const SecurityPage = lazy(() => import('@/pages/SecurityPage.jsx').then((m) => ({ default: m.SecurityPage })));
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage.jsx').then((m) => ({ default: m.AnalyticsPage })));
+const EngineeringEvidencePage = lazy(() => import('@/pages/EngineeringEvidencePage.jsx').then((m) => ({ default: m.EngineeringEvidencePage })));
 const PredictionsPage = lazy(() => import('@/pages/PredictionsPage.jsx').then((m) => ({ default: m.PredictionsPage })));
 const AuditPage = lazy(() => import('@/pages/SecondaryPages').then((m) => ({ default: m.AuditPage })));
 const StatusPage = lazy(() => import('@/pages/SecondaryPages').then((m) => ({ default: m.StatusPage })));
@@ -117,6 +118,7 @@ function AppRoutes() {
           <Route path="/releases" element={<ReleasesPage />} />
           <Route path="/security" element={<SecurityPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/engineering-evidence" element={<EngineeringEvidencePage />} />
           <Route path="/predictions" element={<PredictionsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

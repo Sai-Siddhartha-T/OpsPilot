@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { SOCKET_EVENTS, hasAllPermissions, hasPermission } from '@opspilot/shared';
 import { ToolExecution } from '../models/toolExecution.js';
 import { emitToRoom } from '../realtime/socket.js';
@@ -26,14 +27,17 @@ function sanitizeSummary(obj, depth = 0) {
   return out;
 }
 
-async function withTimeout(promise, timeoutMs, toolName) {
+async function withTimeout(promise, timeoutMs, toolName, controller) {
   let timer;
   try {
     return await Promise.race([
       promise,
       new Promise((_, reject) => {
         timer = setTimeout(
-          () => reject(new AppError(504, 'TOOL_TIMEOUT', `Tool "${toolName}" exceeded ${timeoutMs}ms timeout`)),
+          () => {
+            controller.abort();
+            reject(new AppError(504, 'TOOL_TIMEOUT', `Tool "${toolName}" exceeded ${timeoutMs}ms timeout`));
+          },
           timeoutMs
         );
       }),
@@ -41,6 +45,56 @@ async function withTimeout(promise, timeoutMs, toolName) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+const LEASE_MS = 30_000;
+
+async function reserveExecution({ key, tool, args, tenant, auth, source, workspaceId, threadId, requestId }) {
+  const scopedKey = `v2:${crypto.createHash('sha256').update(JSON.stringify([
+    String(tenant.orgId), String(auth.userId), tool.name, tool.operation, key,
+  ])).digest('hex')}`;
+  const requestHash = computePayloadHash(args);
+  const leaseOwner = crypto.randomUUID();
+  const now = new Date();
+  try {
+    const record = await ToolExecution.create({
+      orgId: tenant.orgId, userId: auth.userId, workspaceId, threadId,
+      toolName: tool.name, category: tool.category, operation: tool.operation, risk: tool.risk,
+      status: 'pending', source, idempotencyKey: scopedKey, requestHash,
+      leaseOwner, leaseExpiresAt: new Date(now.getTime() + LEASE_MS), heartbeatAt: now,
+      argsSummary: sanitizeSummary(args), traceId: requestId,
+    });
+    const running = await ToolExecution.findOneAndUpdate(
+      { _id: record._id, leaseOwner, status: 'pending' }, { $set: { status: 'running' } },
+      { returnDocument: 'after' }
+    );
+    if (!running) throw Errors.conflict('Execution reservation was lost');
+    return { record: running, leaseOwner };
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+    let existing = await ToolExecution.findOne({ orgId: tenant.orgId, idempotencyKey: scopedKey }).lean();
+    if (!existing) throw err;
+    if (existing.requestHash !== requestHash) throw Errors.conflict('Idempotency key was used with different arguments');
+    if (['pending', 'running'].includes(existing.status) && existing.leaseExpiresAt && new Date(existing.leaseExpiresAt) <= new Date()) {
+      existing = await ToolExecution.findOneAndUpdate(
+        { _id: existing._id, status: { $in: ['pending', 'running'] }, leaseExpiresAt: { $lte: new Date() } },
+        { $set: { status: 'timed_out', error: 'Execution lease expired. Outcome requires reconciliation.' } },
+        { returnDocument: 'after' }
+      ).lean() || await ToolExecution.findById(existing._id).lean();
+    }
+    return { existing };
+  }
+}
+
+async function finishExecution(reservation, fields) {
+  const { idempotencyKey: _rawKey, ...resultFields } = fields;
+  const result = await ToolExecution.findOneAndUpdate(
+    { _id: reservation.record._id, leaseOwner: reservation.leaseOwner, status: 'running' },
+    { $set: { ...resultFields, leaseOwner: null, leaseExpiresAt: null } },
+    { returnDocument: 'after' }
+  );
+  if (!result) throw Errors.conflict('Execution lease was lost; outcome requires reconciliation');
+  return result;
 }
 
 /**
@@ -106,12 +160,14 @@ export async function dispatchTool({
   }
   const validArgs = parsed.data;
 
-  // 3. Idempotency deduplication within tenant
+  // 3. Reserve the scoped key before invoking any handler or creating an approval.
+  let reservation = null;
   if (idempotencyKey) {
-    const existing = await ToolExecution.findOne({ orgId: tenant.orgId, idempotencyKey }).lean();
+    reservation = await reserveExecution({ key: idempotencyKey, tool, args: validArgs, tenant, auth, source, workspaceId, threadId, requestId });
+    const existing = reservation.existing;
     if (existing) {
       return {
-        httpStatus: existing.status === 'awaiting_approval' ? 202 : 200,
+        httpStatus: ['pending', 'running', 'awaiting_approval'].includes(existing.status) ? 202 : 200,
         deduplicated: true,
         executionId: String(existing._id),
         toolName: existing.toolName,
@@ -150,7 +206,7 @@ export async function dispatchTool({
       status: 'pending_approval',
     });
 
-    const execution = await ToolExecution.create({
+    const executionFields = {
       orgId: tenant.orgId,
       userId: auth.userId,
       workspaceId,
@@ -167,7 +223,10 @@ export async function dispatchTool({
       resultSummary: { requestId: String(action._id), status: 'pending_approval' },
       durationMs: Date.now() - startedAt,
       traceId: requestId,
-    });
+    };
+    const execution = reservation
+      ? await finishExecution(reservation, executionFields)
+      : await ToolExecution.create(executionFields);
 
     emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, action);
     emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, action);
@@ -202,6 +261,16 @@ export async function dispatchTool({
   }
 
   // 5. Execute R0/R1 handler inside bounded timeout
+  const controller = new AbortController();
+  const heartbeat = reservation ? setInterval(() => {
+    const now = new Date();
+    void ToolExecution.updateOne(
+      { _id: reservation.record._id, leaseOwner: reservation.leaseOwner, status: 'running' },
+      { $set: { heartbeatAt: now, leaseExpiresAt: new Date(now.getTime() + LEASE_MS) } }
+    ).then((result) => { if (!result.matchedCount) controller.abort(); }).catch(() => controller.abort());
+  }, LEASE_MS / 3) : null;
+  heartbeat?.unref();
+  let finalized = false;
   try {
     const data = await withTimeout(
       tool.handler({
@@ -214,13 +283,15 @@ export async function dispatchTool({
           threadId,
           requestId,
           source,
+          signal: controller.signal,
         },
       }),
       tool.timeoutMs,
-      tool.name
+      tool.name,
+      controller
     );
 
-    const execution = await ToolExecution.create({
+    const executionFields = {
       orgId: tenant.orgId,
       userId: auth.userId,
       workspaceId,
@@ -236,7 +307,11 @@ export async function dispatchTool({
       resultSummary: { ok: true, count: data?.count ?? data?.projectCount ?? undefined },
       durationMs: Date.now() - startedAt,
       traceId: requestId,
-    });
+    };
+    const execution = reservation
+      ? await finishExecution(reservation, executionFields)
+      : await ToolExecution.create(executionFields);
+    finalized = true;
 
     await writeAuditLog({
       orgId: tenant.orgId,
@@ -302,7 +377,8 @@ export async function dispatchTool({
       durationMs: Date.now() - startedAt,
     };
   } catch (err) {
-    await ToolExecution.create({
+    if (finalized) throw err;
+    const failureFields = {
       orgId: tenant.orgId,
       userId: auth.userId,
       workspaceId,
@@ -311,14 +387,18 @@ export async function dispatchTool({
       category: tool.category,
       operation: tool.operation,
       risk: tool.risk,
-      status: 'failed',
+      status: err?.code === 'TOOL_TIMEOUT' ? 'timed_out' : 'failed',
       source,
       idempotencyKey: idempotencyKey || null,
       argsSummary: sanitizeSummary(validArgs),
       error: err?.message ? String(err.message).slice(0, 240) : 'Tool execution error',
       durationMs: Date.now() - startedAt,
       traceId: requestId,
-    });
+    };
+    if (reservation) await finishExecution(reservation, failureFields);
+    else await ToolExecution.create(failureFields);
     throw err;
+  } finally {
+    if (heartbeat) clearInterval(heartbeat);
   }
 }

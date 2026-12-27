@@ -56,6 +56,35 @@ export async function executeAllowlistedCommand({ command, workDir, timeoutSecon
   };
   const timeoutMs = Math.min(Math.max(Number(timeoutSeconds) || 60, 5), 600) * 1000;
 
+  // Run the repository's own scripts. Missing scripts are failures, never passes.
+  if (['test', 'lint', 'build'].includes(command)) {
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(path.join(workDir, 'package.json'), 'utf8'));
+    } catch {
+      return { exitCode: 127, status: 'failed', checkStatus: 'skipped', output: 'Repository package.json is missing or invalid.' };
+    }
+    if (typeof manifest.scripts?.[command] !== 'string' || !manifest.scripts[command].trim()) {
+      return { exitCode: 127, status: 'failed', checkStatus: 'skipped', output: `Repository has no ${command} script.` };
+    }
+    try {
+      const windowsNpm = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+      const executable = process.platform === 'win32' ? process.execPath : 'npm';
+      const args = process.platform === 'win32' ? [windowsNpm, 'run', command] : ['run', command];
+      const { stdout, stderr } = await execFileAsync(executable, args, {
+        cwd: workDir, env: safeEnv, timeout: timeoutMs, maxBuffer: 1024 * 1024,
+      });
+      return { exitCode: 0, status: 'succeeded', output: `${stdout || ''}\n${stderr || ''}`.trim() };
+    } catch (err) {
+      return {
+        exitCode: err.killed ? -1 : typeof err.code === 'number' ? err.code : 1,
+        status: err.killed ? 'timed_out' : 'failed',
+        checkStatus: typeof err.code === 'string' && !err.killed ? 'skipped' : undefined,
+        output: `${err.stdout || ''}\n${err.stderr || ''}\n${err.message || ''}`.slice(0, 64_000),
+      };
+    }
+  }
+
   try {
     let bin = 'git';
     let args = ['status', '--short'];
@@ -78,15 +107,6 @@ export async function executeAllowlistedCommand({ command, workDir, timeoutSecon
         status: hits.length ? 'failed' : 'succeeded',
         output: hits.length ? `Static analysis flagged: ${hits.join(', ')}` : 'Static analysis passed (0 sensitive files).',
       };
-    } else if (command === 'lint') {
-      bin = 'node';
-      args = ['-e', "console.log('lint_check:ok')"];
-    } else if (command === 'test') {
-      bin = 'node';
-      args = ['--test'];
-    } else if (command === 'build') {
-      bin = 'node';
-      args = ['-e', "console.log('build_probe:ok')"];
     }
 
     const { stdout, stderr } = await execFileAsync(bin, args, {
@@ -136,12 +156,30 @@ export async function runSingleJobCycle({
   fs.mkdirSync(jobWorkDir, { recursive: true });
 
   try {
-    const repoDir = repoResolver ? await repoResolver(job, jobWorkDir) : jobWorkDir;
-    const execResult = await executeAllowlistedCommand({
-      command: job.command,
-      workDir: repoDir,
-      timeoutSeconds: job.limits?.timeoutSeconds || 60,
-    });
+    let execResult;
+    const startedAt = new Date().toISOString();
+    try {
+      if (!repoResolver) throw new Error('Repository source is not configured.');
+      const resolved = await repoResolver(job, jobWorkDir);
+      if (!resolved?.directory || !/^[a-f0-9]{40,64}$/i.test(resolved.baseCommit || '')) {
+        throw new Error('Repository resolver did not return a directory and base commit.');
+      }
+      execResult = await executeAllowlistedCommand({
+        command: job.command, workDir: resolved.directory,
+        timeoutSeconds: job.limits?.timeoutSeconds || 60,
+      });
+      if (['test', 'lint', 'build'].includes(job.command)) {
+        const metadata = {
+          kind: job.command, command: `npm run ${job.command}`, baseCommit: resolved.baseCommit,
+          testedCommit: resolved.baseCommit,
+          startedAt, completedAt: new Date().toISOString(), exitCode: execResult.exitCode,
+          status: execResult.checkStatus || (execResult.status === 'succeeded' ? 'passed' : execResult.status),
+        };
+        execResult.output = `OPSPILOT_CHECK_V1 ${JSON.stringify(metadata)}\n${execResult.output.slice(0, 60_000)}`;
+      }
+    } catch (err) {
+      execResult = { exitCode: 1, status: 'failed', output: `Repository execution failed: ${err.message}` };
+    }
 
     const executedAt = new Date().toISOString();
     const outputHash = sha256Hex(execResult.output);
@@ -186,6 +224,26 @@ export async function runSingleJobCycle({
   }
 }
 
+// Optional operator-provisioned local repositories for reproducible demonstrations.
+// Each entry maps a repository name to a local Git directory and an optional ref.
+export function createLocalRepoResolver(sources) {
+  return async (job, workDir) => {
+    const source = sources?.[job.repoFullName];
+    if (!source?.path || !path.isAbsolute(source.path)) throw new Error('Repository source is not configured.');
+    const directory = path.join(workDir, 'repository');
+    const options = { timeout: 60_000, maxBuffer: 1024 * 1024 };
+    await execFileAsync('git', ['clone', '--no-hardlinks', '--no-checkout', '--', source.path, directory], options);
+    const ref = source.ref || 'HEAD';
+    if (!/^[A-Za-z0-9_./-]+$/.test(ref) || ref.startsWith('-') || ref.includes('..')) {
+      throw new Error('Invalid repository reference.');
+    }
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { ...options, cwd: directory });
+    const baseCommit = stdout.trim();
+    await execFileAsync('git', ['checkout', '--detach', baseCommit], { ...options, cwd: directory });
+    return { directory, baseCommit };
+  };
+}
+
 async function main() {
   const apiBaseUrl = process.env.SANDBOX_API_URL || 'http://api:4000';
   const workerId = process.env.SANDBOX_WORKER_ID || 'sbx-local-1';
@@ -193,6 +251,8 @@ async function main() {
   const completionKeyHex = process.env.SANDBOX_COMPLETION_KEY_HEX || '';
   const workRoot = process.env.SANDBOX_WORK_ROOT || '/tmp/work';
   const pollMs = Math.max(Number(process.env.SANDBOX_POLL_MS) || 5000, 1000);
+  const sources = JSON.parse(process.env.SANDBOX_LOCAL_REPOSITORIES || '{}');
+  const repoResolver = createLocalRepoResolver(sources);
 
   if (!workerToken || !completionKeyHex) {
     console.error('[sandbox-worker] Missing SANDBOX_WORKER_TOKEN or SANDBOX_COMPLETION_KEY_HEX; exiting cleanly (fail-closed).');
@@ -202,7 +262,7 @@ async function main() {
 
   while (true) {
     try {
-      await runSingleJobCycle({ apiBaseUrl, workerId, workerToken, completionKeyHex, workRoot });
+      await runSingleJobCycle({ apiBaseUrl, workerId, workerToken, completionKeyHex, workRoot, repoResolver });
     } catch (err) {
       console.error('[sandbox-worker] Cycle error:', err?.message || err);
     }

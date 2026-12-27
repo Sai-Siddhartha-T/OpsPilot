@@ -7,6 +7,7 @@ import { requireAuth, requirePermission, requireTenant } from '../middleware/aut
 import { SandboxJob } from '../models/sandboxJob.js';
 import { SandboxWorker } from '../models/sandboxWorker.js';
 import { writeAuditLog } from '../services/audit.js';
+import { recordVerificationForSession } from '../services/recordVerification.js';
 import {
   cancelSandboxJob,
   enqueueSandboxJob,
@@ -279,6 +280,8 @@ sandboxRouter.post('/worker/jobs/:id/complete', requireWorkerAuth, async (req, r
       { returnDocument: 'after' }
     ).lean();
     if (!updated) throw Errors.conflict('Sandbox job was already finalized or cancelled');
+
+    await recordVerificationForSession(updated, sanitized);
 
     await writeAuditLog({
       orgId: job.orgId,

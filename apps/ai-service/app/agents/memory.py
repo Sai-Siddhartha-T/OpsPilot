@@ -12,6 +12,7 @@ Features:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -103,9 +104,12 @@ def store_memory(
     provenance: str | None = None,
     ttl_days: int = 30,
     embedding: list[float] | None = None,
+    task_id: str | None = None,
+    confidence: float | None = None,
 ) -> dict[str, Any]:
     key = _scope_key(org_id, workspace_id)
     now = datetime.now(timezone.utc)
+    fingerprint = hashlib.sha256(" ".join(summary.lower().split()).encode("utf-8")).hexdigest()
     entry: dict[str, Any] = {
         "memoryId": f"mem_{uuid.uuid4().hex[:12]}",
         "orgId": org_id,
@@ -115,6 +119,9 @@ def store_memory(
         "summary": summary[:1000],
         "tags": tags or [],
         "provenance": provenance or f"agent:{agent}",
+        "taskId": task_id,
+        "confidence": max(0.0, min(1.0, confidence)) if confidence is not None else None,
+        "fingerprint": fingerprint,
         "createdAt": now.isoformat(),
         "expireAt": now + timedelta(days=max(1, ttl_days)),
     }
@@ -124,6 +131,9 @@ def store_memory(
     col = _get_mongo_collection()
     if col is not None:
         try:
+            existing = col.find_one({"orgId": org_id, "workspaceId": key[1], "fingerprint": fingerprint})
+            if existing:
+                return {k: v for k, v in existing.items() if k not in ("_id", "expireAt", "embedding")}
             col.insert_one(dict(entry))
             entry.pop("expireAt", None)
             entry.pop("embedding", None)
@@ -132,6 +142,9 @@ def store_memory(
             logger.warning("Failed to persist agent memory to MongoDB: %s", exc)
 
     bucket = _LOCAL_MEMORY.setdefault(key, [])
+    for existing in bucket:
+        if existing.get("fingerprint") == fingerprint:
+            return existing
     local_entry = {k: v for k, v in entry.items() if k not in ("expireAt", "embedding")}
     bucket.append(local_entry)
     if len(bucket) > 50:
@@ -210,11 +223,30 @@ def delete_memory(*, org_id: str, workspace_id: str | None, memory_id: str) -> b
     return len(_LOCAL_MEMORY[key]) < before
 
 
+async def _embed_memory_text(text: str) -> list[float] | None:
+    provider = settings.agent_memory_embedding_provider
+    if not provider or not text.strip():
+        return None
+    try:
+        from app.providers.factory import get_embedding_provider
+
+        vectors = await asyncio.wait_for(get_embedding_provider(provider).embed([text[:4000]]), timeout=20)
+        return vectors[0] if vectors and vectors[0] else None
+    except Exception as exc:
+        logger.warning("Agent memory embedding unavailable (%s); using recency", type(exc).__name__)
+        return None
+
+
 async def astore_memory(**kwargs: Any) -> dict[str, Any]:
+    if "embedding" not in kwargs:
+        kwargs["embedding"] = await _embed_memory_text(str(kwargs.get("summary") or ""))
     return await asyncio.to_thread(store_memory, **kwargs)
 
 
 async def aretrieve_memory(**kwargs: Any) -> list[dict[str, Any]]:
+    query = kwargs.pop("query", None)
+    if query and "query_embedding" not in kwargs:
+        kwargs["query_embedding"] = await _embed_memory_text(str(query))
     return await asyncio.to_thread(retrieve_memory, **kwargs)
 
 

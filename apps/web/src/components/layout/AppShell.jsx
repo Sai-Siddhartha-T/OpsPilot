@@ -71,6 +71,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/github', label: 'GitHub Intel', icon: GitBranch },
       { to: '/coder', label: 'Dev Workforce', icon: Code2 },
+      { to: '/engineering-evidence', label: 'Engineering Evidence', icon: BarChart3 },
       { to: '/workflows', label: 'Workflows', icon: Workflow },
       { to: '/releases', label: 'Releases', icon: Rocket },
     ],

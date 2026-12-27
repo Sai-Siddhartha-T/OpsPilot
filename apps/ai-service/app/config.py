@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     ai_service_token: SecretStr = SecretStr(_DEFAULT_DEV_TOKEN)
     default_llm_provider: ProviderName = "gemini"
     default_embedding_provider: ProviderName = "gemini"
+    agent_memory_embedding_provider: ProviderName | None = None
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"

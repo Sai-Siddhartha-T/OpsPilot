@@ -11,6 +11,20 @@ const toolStepSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const verificationRunSchema = new mongoose.Schema(
+  {
+    kind: { type: String, enum: ['test', 'lint', 'typecheck', 'build'], required: true },
+    command: { type: String, required: true },
+    status: { type: String, enum: ['passed', 'failed', 'timed_out', 'skipped'], required: true },
+    exitCode: { type: Number, default: null },
+    testedCommit: { type: String, default: null },
+    startedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+    artifactRef: { type: String, default: null },
+  },
+  { _id: false }
+);
+
 const codingSessionSchema = new mongoose.Schema(
   {
     orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
@@ -43,6 +57,23 @@ const codingSessionSchema = new mongoose.Schema(
     pullRequestUrl: { type: String, default: null },
     pullRequestNumber: { type: Number, default: null },
     commitSha: { type: String, default: null },
+    baseCommit: { type: String, default: null },
+    verificationRuns: { type: [verificationRunSchema], default: [] },
+    agentStages: {
+      type: [{
+        _id: false,
+        agent: { type: String, required: true },
+        status: { type: String, enum: ['completed', 'failed', 'incomplete'], required: true },
+        durationMs: { type: Number, default: null },
+      }],
+      default: [],
+    },
+    executionStartedAt: { type: Date, default: null },
+    executionCompletedAt: { type: Date, default: null },
+    repairAttempts: { type: Number, default: 0, min: 0 },
+    recoveredAfterFailure: { type: Boolean, default: null },
+    humanIntervention: { type: Boolean, default: null },
+    estimatedCostUsd: { type: Number, default: null, min: 0 },
     errorMessage: { type: String, default: null },
     provider: { type: String, default: null },
     model: { type: String, default: null },
