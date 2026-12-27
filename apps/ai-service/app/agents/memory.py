@@ -16,7 +16,8 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from app.config import settings
+from app.config import get_secret, settings
+from app.db import get_db, ping_mongo
 
 logger = logging.getLogger(__name__)
 
@@ -35,16 +36,17 @@ def _scope_key(org_id: str, workspace_id: str | None) -> tuple[str, str]:
 
 def _get_mongo_collection():
     global _COLLECTION_CACHE
-    if not settings.mongodb_uri:
+    if not get_secret(settings.mongodb_uri):
         return None
     if _COLLECTION_CACHE is not None:
         return _COLLECTION_CACHE
     try:
-        from pymongo import MongoClient
-
-        client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=2500)
-        client.admin.command("ping")
-        col = client[settings.mongodb_db_name]["agent_memory"]
+        if not ping_mongo(timeout_ms=2500):
+            return None
+        db = get_db(server_selection_timeout_ms=2500)
+        if db is None:
+            return None
+        col = db["agent_memory"]
         col.create_index([("orgId", 1), ("workspaceId", 1), ("createdAt", -1)])
         col.create_index("expireAt", expireAfterSeconds=0)
         _COLLECTION_CACHE = col

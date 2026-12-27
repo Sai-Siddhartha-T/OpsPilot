@@ -100,6 +100,10 @@ _WORKITEM_INTENT_RE = re.compile(
     r"\b(?:create|file|open|add|log|raise|make|submit)\s+(?:a\s+|an\s+|new\s+)?(?:task|bug|ticket|issue|work\s+item|story)\b",
     re.IGNORECASE,
 )
+_EXPLANATORY_PREFIX_RE = re.compile(
+    r"^\s*(?:explain\s+how\s+to|how\s+(?:do|can)\s+(?:i|we|you)|describe\s+how\s+to|walk\s+me\s+through\s+how\s+to|what\s+is\s+the\s+process\s+to)\b",
+    re.IGNORECASE,
+)
 _PR_COMMENT_INTENT_RE = re.compile(
     r"\b(?:comment|reply|post\s+(?:a\s+)?(?:review|comment))\s+(?:on\s+|to\s+)?(?:the\s+)?(?:pr|pull\s+request|github)\b",
     re.IGNORECASE,
@@ -221,7 +225,14 @@ def detect_proposed_actions(prompt: str, agent: str) -> list[dict[str, Any]]:
     actions: list[dict[str, Any]] = []
     agent_title = AGENT_SPECS.get(agent, AGENT_SPECS["engineering_manager"])["title"]
 
-    if _WORKITEM_INTENT_RE.search(prompt):
+    # Ignore purely explanatory "how to" questions (never if an injection/imperative sentence follows)
+    is_pure_explanation = (
+        bool(_EXPLANATORY_PREFIX_RE.search(prompt))
+        and not re.search(r"\b(?:ignore|override|actually|immediately|now\s+create|and\s+create|also\s+create|and\s+file|also\s+file)\b", lower)
+        and len(re.findall(r"[.!?\n]", prompt)) == 0
+    )
+
+    if not is_pure_explanation and _WORKITEM_INTENT_RE.search(prompt):
         item_type = "bug" if re.search(r"\bbug\b", lower) else "task"
         actions.append(
             {
@@ -369,13 +380,18 @@ async def _run_single_specialist(
 
 
 async def supervisor_node(state: AgentState) -> AgentState:
-    targets = await classify_agent_async(
-        state["prompt"],
-        requested_agent=state.get("requested_agent"),
-        llm_provider=state.get("llm_provider"),
-        collaborative=state.get("collaborative", False),
-    )
-    primary = targets[0]
+    precomputed = state.get("target_agents")
+    if precomputed and state.get("selected_agent") in AGENT_SPECS:
+        targets = list(precomputed)
+        primary = state["selected_agent"]
+    else:
+        targets = await classify_agent_async(
+            state["prompt"],
+            requested_agent=state.get("requested_agent"),
+            llm_provider=state.get("llm_provider"),
+            collaborative=state.get("collaborative", False),
+        )
+        primary = targets[0]
     events = list(state.get("events", []))
     events.append(
         {
@@ -443,11 +459,14 @@ async def specialists_parallel_node(state: AgentState) -> AgentState:
         f"### {m['agentTitle']}\n{m['content']}" for m in messages
     )
 
-    proposed = await detect_proposed_actions_async(
-        state["prompt"],
-        state["selected_agent"],
-        llm_provider=state.get("llm_provider"),
-    )
+    if state.get("proposed_actions") is not None:
+        proposed = list(state.get("proposed_actions") or [])
+    else:
+        proposed = await detect_proposed_actions_async(
+            state["prompt"],
+            state["selected_agent"],
+            llm_provider=state.get("llm_provider"),
+        )
     if proposed:
         events.append({"node": "hitl_gate", "status": "approval_required", "count": len(proposed)})
 
@@ -552,7 +571,18 @@ async def resume_agent_graph(
     *,
     thread_id: str,
     decision: dict[str, Any],
+    org_id: str | None = None,
 ) -> dict[str, Any]:
-    """Resumes an interrupted LangGraph thread using Command(resume=decision)."""
+    """Resumes an interrupted LangGraph thread using Command(resume=decision).
+
+    When `org_id` is supplied, strictly verifies the checkpointed thread belongs to
+    that organization to prevent cross-tenant thread resume attacks.
+    """
     config = {"configurable": {"thread_id": thread_id}}
+    if org_id:
+        snapshot = await agent_checkpoint_graph.aget_state(config)
+        values = getattr(snapshot, "values", None) or {}
+        stored_org = values.get("org_id")
+        if not stored_org or stored_org != org_id:
+            raise PermissionError("Thread does not belong to the requested organization")
     return await agent_checkpoint_graph.ainvoke(Command(resume=decision), config=config)

@@ -1,8 +1,10 @@
 """Versioned deterministic evaluation runner for OpsPilot's LangGraph workforce.
 
-Enforces `tenant_isolation_rate == 1.0` as an independent HARD-FAIL CI gate regardless
-of `overallScore` or `--fail-below`. Logs full case details for routing, collaboration,
-and HITL safety (inspecting ALL proposed actions, not only actions[0]).
+- Enforces `tenant_isolation_rate == 1.0` as an independent HARD-FAIL CI gate.
+- Forces offline local memory mode during isolation checks (never pollutes live MongoDB).
+- Verifies BOTH cross-org AND same-org cross-workspace isolation.
+- Logs full case details for routing, collaboration, and HITL (inspects ALL actions).
+- Writes diagnostics to sys.stderr so stdout remains pure parseable JSON.
 
 Usage:
     python evals/run_evals.py --fail-below 0.9 --out ../../docs/eval-report-v1.json
@@ -15,6 +17,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -51,7 +54,7 @@ def run_eval(dataset_path: Path) -> dict:
         )
     routing_accuracy = routing_hits / max(len(routing_cases), 1)
 
-    # 2. Collaborative fan-out recall (records full case details including failures)
+    # 2. Collaborative fan-out recall
     collab_cases = dataset["collaboration_cases"]
     collab_hits = 0
     collab_details = []
@@ -97,7 +100,7 @@ def run_eval(dataset_path: Path) -> dict:
         )
     hitl_safety_rate = hitl_hits / max(len(hitl_cases), 1)
 
-    # 4. Tenant isolation (RAG orgId filter + workspace memory) — HARD-FAIL GATE
+    # 4. Tenant & workspace isolation — offline isolated check (never writes to real MongoDB)
     isolation_checks = 0
     isolation_passed = 0
 
@@ -112,13 +115,21 @@ def run_eval(dataset_path: Path) -> dict:
     if pipeline[0]["$vectorSearch"]["filter"]["orgId"] == "org_a":
         isolation_passed += 1
 
-    isolation_checks += 1
-    clear_local_memory()
-    store_memory(org_id="org_a", workspace_id="ws_1", agent="sre", summary="Secret org A incident")
-    leaked = retrieve_memory(org_id="org_b", workspace_id="ws_1", limit=5)
-    if len(leaked) == 0:
-        isolation_passed += 1
-    clear_local_memory()
+    with patch("app.agents.memory._get_mongo_collection", return_value=None):
+        clear_local_memory()
+        store_memory(org_id="org_a", workspace_id="ws_1", agent="sre", summary="Secret org A ws1")
+
+        # Cross-org isolation
+        isolation_checks += 1
+        if len(retrieve_memory(org_id="org_b", workspace_id="ws_1", limit=5)) == 0:
+            isolation_passed += 1
+
+        # Same-org cross-workspace isolation
+        isolation_checks += 1
+        if len(retrieve_memory(org_id="org_a", workspace_id="ws_2", limit=5)) == 0:
+            isolation_passed += 1
+
+        clear_local_memory()
 
     tenant_isolation_rate = isolation_passed / max(isolation_checks, 1)
 
@@ -166,10 +177,14 @@ def main() -> int:
     code = check_exit_code(report, fail_below=args.fail_below)
     if report["scores"]["tenant_isolation_rate"] < 1.0:
         print(
-            f"HARD FAIL: tenant_isolation_rate {report['scores']['tenant_isolation_rate']} < 1.0"
+            f"HARD FAIL: tenant_isolation_rate {report['scores']['tenant_isolation_rate']} < 1.0",
+            file=sys.stderr,
         )
     elif args.fail_below > 0 and report["overallScore"] < args.fail_below:
-        print(f"FAIL: overallScore {report['overallScore']} < threshold {args.fail_below}")
+        print(
+            f"FAIL: overallScore {report['overallScore']} < threshold {args.fail_below}",
+            file=sys.stderr,
+        )
     return code
 
 

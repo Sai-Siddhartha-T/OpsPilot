@@ -1,9 +1,10 @@
-"""LangGraph multi-agent orchestration routes (with real LLM token streaming)."""
+"""LangGraph multi-agent orchestration routes (real token streaming + tenant-verified /resume)."""
 
 import asyncio
 import logging
 import time
 import uuid
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -43,7 +44,7 @@ class AgentResumeRequest(BaseModel):
     thread_id: str = Field(..., min_length=1)
     run_id: str | None = None
     message_id: str | None = None
-    decision: str = Field(..., min_length=1)  # approved | rejected
+    decision: Literal["approved", "rejected"]
     actor_id: str | None = None
     note: str | None = None
 
@@ -134,6 +135,10 @@ async def stream_agent(req: AgentRunRequest):
         )
 
         try:
+            precomputed_primary = None
+            precomputed_targets = None
+            precomputed_proposed = None
+
             # Fast single-agent path: true token-by-token LLM streaming without slicing completed text
             if not req.collaborative:
                 targets = await classify_agent_async(
@@ -147,8 +152,10 @@ async def stream_agent(req: AgentRunRequest):
                 proposed = await detect_proposed_actions_async(
                     req.prompt, primary, llm_provider=req.llm_provider
                 )
+                precomputed_primary = primary
+                precomputed_targets = targets
+                precomputed_proposed = proposed
 
-                # For HITL-gated requests, use checkpointed graph so interrupt() persists durably
                 if not proposed:
                     started = time.perf_counter()
                     mem_entries = await aretrieve_memory(
@@ -181,6 +188,7 @@ async def stream_agent(req: AgentRunRequest):
                     chunks: list[str] = []
                     provider_name = None
                     model_name = None
+                    degraded = False
                     try:
                         llm = get_llm_provider(req.llm_provider)
                         provider_name = llm.name
@@ -197,9 +205,10 @@ async def stream_agent(req: AgentRunRequest):
                                 )
                             )
                     except Exception as stream_err:
-                        logger.warning("Live token streaming failed (%s); falling back", stream_err)
+                        degraded = True
+                        logger.warning("Live token streaming failed (%s); emitting degraded status", stream_err)
                         chunks = [
-                            f"[{spec['title']}] LLM provider unavailable ({stream_err}). "
+                            f"[{spec['title']}] LLM provider unavailable. "
                             "Configure GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or Ollama for live responses."
                         ]
                         yield format_sse_frame(
@@ -214,14 +223,18 @@ async def stream_agent(req: AgentRunRequest):
 
                     full_text = "".join(chunks)
                     latency_ms = int((time.perf_counter() - started) * 1000)
-                    est_tokens = (len(full_prompt) + len(full_text)) // 4
-                    await astore_memory(
-                        org_id=req.org_id,
-                        workspace_id=req.workspace_id,
-                        agent=primary,
-                        summary=f"Q: {req.prompt[:120]} -> {full_text[:220]}",
-                        tags=targets,
-                    )
+                    est_tokens = 0 if degraded else (len(full_prompt) + len(full_text)) // 4
+                    status_label = "degraded" if degraded else "completed"
+
+                    # Never pollute workspace memory with error text from degraded runs
+                    if not degraded and full_text.strip():
+                        await astore_memory(
+                            org_id=req.org_id,
+                            workspace_id=req.workspace_id,
+                            agent=primary,
+                            summary=f"Q: {req.prompt[:120]} -> {full_text[:220]}",
+                            tags=targets,
+                        )
                     yield format_heartbeat()
                     yield format_sse_frame(
                         make_event(
@@ -237,24 +250,24 @@ async def stream_agent(req: AgentRunRequest):
                                     {
                                         "agent": primary,
                                         "agentTitle": spec["title"],
-                                        "status": "completed",
+                                        "status": status_label,
                                         "content": full_text,
-                                        "provider": provider_name,
-                                        "model": model_name,
+                                        "provider": None if degraded else provider_name,
+                                        "model": None if degraded else model_name,
                                         "latencyMs": latency_ms,
                                         "tokens": est_tokens,
-                                        "estimatedCostUsd": estimate_cost(provider_name, est_tokens),
+                                        "estimatedCostUsd": 0.0 if degraded else estimate_cost(provider_name, est_tokens),
                                     }
                                 ],
                                 "response": full_text,
-                                "provider": provider_name,
-                                "model": model_name,
+                                "provider": None if degraded else provider_name,
+                                "model": None if degraded else model_name,
                                 "totalLatencyMs": latency_ms,
                                 "totalTokens": est_tokens,
-                                "estimatedCostUsd": estimate_cost(provider_name, est_tokens),
+                                "estimatedCostUsd": 0.0 if degraded else estimate_cost(provider_name, est_tokens),
                                 "events": [
                                     {"node": "supervisor", "status": "routed", "selectedAgent": primary},
-                                    {"node": primary, "status": "completed", "latencyMs": latency_ms},
+                                    {"node": primary, "status": status_label, "latencyMs": latency_ms},
                                 ],
                                 "interrupted": False,
                             },
@@ -262,9 +275,9 @@ async def stream_agent(req: AgentRunRequest):
                     )
                     return
 
-            # Collaborative or HITL-checkpointed execution path
+            # Collaborative or HITL-checkpointed execution path (reuses precomputed routing/HITL)
             config = {"configurable": {"thread_id": thread_id}}
-            initial_input = {
+            initial_input: dict = {
                 "org_id": req.org_id,
                 "workspace_id": req.workspace_id,
                 "thread_id": thread_id,
@@ -277,6 +290,11 @@ async def stream_agent(req: AgentRunRequest):
                 "context": req.context,
                 "events": [],
             }
+            if precomputed_primary and precomputed_targets is not None:
+                initial_input["selected_agent"] = precomputed_primary
+                initial_input["target_agents"] = precomputed_targets
+            if precomputed_proposed is not None:
+                initial_input["proposed_actions"] = precomputed_proposed
 
             interrupted_payload = None
             last_state: dict = {}
@@ -349,7 +367,6 @@ async def stream_agent(req: AgentRunRequest):
                                 },
                             )
                         )
-                        # Emit directly only when single-agent (multi-agent emits unified output in synthesizer)
                         if len(update.get("agent_messages") or []) == 1:
                             full_text = update.get("response") or ""
                             if full_text:
@@ -434,13 +451,14 @@ async def stream_agent(req: AgentRunRequest):
                 )
             )
         except Exception as exc:
+            logger.error("Agent stream failed for run %s: %s", run_id, exc)
             yield format_sse_frame(
                 make_event(
                     "run.failed",
                     thread_id=thread_id,
                     run_id=run_id,
                     message_id=message_id,
-                    data={"message": str(exc)[:240]},
+                    data={"message": "Agent execution failed"},
                 )
             )
 
@@ -459,6 +477,7 @@ async def resume_agent(req: AgentResumeRequest) -> dict:
     try:
         final_state = await resume_agent_graph(
             thread_id=req.thread_id,
+            org_id=req.org_id,
             decision={
                 "status": req.decision,
                 "actorId": req.actor_id,
@@ -471,5 +490,8 @@ async def resume_agent(req: AgentResumeRequest) -> dict:
             "executionStatus": final_state.get("execution_status", req.decision),
             "events": final_state.get("events", []),
         }
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=409, detail=f"Unable to resume thread: {exc}") from exc
+        logger.warning("Unable to resume thread %s: %s", req.thread_id, exc)
+        raise HTTPException(status_code=409, detail="Unable to resume thread") from exc

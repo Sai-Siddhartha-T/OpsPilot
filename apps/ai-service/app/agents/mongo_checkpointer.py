@@ -29,7 +29,8 @@ from langgraph.checkpoint.base import (
     CheckpointTuple,
 )
 from langgraph.checkpoint.memory import MemorySaver
-from app.config import settings
+from app.config import get_secret, settings
+from app.db import get_db, ping_mongo
 
 logger = logging.getLogger(__name__)
 
@@ -277,15 +278,15 @@ class MongoCheckpointer(BaseCheckpointSaver):
 
 def build_checkpointer(*, force_memory: bool = False) -> BaseCheckpointSaver:
     """Returns a durable MongoDB checkpointer when MONGODB_URI is reachable, else MemorySaver."""
-    if force_memory or not settings.mongodb_uri:
+    if force_memory or not get_secret(settings.mongodb_uri):
         return MemorySaver()
     try:
-        from pymongo import MongoClient
-
-        client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=3000)
-        # Eager connectivity probe: pymongo connects lazily otherwise
-        client.admin.command("ping")
-        db = client[settings.mongodb_db_name]
+        if not ping_mongo(timeout_ms=3000):
+            logger.warning("MongoDB checkpointer ping failed; falling back to MemorySaver")
+            return MemorySaver()
+        db = get_db(server_selection_timeout_ms=3000)
+        if db is None:
+            return MemorySaver()
         return MongoCheckpointer(db["langgraph_checkpoints"])
     except Exception as exc:
         logger.warning(

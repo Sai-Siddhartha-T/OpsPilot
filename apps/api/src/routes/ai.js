@@ -790,7 +790,7 @@ aiRouter.post('/actions/:actionId/approve', async (req, res, next) => {
       void notifyLangGraphResume({
         orgId: req.tenant.orgId,
         threadId: action.threadId,
-        decision: nextStatus,
+        decision: 'approved',
         actorId: req.auth.userId,
         note: req.body?.note || null,
       });

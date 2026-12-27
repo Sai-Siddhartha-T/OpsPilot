@@ -23,9 +23,9 @@ from evals.run_live_evals import estimate_split_cost
 
 def test_verify_internal_token_constant_time():
     # Valid token passes
-    from app.config import settings
+    from app.config import get_secret, settings
 
-    verify_internal_token(settings.ai_service_token)
+    verify_internal_token(get_secret(settings.ai_service_token))
     with pytest.raises(HTTPException) as exc:
         verify_internal_token("wrong-token")
     assert exc.value.status_code == 401
@@ -34,15 +34,13 @@ def test_verify_internal_token_constant_time():
 
 
 def test_build_checkpointer_ping_failure_falls_back():
-    mock_client = MagicMock()
-    mock_client.admin.command.side_effect = RuntimeError("db unreachable")
     with patch("app.agents.mongo_checkpointer.settings") as mock_settings:
         mock_settings.mongodb_uri = "mongodb://unreachable:27017"
         mock_settings.mongodb_db_name = "opspilot"
-        with patch("pymongo.MongoClient", return_value=mock_client):
+        with patch("app.agents.mongo_checkpointer.ping_mongo", return_value=False) as mock_ping:
             cp = build_checkpointer()
             assert isinstance(cp, MemorySaver)
-            mock_client.admin.command.assert_called_once_with("ping")
+            mock_ping.assert_called_once()
 
 
 def test_checkpointer_bson_binary_and_legacy_base64_decode():

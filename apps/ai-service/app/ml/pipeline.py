@@ -181,11 +181,11 @@ def analyze_defect_patterns(work_items: list[dict[str, Any]]) -> dict[str, Any]:
 
 def predict_release_risk(signals: dict[str, Any]) -> dict[str, Any]:
     """Deterministic statistical scoring strictly from observed counts (no LLM fabrication)."""
-    open_crit_bugs = int(signals.get("openCriticalBugs", 0))
-    open_incidents = int(signals.get("openIncidents", 0))
-    open_high_sec = int(signals.get("openHighSecurityFindings", 0))
-    stale_prs = int(signals.get("openPullRequests", 0))
-    total_observations = int(signals.get("totalRecords", 0))
+    open_crit_bugs = int(signals.get("openCriticalBugs") or 0)
+    open_incidents = int(signals.get("openIncidents") or 0)
+    open_high_sec = int(signals.get("openHighSecurityFindings") or 0)
+    open_pull_requests = int(signals.get("openPullRequests") or 0)
+    total_observations = int(signals.get("totalRecords") or 0)
 
     if total_observations == 0:
         return {
@@ -195,7 +195,12 @@ def predict_release_risk(signals: dict[str, Any]) -> dict[str, Any]:
             "riskLevel": "unknown",
         }
 
-    raw = open_crit_bugs * 25 + open_incidents * 30 + open_high_sec * 25 + min(stale_prs, 10) * 2
+    raw = (
+        open_crit_bugs * 25
+        + open_incidents * 30
+        + open_high_sec * 25
+        + min(open_pull_requests, 10) * 2
+    )
     score = min(100, max(0, raw))
     level = "high" if score >= 60 else "medium" if score >= 25 else "low"
 
@@ -208,7 +213,7 @@ def predict_release_risk(signals: dict[str, Any]) -> dict[str, Any]:
             "openCriticalBugs": open_crit_bugs,
             "openIncidents": open_incidents,
             "openHighSecurityFindings": open_high_sec,
-            "openPullRequests": stale_prs,
+            "openPullRequests": open_pull_requests,
         },
     }
 

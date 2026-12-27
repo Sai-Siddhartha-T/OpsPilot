@@ -1,14 +1,32 @@
-"""Gemini Live ephemeral voice token provisioning route."""
+"""Gemini Live ephemeral voice token provisioning route (non-blocking, pooled client, safe errors)."""
 
+import asyncio
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from app.config import settings
+from app.config import get_secret, settings
 from app.deps import verify_internal_token
 from app.prompts.voice import SERVER_VOICE_SYSTEM_INSTRUCTION, VOICE_FUNCTION_DECLARATIONS
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/voice", tags=["voice"])
+
+_VOICE_CLIENT_CACHE: dict[str, object] = {}
+
+
+def _get_voice_client(api_key: str):
+    client = _VOICE_CLIENT_CACHE.get(api_key)
+    if client is None:
+        from google import genai
+
+        client = genai.Client(
+            api_key=api_key,
+            http_options={"api_version": "v1beta"},
+        )
+        _VOICE_CLIENT_CACHE[api_key] = client
+    return client
 
 
 class VoiceTokenRequest(BaseModel):
@@ -20,8 +38,9 @@ class VoiceTokenRequest(BaseModel):
 @router.post("/token", dependencies=[Depends(verify_internal_token)])
 async def create_voice_token(req: VoiceTokenRequest) -> dict:
     """Issues a short-lived constrained ephemeral Gemini Live token via google-genai auth_tokens (v1beta)."""
+    api_key = get_secret(settings.gemini_api_key)
     raw_model = (settings.gemini_live_model or "").strip()
-    if not settings.gemini_api_key:
+    if not api_key:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY is not configured")
     if not raw_model:
         raise HTTPException(
@@ -35,14 +54,18 @@ async def create_voice_token(req: VoiceTokenRequest) -> dict:
     new_session_expires_at = (now + timedelta(seconds=60)).isoformat()
     expires_at = (now + timedelta(minutes=10)).isoformat()
 
-    try:
-        from google import genai
+    logger.info(
+        "Minting Gemini Live ephemeral token session_id=%s org_id=%s workspace_id=%s user_id=%s",
+        session_id,
+        req.org_id,
+        req.workspace_id,
+        req.user_id,
+    )
 
-        client = genai.Client(
-            api_key=settings.gemini_api_key,
-            http_options={"api_version": "v1beta"},
-        )
-        tok = client.auth_tokens.create(
+    try:
+        client = _get_voice_client(api_key)
+        tok = await asyncio.to_thread(
+            client.auth_tokens.create,
             config={
                 "uses": 1,
                 "new_session_expire_time": new_session_expires_at,
@@ -55,7 +78,7 @@ async def create_voice_token(req: VoiceTokenRequest) -> dict:
                         "tools": [{"function_declarations": VOICE_FUNCTION_DECLARATIONS}],
                     },
                 },
-            }
+            },
         )
         token_name = getattr(tok, "name", None) or str(tok)
         return {
@@ -76,7 +99,8 @@ async def create_voice_token(req: VoiceTokenRequest) -> dict:
             },
         }
     except Exception as exc:
+        logger.error("Failed to issue Gemini Live token for session %s: %s", session_id, exc)
         raise HTTPException(
             status_code=502,
-            detail=f"Failed to issue Gemini Live ephemeral token: {str(exc)[:180]}",
+            detail="Failed to issue Gemini Live ephemeral token",
         ) from exc

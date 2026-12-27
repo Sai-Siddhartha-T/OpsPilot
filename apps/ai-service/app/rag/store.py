@@ -1,21 +1,31 @@
+"""Tenant-isolated Company Brain RAG storage backed by the shared MongoDB client pool."""
+
+from __future__ import annotations
+
+import logging
 from datetime import datetime, timezone
 from typing import Any
-from pymongo import MongoClient
-from app.config import settings
+from app.db import get_db
+
+logger = logging.getLogger(__name__)
 
 VECTOR_INDEX_NAME = "vector_index"
-
-_client: MongoClient | None = None
+_index_ensured = False
 
 
 def get_chunks_collection():
-    global _client
-    if not settings.mongodb_uri:
+    global _index_ensured
+    db = get_db(server_selection_timeout_ms=8000)
+    if db is None:
         raise RuntimeError("MONGODB_URI is not configured")
-    if _client is None:
-        _client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=8000)
-    db = _client[settings.mongodb_db_name]
-    return db["knowledge_chunks"]
+    col = db["knowledge_chunks"]
+    if not _index_ensured:
+        try:
+            col.create_index([("orgId", 1), ("docId", 1)])
+            _index_ensured = True
+        except Exception as exc:
+            logger.warning("Failed to ensure knowledge_chunks compound index: %s", exc)
+    return col
 
 
 def build_vector_search_pipeline(
@@ -74,9 +84,11 @@ def build_chunk_documents(
     workspace_id: str | None = None,
     source_url: str | None = None,
 ) -> list[dict[str, Any]]:
+    if not org_id:
+        raise ValueError("org_id is required to build tenant-isolated chunk documents")
     now = datetime.now(timezone.utc)
     docs: list[dict[str, Any]] = []
-    for idx, (content, vector) in enumerate(zip(chunks, embeddings)):
+    for idx, (content, vector) in enumerate(zip(chunks, embeddings, strict=True)):
         docs.append(
             {
                 "orgId": org_id,

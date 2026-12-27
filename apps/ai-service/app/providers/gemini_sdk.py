@@ -19,6 +19,17 @@ except ImportError:
 T = TypeVar("T")
 
 
+def _extract_usage(response: Any) -> dict[str, Any]:
+    usage_meta = getattr(response, "usage_metadata", None)
+    if usage_meta is None:
+        return {}
+    return {
+        "promptTokenCount": getattr(usage_meta, "prompt_token_count", None),
+        "candidatesTokenCount": getattr(usage_meta, "candidates_token_count", None),
+        "totalTokenCount": getattr(usage_meta, "total_token_count", None),
+    }
+
+
 def _is_transient_error(exc: Exception) -> bool:
     if isinstance(exc, (TimeoutError, asyncio.TimeoutError, ConnectionError)):
         return True
@@ -144,11 +155,12 @@ class GeminiSDKClient:
             )
         )
         raw_text = response.text or "{}"
-        parsed = response_schema.model_validate(json.loads(raw_text))
+        parsed = response_schema.model_validate_json(raw_text)
         return {
             "data": parsed.model_dump(),
             "provider": "gemini",
             "model": selected,
+            "usage": _extract_usage(response),
             "sdk": "google-genai",
         }
 
@@ -197,6 +209,7 @@ class GeminiSDKClient:
             "toolCalls": tool_calls,
             "provider": "gemini",
             "model": selected,
+            "usage": _extract_usage(response),
             "sdk": "google-genai",
         }
 
@@ -206,21 +219,26 @@ class GeminiSDKClient:
         model: str | None = None,
         output_dimensionality: int = 768,
     ) -> list[list[float]]:
-        """Batched embedding call preserving exact input order and cardinality."""
+        """Batched embedding call chunked to <=100 items per Gemini API request."""
         if not texts:
             return []
         selected = model or self.default_embed_model
-        res = await _with_retries(
-            lambda: self._client.aio.models.embed_content(
-                model=selected,
-                contents=texts,
-                config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
+        all_vectors: list[list[float]] = []
+        batch_size = 100
+        for offset in range(0, len(texts), batch_size):
+            batch = texts[offset : offset + batch_size]
+            res = await _with_retries(
+                lambda b=batch: self._client.aio.models.embed_content(
+                    model=selected,
+                    contents=b,
+                    config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
+                )
             )
-        )
-        embeddings = getattr(res, "embeddings", None) or []
-        vectors = [list(e.values) for e in embeddings if getattr(e, "values", None)]
-        if len(vectors) != len(texts):
-            raise ValueError(
-                f"Embedding count mismatch: expected {len(texts)}, got {len(vectors)}"
-            )
-        return vectors
+            embeddings = getattr(res, "embeddings", None) or []
+            batch_vectors = [list(e.values) for e in embeddings if getattr(e, "values", None)]
+            if len(batch_vectors) != len(batch):
+                raise ValueError(
+                    f"Embedding count mismatch in batch: expected {len(batch)}, got {len(batch_vectors)}"
+                )
+            all_vectors.extend(batch_vectors)
+        return all_vectors

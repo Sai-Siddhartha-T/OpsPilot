@@ -1,7 +1,8 @@
-"""Company Brain RAG ingestion & Atlas Vector Search routes (non-blocking MongoDB I/O)."""
+"""Company Brain RAG ingestion & Atlas Vector Search routes (non-blocking, safe regex, atomic re-ingest)."""
 
 import asyncio
 import logging
+import re
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from app.deps import verify_internal_token
@@ -21,7 +22,7 @@ class IngestRequest(BaseModel):
     org_id: str = Field(..., min_length=1)
     doc_id: str = Field(..., min_length=1)
     title: str = Field(..., min_length=1, max_length=250)
-    content: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1, max_length=500_000)
     source_type: str = Field(default="doc")
     workspace_id: str | None = None
     source_url: str | None = None
@@ -30,7 +31,7 @@ class IngestRequest(BaseModel):
 
 class SearchRequest(BaseModel):
     org_id: str = Field(..., min_length=1)
-    query: str = Field(..., min_length=1)
+    query: str = Field(..., min_length=1, max_length=500)
     limit: int = Field(default=6, ge=1, le=20)
     workspace_id: str | None = None
     source_type: str | None = None
@@ -40,9 +41,17 @@ class SearchRequest(BaseModel):
 
 
 def _store_chunks_sync(org_id: str, doc_id: str, docs: list[dict]) -> None:
+    """Atomic re-ingestion: insert new generation first, then delete previous chunks on success."""
     col = get_chunks_collection()
-    col.delete_many({"orgId": org_id, "docId": doc_id})
+    if not docs:
+        return
+    # Snapshot previous IDs so a failed insert never wipes existing knowledge
+    existing_ids = [
+        d["_id"] for d in col.find({"orgId": org_id, "docId": doc_id}, {"_id": 1})
+    ]
     col.insert_many(docs)
+    if existing_ids:
+        col.delete_many({"_id": {"$in": existing_ids}, "orgId": org_id, "docId": doc_id})
 
 
 def _vector_search_sync(pipeline: list[dict]) -> list[dict]:
@@ -52,11 +61,12 @@ def _vector_search_sync(pipeline: list[dict]) -> list[dict]:
 
 def _keyword_search_sync(req: SearchRequest) -> list[dict]:
     col = get_chunks_collection()
+    escaped_query = re.escape(req.query)
     query_filter: dict = {
         "orgId": req.org_id,
         "$or": [
-            {"content": {"$regex": req.query, "$options": "i"}},
-            {"title": {"$regex": req.query, "$options": "i"}},
+            {"content": {"$regex": escaped_query, "$options": "i"}},
+            {"title": {"$regex": escaped_query, "$options": "i"}},
         ],
     }
     if req.workspace_id:
@@ -89,7 +99,8 @@ async def ingest_document(req: IngestRequest) -> dict:
         embedder = get_embedding_provider(req.embedding_provider)
         embeddings = await embedder.embed(chunks)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Embedding failed: {exc}") from exc
+        logger.warning("Embedding provider failed during ingest: %s", exc)
+        raise HTTPException(status_code=502, detail="Embedding service failed") from exc
 
     docs = build_chunk_documents(
         org_id=req.org_id,
@@ -105,7 +116,8 @@ async def ingest_document(req: IngestRequest) -> dict:
     try:
         await asyncio.to_thread(_store_chunks_sync, req.org_id, req.doc_id, docs)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to store chunks: {exc}") from exc
+        logger.error("Failed to store chunks for doc %s: %s", req.doc_id, exc)
+        raise HTTPException(status_code=500, detail="Failed to store document chunks") from exc
 
     return {
         "ok": True,
@@ -134,7 +146,11 @@ async def search_brain(req: SearchRequest) -> dict:
     except Exception as exc:
         logger.warning("Atlas vector search unavailable (%s); falling back to keyword search", exc)
         mode = "keyword-fallback"
-        results = await asyncio.to_thread(_keyword_search_sync, req)
+        try:
+            results = await asyncio.to_thread(_keyword_search_sync, req)
+        except Exception as db_exc:
+            logger.error("Company Brain database unavailable during keyword search: %s", db_exc)
+            raise HTTPException(status_code=503, detail="Knowledge store unavailable") from db_exc
 
     answer = None
     provider_used = None

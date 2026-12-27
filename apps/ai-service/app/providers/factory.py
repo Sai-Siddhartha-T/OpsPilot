@@ -6,10 +6,11 @@ import random
 from typing import Any, AsyncIterator
 import httpx
 from pydantic import BaseModel
-from app.config import settings
+from app.config import get_secret, settings
 from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE, GeminiSDKClient
 
 _SHARED_HTTP_CLIENT: httpx.AsyncClient | None = None
+_GEMINI_PROVIDER_CACHE: dict[str, "GeminiProvider"] = {}
 
 _DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 
@@ -42,6 +43,71 @@ def _get_http_client() -> httpx.AsyncClient:
             limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
         )
     return _SHARED_HTTP_CLIENT
+
+
+async def _stream_with_startup_retry(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    json_body: dict[str, Any] | None = None,
+    timeout: float | httpx.Timeout | None = None,
+    max_attempts: int = 3,
+):
+    """Opens an HTTP stream with exponential backoff + jitter for pre-token 429/5xx/connect errors."""
+    client = _get_http_client()
+    for attempt in range(1, max_attempts + 1):
+        req = client.build_request("POST", url, headers=headers, json=json_body, timeout=timeout)
+        try:
+            res = await client.send(req, stream=True)
+            if res.status_code == 429 or res.status_code >= 500:
+                await res.aclose()
+                if attempt >= max_attempts:
+                    res.raise_for_status()
+                delay = 0.5 * (2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+                await asyncio.sleep(delay)
+                continue
+            res.raise_for_status()
+            return res
+        except (httpx.TimeoutException, httpx.ConnectError, httpx.ReadError, TimeoutError, ConnectionError):
+            if attempt >= max_attempts:
+                raise
+            delay = 0.5 * (2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+            await asyncio.sleep(delay)
+    raise RuntimeError("Failed to open streaming HTTP connection")
+
+
+async def _parse_structured_via_generate(
+    provider: "LLMProvider",
+    prompt: str,
+    response_schema: type[BaseModel],
+    system: str | None = None,
+    model: str | None = None,
+    temperature: float = 0.1,
+) -> dict[str, Any]:
+    """Portable generate_structured() fallback for OpenAI, Anthropic, and Ollama."""
+    schema_json = json.dumps(response_schema.model_json_schema())
+    sys_prompt = (
+        (f"{system}\n\n" if system else "")
+        + "Respond ONLY with valid JSON matching this JSON Schema (no markdown fences):\n"
+        + schema_json
+    )
+    res = await provider.generate(
+        prompt=prompt,
+        system=sys_prompt,
+        model=model,
+        temperature=temperature,
+    )
+    raw = (res.text or "{}").strip()
+    if raw.startswith("```"):
+        lines = raw.splitlines()
+        raw = "\n".join(ln for ln in lines if not ln.strip().startswith("```")).strip()
+    parsed = response_schema.model_validate_json(raw)
+    return {
+        "data": parsed.model_dump(),
+        "provider": res.provider,
+        "model": res.model,
+        "usage": res.usage or {},
+    }
 
 
 def _is_transient_http(exc: Exception) -> bool:
@@ -100,6 +166,24 @@ class LLMProvider(ABC):
         temperature: float = 0.2,
     ) -> LLMResponse:
         raise NotImplementedError
+
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        """Default structured JSON generator (overridden by Gemini SDK)."""
+        return await _parse_structured_via_generate(
+            self,
+            prompt=prompt,
+            response_schema=response_schema,
+            system=system,
+            model=model,
+            temperature=temperature,
+        )
 
     async def stream(
         self,
@@ -186,6 +270,24 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
             usage=data.get("usageMetadata") or {},
         )
 
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        """Default structured JSON generator (overridden by Gemini SDK)."""
+        return await _parse_structured_via_generate(
+            self,
+            prompt=prompt,
+            response_schema=response_schema,
+            system=system,
+            model=model,
+            temperature=temperature,
+        )
+
     async def stream(
         self,
         prompt: str,
@@ -215,14 +317,12 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
 
-        client = _get_http_client()
-        async with client.stream(
-            "POST",
+        res = await _stream_with_startup_retry(
             url,
             headers={"x-goog-api-key": self.api_key},
-            json=body,
-        ) as res:
-            res.raise_for_status()
+            json_body=body,
+        )
+        try:
             async for line in res.aiter_lines():
                 if not line.startswith("data:"):
                     continue
@@ -236,6 +336,8 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
                     chunk_text = "".join(p.get("text", "") for p in parts)
                     if chunk_text:
                         yield chunk_text
+        finally:
+            await res.aclose()
 
     async def generate_structured(
         self,
@@ -253,7 +355,14 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
                 model=model,
                 temperature=temperature,
             )
-        raise RuntimeError("Structured outputs require the google-genai SDK")
+        return await _parse_structured_via_generate(
+            self,
+            prompt=prompt,
+            response_schema=response_schema,
+            system=system,
+            model=model,
+            temperature=temperature,
+        )
 
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
         if not texts:
@@ -319,6 +428,24 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
             usage=data.get("usage") or {},
         )
 
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        """Default structured JSON generator (overridden by Gemini SDK)."""
+        return await _parse_structured_via_generate(
+            self,
+            prompt=prompt,
+            response_schema=response_schema,
+            system=system,
+            model=model,
+            temperature=temperature,
+        )
+
     async def stream(
         self,
         prompt: str,
@@ -332,19 +459,17 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        client = _get_http_client()
-        async with client.stream(
-            "POST",
+        res = await _stream_with_startup_retry(
             "https://api.openai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
+            json_body={
                 "model": selected,
                 "messages": messages,
                 "temperature": temperature,
                 "stream": True,
             },
-        ) as res:
-            res.raise_for_status()
+        )
+        try:
             async for line in res.aiter_lines():
                 if not line.startswith("data:"):
                     continue
@@ -357,6 +482,8 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
                     delta = choices[0].get("delta", {}).get("content")
                     if delta:
                         yield delta
+        finally:
+            await res.aclose()
 
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
         if not texts:
@@ -419,6 +546,24 @@ class AnthropicProvider(LLMProvider):
             usage=data.get("usage") or {},
         )
 
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        """Default structured JSON generator (overridden by Gemini SDK)."""
+        return await _parse_structured_via_generate(
+            self,
+            prompt=prompt,
+            response_schema=response_schema,
+            system=system,
+            model=model,
+            temperature=temperature,
+        )
+
     async def stream(
         self,
         prompt: str,
@@ -437,17 +582,15 @@ class AnthropicProvider(LLMProvider):
         if system:
             body["system"] = system
 
-        client = _get_http_client()
-        async with client.stream(
-            "POST",
+        res = await _stream_with_startup_retry(
             "https://api.anthropic.com/v1/messages",
             headers={
                 "x-api-key": self.api_key,
                 "anthropic-version": "2023-06-01",
             },
-            json=body,
-        ) as res:
-            res.raise_for_status()
+            json_body=body,
+        )
+        try:
             async for line in res.aiter_lines():
                 if not line.startswith("data:"):
                     continue
@@ -459,6 +602,8 @@ class AnthropicProvider(LLMProvider):
                     delta_text = data.get("delta", {}).get("text")
                     if delta_text:
                         yield delta_text
+        finally:
+            await res.aclose()
 
 
 class OllamaProvider(LLMProvider, EmbeddingProvider):
@@ -499,6 +644,24 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
             usage={},
         )
 
+    async def generate_structured(
+        self,
+        prompt: str,
+        response_schema: type[BaseModel],
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> dict[str, Any]:
+        """Default structured JSON generator (overridden by Gemini SDK)."""
+        return await _parse_structured_via_generate(
+            self,
+            prompt=prompt,
+            response_schema=response_schema,
+            system=system,
+            model=model,
+            temperature=temperature,
+        )
+
     async def stream(
         self,
         prompt: str,
@@ -516,14 +679,12 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
         if system:
             body["system"] = system
 
-        client = _get_http_client()
-        async with client.stream(
-            "POST",
+        res = await _stream_with_startup_retry(
             f"{self.base_url}/api/generate",
-            json=body,
+            json_body=body,
             timeout=120.0,
-        ) as res:
-            res.raise_for_status()
+        )
+        try:
             async for line in res.aiter_lines():
                 if not line.strip():
                     continue
@@ -533,6 +694,8 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
                     yield token
                 if data.get("done"):
                     break
+        finally:
+            await res.aclose()
 
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
         if not texts:
@@ -569,21 +732,35 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
         return vectors
 
 
+def _get_cached_gemini(api_key: str) -> GeminiProvider:
+    cached = _GEMINI_PROVIDER_CACHE.get(api_key)
+    if cached is not None:
+        return cached
+    provider = GeminiProvider(api_key)
+    _GEMINI_PROVIDER_CACHE[api_key] = provider
+    return provider
+
+
 def get_llm_provider(name: str | None = None) -> LLMProvider:
     target = (name or settings.default_llm_provider).lower()
     if target == "gemini":
-        if not settings.gemini_api_key:
+        key = get_secret(settings.gemini_api_key)
+        if not key:
             raise ValueError("GEMINI_API_KEY is not configured")
-        return GeminiProvider(settings.gemini_api_key)
+        return _get_cached_gemini(key)
     if target == "openai":
-        if not settings.openai_api_key:
+        key = get_secret(settings.openai_api_key)
+        if not key:
             raise ValueError("OPENAI_API_KEY is not configured")
-        return OpenAIProvider(settings.openai_api_key)
+        return OpenAIProvider(key)
     if target == "anthropic":
-        if not settings.anthropic_api_key:
+        key = get_secret(settings.anthropic_api_key)
+        if not key:
             raise ValueError("ANTHROPIC_API_KEY is not configured")
-        return AnthropicProvider(settings.anthropic_api_key)
+        return AnthropicProvider(key)
     if target == "ollama":
+        if not settings.ollama_base_url:
+            raise ValueError("OLLAMA_BASE_URL is not configured")
         return OllamaProvider(settings.ollama_base_url)
     raise ValueError(f"Unsupported LLM provider: {target}")
 
@@ -591,13 +768,17 @@ def get_llm_provider(name: str | None = None) -> LLMProvider:
 def get_embedding_provider(name: str | None = None) -> EmbeddingProvider:
     target = (name or settings.default_embedding_provider).lower()
     if target == "gemini":
-        if not settings.gemini_api_key:
+        key = get_secret(settings.gemini_api_key)
+        if not key:
             raise ValueError("GEMINI_API_KEY is not configured")
-        return GeminiProvider(settings.gemini_api_key)
+        return _get_cached_gemini(key)
     if target == "openai":
-        if not settings.openai_api_key:
+        key = get_secret(settings.openai_api_key)
+        if not key:
             raise ValueError("OPENAI_API_KEY is not configured")
-        return OpenAIProvider(settings.openai_api_key)
+        return OpenAIProvider(key)
     if target == "ollama":
+        if not settings.ollama_base_url:
+            raise ValueError("OLLAMA_BASE_URL is not configured")
         return OllamaProvider(settings.ollama_base_url)
     raise ValueError(f"Unsupported embedding provider: {target}")
