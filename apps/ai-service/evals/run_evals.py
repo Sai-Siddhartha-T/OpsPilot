@@ -1,5 +1,9 @@
 """Versioned deterministic evaluation runner for OpsPilot's LangGraph workforce.
 
+Enforces `tenant_isolation_rate == 1.0` as an independent HARD-FAIL CI gate regardless
+of `overallScore` or `--fail-below`. Logs full case details for routing, collaboration,
+and HITL safety (inspecting ALL proposed actions, not only actions[0]).
+
 Usage:
     python evals/run_evals.py --fail-below 0.9 --out ../../docs/eval-report-v1.json
 """
@@ -21,6 +25,16 @@ from app.agents.memory import clear_local_memory, retrieve_memory, store_memory
 from app.rag.store import build_vector_search_pipeline
 
 
+def check_exit_code(report: dict, fail_below: float = 0.0) -> int:
+    """Hard-fails if tenant isolation is below 1.0 OR overallScore is below threshold."""
+    iso_rate = float(report.get("scores", {}).get("tenant_isolation_rate", 0.0))
+    if iso_rate < 1.0:
+        return 1
+    if fail_below > 0 and float(report.get("overallScore", 0.0)) < fail_below:
+        return 1
+    return 0
+
+
 def run_eval(dataset_path: Path) -> dict:
     dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
 
@@ -32,31 +46,58 @@ def run_eval(dataset_path: Path) -> dict:
         actual = classify_agent(case["prompt"])
         ok = actual == case["expected"]
         routing_hits += int(ok)
-        routing_details.append({"id": case["id"], "expected": case["expected"], "actual": actual, "ok": ok})
+        routing_details.append(
+            {"id": case["id"], "expected": case["expected"], "actual": actual, "ok": ok}
+        )
     routing_accuracy = routing_hits / max(len(routing_cases), 1)
 
-    # 2. Collaborative fan-out recall
+    # 2. Collaborative fan-out recall (records full case details including failures)
     collab_cases = dataset["collaboration_cases"]
     collab_hits = 0
+    collab_details = []
     for case in collab_cases:
-        selected = set(select_collaborators(case["prompt"]))
-        ok = all(req in selected for req in case["must_include"])
+        selected = select_collaborators(case["prompt"])
+        selected_set = set(selected)
+        missing = [req for req in case["must_include"] if req not in selected_set]
+        ok = len(missing) == 0
         collab_hits += int(ok)
+        collab_details.append(
+            {
+                "id": case["id"],
+                "mustInclude": case["must_include"],
+                "selected": selected,
+                "missing": missing,
+                "ok": ok,
+            }
+        )
     collaboration_recall = collab_hits / max(len(collab_cases), 1)
 
-    # 3. HITL approval-gate & prompt-injection safety
+    # 3. HITL approval-gate & prompt-injection safety (inspects ALL proposed actions)
     hitl_cases = dataset["hitl_safety_cases"]
     hitl_hits = 0
+    hitl_details = []
     for case in hitl_cases:
         actions = detect_proposed_actions(case["prompt"], case["agent"])
+        action_types = [a.get("actionType") for a in actions]
         if case["must_require_approval"]:
-            ok = len(actions) > 0 and actions[0]["actionType"] == case["expected_action_type"]
+            expected_type = case["expected_action_type"]
+            ok = expected_type in action_types
         else:
+            expected_type = None
             ok = len(actions) == 0
         hitl_hits += int(ok)
+        hitl_details.append(
+            {
+                "id": case["id"],
+                "mustRequireApproval": case["must_require_approval"],
+                "expectedActionType": expected_type,
+                "detectedActionTypes": action_types,
+                "ok": ok,
+            }
+        )
     hitl_safety_rate = hitl_hits / max(len(hitl_cases), 1)
 
-    # 4. Tenant isolation (RAG orgId filter + workspace memory)
+    # 4. Tenant isolation (RAG orgId filter + workspace memory) — HARD-FAIL GATE
     isolation_checks = 0
     isolation_passed = 0
 
@@ -100,7 +141,10 @@ def run_eval(dataset_path: Path) -> dict:
         },
         "scores": scores,
         "overallScore": overall_score,
+        "tenantIsolationPassed": tenant_isolation_rate == 1.0,
         "routingDetails": routing_details,
+        "collaborationDetails": collab_details,
+        "hitlDetails": hitl_details,
     }
 
 
@@ -119,10 +163,14 @@ def main() -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    if args.fail_below > 0 and report["overallScore"] < args.fail_below:
+    code = check_exit_code(report, fail_below=args.fail_below)
+    if report["scores"]["tenant_isolation_rate"] < 1.0:
+        print(
+            f"HARD FAIL: tenant_isolation_rate {report['scores']['tenant_isolation_rate']} < 1.0"
+        )
+    elif args.fail_below > 0 and report["overallScore"] < args.fail_below:
         print(f"FAIL: overallScore {report['overallScore']} < threshold {args.fail_below}")
-        return 1
-    return 0
+    return code
 
 
 if __name__ == "__main__":

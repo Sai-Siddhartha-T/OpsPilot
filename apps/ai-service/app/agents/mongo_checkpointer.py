@@ -1,16 +1,25 @@
 """Durable LangGraph checkpointer backed by MongoDB (with MemorySaver fallback).
 
-Uses `pymongo` (already installed) so interrupted LangGraph threads survive AI-service
-restarts without adding an extra database service. Falls back cleanly to `MemorySaver`
-when MONGODB_URI is not configured (e.g., offline unit tests).
+Features:
+- Non-blocking async wrappers via `asyncio.to_thread()` so sync pymongo never blocks
+  the FastAPI event loop.
+- Eager startup connectivity probe (`client.admin.command("ping")`) in
+  `build_checkpointer()` so unreachable MongoDB falls back cleanly to `MemorySaver()`.
+- Safe `put_writes()` upsert with `$setOnInsert` setting `createdAt` + `expireAt`
+  (no TTL-less skeleton documents) and defensive `_doc_to_tuple()` guard.
+- Native `bson.Binary` storage for checkpoint & write payloads (~33% smaller than
+  base64), with backwards-compatible decoding for legacy base64 string documents.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterator, Optional, Sequence
+from typing import Any, AsyncIterator, Iterator, Optional, Sequence
+from bson import Binary
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import (
     BaseCheckpointSaver,
@@ -22,13 +31,20 @@ from langgraph.checkpoint.base import (
 from langgraph.checkpoint.memory import MemorySaver
 from app.config import settings
 
-
-def _encode_bytes(data: bytes) -> str:
-    return base64.b64encode(data).decode("ascii")
+logger = logging.getLogger(__name__)
 
 
-def _decode_bytes(text: str) -> bytes:
-    return base64.b64decode(text.encode("ascii"))
+def _encode_bytes(data: bytes) -> Binary:
+    return Binary(data)
+
+
+def _decode_bytes(raw: Any) -> bytes:
+    if isinstance(raw, (bytes, bytearray, Binary)):
+        return bytes(raw)
+    if isinstance(raw, str):
+        # Legacy base64 string backwards compatibility
+        return base64.b64decode(raw.encode("ascii"))
+    raise TypeError(f"Unsupported serialized checkpoint payload type: {type(raw).__name__}")
 
 
 class MongoCheckpointer(BaseCheckpointSaver):
@@ -44,18 +60,20 @@ class MongoCheckpointer(BaseCheckpointSaver):
                 unique=True,
             )
             self._col.create_index("expireAt", expireAfterSeconds=0)
-        except Exception:
+        except Exception as exc:
             # Mock/in-memory collections may not implement create_index
-            pass
+            logger.debug("Checkpointer index setup skipped: %s", exc)
 
-    def _serialize_typed(self, value: Any) -> dict[str, str]:
+    def _serialize_typed(self, value: Any) -> dict[str, Any]:
         type_tag, payload = self.serde.dumps_typed(value)
         return {"type": type_tag, "data": _encode_bytes(payload)}
 
-    def _deserialize_typed(self, doc: dict[str, str]) -> Any:
+    def _deserialize_typed(self, doc: dict[str, Any]) -> Any:
         return self.serde.loads_typed((doc["type"], _decode_bytes(doc["data"])))
 
-    def _doc_to_tuple(self, doc: dict[str, Any]) -> CheckpointTuple:
+    def _doc_to_tuple(self, doc: dict[str, Any]) -> Optional[CheckpointTuple]:
+        if not doc or "checkpoint" not in doc or doc["checkpoint"] is None:
+            return None
         config: RunnableConfig = {
             "configurable": {
                 "thread_id": doc["thread_id"],
@@ -96,13 +114,16 @@ class MongoCheckpointer(BaseCheckpointSaver):
         if not thread_id:
             return None
 
-        query: dict[str, Any] = {"thread_id": thread_id, "checkpoint_ns": checkpoint_ns}
+        query: dict[str, Any] = {
+            "thread_id": thread_id,
+            "checkpoint_ns": checkpoint_ns,
+        }
         if checkpoint_id:
             query["checkpoint_id"] = checkpoint_id
             doc = self._col.find_one(query)
         else:
-            docs = list(self._col.find(query).sort("checkpoint_id", -1).limit(1))
-            doc = docs[0] if docs else None
+            docs = list(self._col.find(query).sort("checkpoint_id", -1))
+            doc = next((d for d in docs if d.get("checkpoint") is not None), None)
         return self._doc_to_tuple(doc) if doc else None
 
     def list(
@@ -133,7 +154,9 @@ class MongoCheckpointer(BaseCheckpointSaver):
                 meta = json.loads(doc.get("metadata_json", "{}"))
                 if any(meta.get(k) != v for k, v in filter.items()):
                     continue
-            yield self._doc_to_tuple(doc)
+            tup = self._doc_to_tuple(doc)
+            if tup is not None:
+                yield tup
 
     def put(
         self,
@@ -189,6 +212,7 @@ class MongoCheckpointer(BaseCheckpointSaver):
         checkpoint_id = cfg.get("checkpoint_id")
         if not checkpoint_id:
             return
+        now = datetime.now(timezone.utc)
         encoded_writes = [
             {
                 "task_id": task_id,
@@ -197,19 +221,40 @@ class MongoCheckpointer(BaseCheckpointSaver):
             }
             for channel, value in writes
         ]
+        # Ensure any early intermediate write document still carries valid TTL timestamps
         self._col.update_one(
             {
                 "thread_id": thread_id,
                 "checkpoint_ns": checkpoint_ns,
                 "checkpoint_id": checkpoint_id,
             },
-            {"$push": {"writes": {"$each": encoded_writes}}},
+            {
+                "$push": {"writes": {"$each": encoded_writes}},
+                "$setOnInsert": {
+                    "createdAt": now,
+                    "expireAt": now + timedelta(days=self._ttl_days),
+                },
+            },
             upsert=True,
         )
 
-    # Async wrappers required by LangGraph `ainvoke` / `astream` / `aget_state`
+    # Non-blocking async wrappers required by LangGraph `ainvoke` / `astream` / `aget_state`
     async def aget_tuple(self, config: RunnableConfig) -> Optional[CheckpointTuple]:
-        return self.get_tuple(config)
+        return await asyncio.to_thread(self.get_tuple, config)
+
+    async def alist(
+        self,
+        config: Optional[RunnableConfig],
+        *,
+        filter: Optional[dict[str, Any]] = None,
+        before: Optional[RunnableConfig] = None,
+        limit: Optional[int] = None,
+    ) -> AsyncIterator[CheckpointTuple]:
+        items = await asyncio.to_thread(
+            lambda: list(self.list(config, filter=filter, before=before, limit=limit))
+        )
+        for item in items:
+            yield item
 
     async def aput(
         self,
@@ -218,7 +263,7 @@ class MongoCheckpointer(BaseCheckpointSaver):
         metadata: CheckpointMetadata,
         new_versions: ChannelVersions,
     ) -> RunnableConfig:
-        return self.put(config, checkpoint, metadata, new_versions)
+        return await asyncio.to_thread(self.put, config, checkpoint, metadata, new_versions)
 
     async def aput_writes(
         self,
@@ -227,18 +272,23 @@ class MongoCheckpointer(BaseCheckpointSaver):
         task_id: str,
         task_path: str = "",
     ) -> None:
-        self.put_writes(config, writes, task_id, task_path)
+        await asyncio.to_thread(self.put_writes, config, writes, task_id, task_path)
 
 
 def build_checkpointer(*, force_memory: bool = False) -> BaseCheckpointSaver:
-    """Returns a durable MongoDB checkpointer when MONGODB_URI is configured, else MemorySaver."""
+    """Returns a durable MongoDB checkpointer when MONGODB_URI is reachable, else MemorySaver."""
     if force_memory or not settings.mongodb_uri:
         return MemorySaver()
     try:
         from pymongo import MongoClient
 
         client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=3000)
+        # Eager connectivity probe: pymongo connects lazily otherwise
+        client.admin.command("ping")
         db = client[settings.mongodb_db_name]
         return MongoCheckpointer(db["langgraph_checkpoints"])
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "MongoDB checkpointer unavailable (%s); falling back to MemorySaver", exc
+        )
         return MemorySaver()

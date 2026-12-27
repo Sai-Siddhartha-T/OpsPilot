@@ -1,7 +1,9 @@
 import asyncio
 import json
-from typing import Any, Awaitable, Callable, TypeVar
+import random
+from typing import Any, AsyncIterator, Awaitable, Callable, TypeVar
 from pydantic import BaseModel
+from app.config import settings
 
 try:
     from google import genai
@@ -35,7 +37,9 @@ async def _with_retries(fn: Callable[[], Awaitable[T]], max_attempts: int = 3) -
             last_exc = exc
             if not _is_transient_error(exc) or attempt >= max_attempts:
                 raise
-            await asyncio.sleep(1.0 * (2 ** (attempt - 1)))
+            # Exponential backoff with jitter
+            delay = 0.5 * (2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+            await asyncio.sleep(delay)
     assert last_exc is not None
     raise last_exc
 
@@ -43,13 +47,13 @@ async def _with_retries(fn: Callable[[], Awaitable[T]], max_attempts: int = 3) -
 class GeminiSDKClient:
     """Thin async-compatible wrapper around the official google-genai SDK."""
 
-    default_model = "gemini-3.5-flash-lite"
     default_embed_model = "gemini-embedding-001"
 
     def __init__(self, api_key: str, timeout_ms: int = 60_000):
         if not GENAI_SDK_AVAILABLE:
             raise RuntimeError("google-genai SDK is not installed")
         self.api_key = api_key
+        self.default_model = settings.gemini_model
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(timeout=timeout_ms),
@@ -89,6 +93,31 @@ class GeminiSDKClient:
             "usage": usage,
             "sdk": "google-genai",
         }
+
+    async def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> AsyncIterator[str]:
+        """Yields real token chunks from Gemini's async streaming API."""
+        selected = model or self.default_model
+        config = types.GenerateContentConfig(temperature=temperature)
+        if system:
+            config.system_instruction = system
+
+        response_stream = await _with_retries(
+            lambda: self._client.aio.models.generate_content_stream(
+                model=selected,
+                contents=prompt,
+                config=config,
+            )
+        )
+        async for chunk in response_stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
 
     async def generate_structured(
         self,
@@ -171,18 +200,27 @@ class GeminiSDKClient:
             "sdk": "google-genai",
         }
 
-    async def embed(self, texts: list[str], model: str | None = None, output_dimensionality: int = 768) -> list[list[float]]:
+    async def embed(
+        self,
+        texts: list[str],
+        model: str | None = None,
+        output_dimensionality: int = 768,
+    ) -> list[list[float]]:
+        """Batched embedding call preserving exact input order and cardinality."""
+        if not texts:
+            return []
         selected = model or self.default_embed_model
-        vectors: list[list[float]] = []
-        for text in texts:
-            res = await _with_retries(
-                lambda t=text: self._client.aio.models.embed_content(
-                    model=selected,
-                    contents=t,
-                    config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
-                )
+        res = await _with_retries(
+            lambda: self._client.aio.models.embed_content(
+                model=selected,
+                contents=texts,
+                config=types.EmbedContentConfig(output_dimensionality=output_dimensionality),
             )
-            embeddings = getattr(res, "embeddings", None) or []
-            if embeddings:
-                vectors.append(list(embeddings[0].values))
+        )
+        embeddings = getattr(res, "embeddings", None) or []
+        vectors = [list(e.values) for e in embeddings if getattr(e, "values", None)]
+        if len(vectors) != len(texts):
+            raise ValueError(
+                f"Embedding count mismatch: expected {len(texts)}, got {len(vectors)}"
+            )
         return vectors

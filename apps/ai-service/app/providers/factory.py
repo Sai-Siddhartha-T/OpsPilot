@@ -1,10 +1,82 @@
 from abc import ABC, abstractmethod
+import asyncio
 from dataclasses import dataclass
-from typing import Any
+import json
+import random
+from typing import Any, AsyncIterator
 import httpx
 from pydantic import BaseModel
 from app.config import settings
 from app.providers.gemini_sdk import GENAI_SDK_AVAILABLE, GeminiSDKClient
+
+_SHARED_HTTP_CLIENT: httpx.AsyncClient | None = None
+
+_DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
+
+
+async def init_http_client() -> httpx.AsyncClient:
+    """Initializes the process-wide pooled httpx.AsyncClient (call from FastAPI lifespan)."""
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+        _SHARED_HTTP_CLIENT = httpx.AsyncClient(
+            timeout=_DEFAULT_TIMEOUT,
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+        )
+    return _SHARED_HTTP_CLIENT
+
+
+async def close_http_client() -> None:
+    """Gracefully closes the shared httpx.AsyncClient on shutdown."""
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is not None and not _SHARED_HTTP_CLIENT.is_closed:
+        await _SHARED_HTTP_CLIENT.aclose()
+    _SHARED_HTTP_CLIENT = None
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    """Returns the shared pooled client, lazily creating one for standalone scripts/tests."""
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+        _SHARED_HTTP_CLIENT = httpx.AsyncClient(
+            timeout=_DEFAULT_TIMEOUT,
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+        )
+    return _SHARED_HTTP_CLIENT
+
+
+def _is_transient_http(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError, httpx.ReadError, TimeoutError, ConnectionError)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        return code == 429 or code >= 500
+    return False
+
+
+async def _post_with_retries(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    json_body: dict[str, Any] | None = None,
+    timeout: float | httpx.Timeout | None = None,
+    max_attempts: int = 3,
+) -> httpx.Response:
+    """Unified POST helper with connection pooling and exponential backoff + jitter."""
+    client = _get_http_client()
+    last_exc: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            res = await client.post(url, headers=headers, json=json_body, timeout=timeout)
+            res.raise_for_status()
+            return res
+        except Exception as exc:
+            last_exc = exc
+            if not _is_transient_http(exc) or attempt >= max_attempts:
+                raise
+            delay = 0.5 * (2 ** (attempt - 1)) + random.uniform(0.0, 0.25)
+            await asyncio.sleep(delay)
+    assert last_exc is not None
+    raise last_exc
 
 
 @dataclass
@@ -29,6 +101,18 @@ class LLMProvider(ABC):
     ) -> LLMResponse:
         raise NotImplementedError
 
+    async def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> AsyncIterator[str]:
+        """Default streaming fallback yields the generated text once if not overridden."""
+        res = await self.generate(prompt=prompt, system=system, model=model, temperature=temperature)
+        if res.text:
+            yield res.text
+
 
 class EmbeddingProvider(ABC):
     name: str
@@ -41,11 +125,11 @@ class EmbeddingProvider(ABC):
 
 class GeminiProvider(LLMProvider, EmbeddingProvider):
     name = "gemini"
-    default_model = "gemini-3.5-flash-lite"
     default_embed_model = "gemini-embedding-001"
 
     def __init__(self, api_key: str):
         self.api_key = api_key
+        self.default_model = settings.gemini_model
         self._sdk = GeminiSDKClient(api_key) if GENAI_SDK_AVAILABLE else None
 
     async def generate(
@@ -72,7 +156,7 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
         selected = model or self.default_model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{selected}:generateContent?key={self.api_key}"
+            f"{selected}:generateContent"
         )
         body: dict[str, Any] = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -81,12 +165,13 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
 
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
-        ) as client:
-            res = await client.post(url, json=body)
-            res.raise_for_status()
-            data = res.json()
+        # API key passed strictly via header (never ?key= URL query param)
+        res = await _post_with_retries(
+            url,
+            headers={"x-goog-api-key": self.api_key},
+            json_body=body,
+        )
+        data = res.json()
 
         candidates = data.get("candidates") or []
         text = ""
@@ -100,6 +185,57 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
             model=selected,
             usage=data.get("usageMetadata") or {},
         )
+
+    async def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> AsyncIterator[str]:
+        if self._sdk is not None:
+            async for chunk in self._sdk.stream(
+                prompt=prompt,
+                system=system,
+                model=model,
+                temperature=temperature,
+            ):
+                yield chunk
+            return
+
+        selected = model or self.default_model
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{selected}:streamGenerateContent?alt=sse"
+        )
+        body: dict[str, Any] = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": temperature},
+        }
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
+
+        client = _get_http_client()
+        async with client.stream(
+            "POST",
+            url,
+            headers={"x-goog-api-key": self.api_key},
+            json=body,
+        ) as res:
+            res.raise_for_status()
+            async for line in res.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload or payload == "[DONE]":
+                    continue
+                data = json.loads(payload)
+                candidates = data.get("candidates") or []
+                if candidates:
+                    parts = candidates[0].get("content", {}).get("parts") or []
+                    chunk_text = "".join(p.get("text", "") for p in parts)
+                    if chunk_text:
+                        yield chunk_text
 
     async def generate_structured(
         self,
@@ -120,25 +256,32 @@ class GeminiProvider(LLMProvider, EmbeddingProvider):
         raise RuntimeError("Structured outputs require the google-genai SDK")
 
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        if not texts:
+            return []
         if self._sdk is not None:
             return await self._sdk.embed(texts=texts, model=model)
 
         selected = model or self.default_embed_model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{selected}:batchEmbedContents?key={self.api_key}"
+            f"{selected}:batchEmbedContents"
         )
         requests_payload = [
             {"model": f"models/{selected}", "content": {"parts": [{"text": t}]}}
             for t in texts
         ]
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
-        ) as client:
-            res = await client.post(url, json={"requests": requests_payload})
-            res.raise_for_status()
-            data = res.json()
-        return [e.get("values", []) for e in data.get("embeddings", [])]
+        res = await _post_with_retries(
+            url,
+            headers={"x-goog-api-key": self.api_key},
+            json_body={"requests": requests_payload},
+        )
+        data = res.json()
+        vectors = [e.get("values", []) for e in data.get("embeddings", [])]
+        if len(vectors) != len(texts):
+            raise ValueError(
+                f"Gemini batch embedding count mismatch: expected {len(texts)}, got {len(vectors)}"
+            )
+        return vectors
 
 
 class OpenAIProvider(LLMProvider, EmbeddingProvider):
@@ -162,17 +305,12 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
-        ) as client:
-            res = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                json={"model": selected, "messages": messages, "temperature": temperature},
-            )
-            res.raise_for_status()
-            data = res.json()
-
+        res = await _post_with_retries(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json_body={"model": selected, "messages": messages, "temperature": temperature},
+        )
+        data = res.json()
         text = data["choices"][0]["message"]["content"]
         return LLMResponse(
             text=text,
@@ -181,19 +319,61 @@ class OpenAIProvider(LLMProvider, EmbeddingProvider):
             usage=data.get("usage") or {},
         )
 
-    async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
-        selected = model or self.default_embed_model
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
-        ) as client:
-            res = await client.post(
-                "https://api.openai.com/v1/embeddings",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                json={"model": selected, "input": texts},
-            )
+    async def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> AsyncIterator[str]:
+        selected = model or self.default_model
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        client = _get_http_client()
+        async with client.stream(
+            "POST",
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={
+                "model": selected,
+                "messages": messages,
+                "temperature": temperature,
+                "stream": True,
+            },
+        ) as res:
             res.raise_for_status()
-            data = res.json()
-        return [item["embedding"] for item in data.get("data", [])]
+            async for line in res.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload or payload == "[DONE]":
+                    break
+                data = json.loads(payload)
+                choices = data.get("choices") or []
+                if choices:
+                    delta = choices[0].get("delta", {}).get("content")
+                    if delta:
+                        yield delta
+
+    async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        if not texts:
+            return []
+        selected = model or self.default_embed_model
+        res = await _post_with_retries(
+            "https://api.openai.com/v1/embeddings",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json_body={"model": selected, "input": texts},
+        )
+        data = res.json()
+        vectors = [item["embedding"] for item in data.get("data", [])]
+        if len(vectors) != len(texts):
+            raise ValueError(
+                f"OpenAI embedding count mismatch: expected {len(texts)}, got {len(vectors)}"
+            )
+        return vectors
 
 
 class AnthropicProvider(LLMProvider):
@@ -220,20 +400,15 @@ class AnthropicProvider(LLMProvider):
         if system:
             body["system"] = system
 
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
-        ) as client:
-            res = await client.post(
-                "https://api.anthropic.com/v1/messages",
-                headers={
-                    "x-api-key": self.api_key,
-                    "anthropic-version": "2023-06-01",
-                },
-                json=body,
-            )
-            res.raise_for_status()
-            data = res.json()
-
+        res = await _post_with_retries(
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            json_body=body,
+        )
+        data = res.json()
         text = "".join(
             block.get("text", "") for block in data.get("content", []) if block.get("type") == "text"
         )
@@ -243,6 +418,47 @@ class AnthropicProvider(LLMProvider):
             model=selected,
             usage=data.get("usage") or {},
         )
+
+    async def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> AsyncIterator[str]:
+        selected = model or self.default_model
+        body: dict[str, Any] = {
+            "model": selected,
+            "max_tokens": 2048,
+            "temperature": temperature,
+            "stream": True,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if system:
+            body["system"] = system
+
+        client = _get_http_client()
+        async with client.stream(
+            "POST",
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            json=body,
+        ) as res:
+            res.raise_for_status()
+            async for line in res.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload:
+                    continue
+                data = json.loads(payload)
+                if data.get("type") == "content_block_delta":
+                    delta_text = data.get("delta", {}).get("text")
+                    if delta_text:
+                        yield delta_text
 
 
 class OllamaProvider(LLMProvider, EmbeddingProvider):
@@ -270,11 +486,12 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
         if system:
             body["system"] = system
 
-        async with httpx.AsyncClient(timeout=120) as client:
-            res = await client.post(f"{self.base_url}/api/generate", json=body)
-            res.raise_for_status()
-            data = res.json()
-
+        res = await _post_with_retries(
+            f"{self.base_url}/api/generate",
+            json_body=body,
+            timeout=120.0,
+        )
+        data = res.json()
         return LLMResponse(
             text=data.get("response", ""),
             provider=self.name,
@@ -282,17 +499,73 @@ class OllamaProvider(LLMProvider, EmbeddingProvider):
             usage={},
         )
 
+    async def stream(
+        self,
+        prompt: str,
+        system: str | None = None,
+        model: str | None = None,
+        temperature: float = 0.2,
+    ) -> AsyncIterator[str]:
+        selected = model or self.default_model
+        body: dict[str, Any] = {
+            "model": selected,
+            "prompt": prompt,
+            "stream": True,
+            "options": {"temperature": temperature},
+        }
+        if system:
+            body["system"] = system
+
+        client = _get_http_client()
+        async with client.stream(
+            "POST",
+            f"{self.base_url}/api/generate",
+            json=body,
+            timeout=120.0,
+        ) as res:
+            res.raise_for_status()
+            async for line in res.aiter_lines():
+                if not line.strip():
+                    continue
+                data = json.loads(line)
+                token = data.get("response")
+                if token:
+                    yield token
+                if data.get("done"):
+                    break
+
     async def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
+        if not texts:
+            return []
         selected = model or self.default_embed_model
-        vectors: list[list[float]] = []
-        async with httpx.AsyncClient(timeout=120) as client:
-            for t in texts:
-                res = await client.post(
-                    f"{self.base_url}/api/embeddings",
-                    json={"model": selected, "prompt": t},
+        # Use Ollama's batched /api/embed endpoint when available, falling back to /api/embeddings
+        try:
+            res = await _post_with_retries(
+                f"{self.base_url}/api/embed",
+                json_body={"model": selected, "input": texts},
+                timeout=120.0,
+            )
+            vectors = res.json().get("embeddings", [])
+            if len(vectors) != len(texts):
+                raise ValueError(
+                    f"Ollama batch embedding count mismatch: expected {len(texts)}, got {len(vectors)}"
                 )
-                res.raise_for_status()
-                vectors.append(res.json().get("embedding", []))
+            return vectors
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 404:
+                raise
+
+        vectors: list[list[float]] = []
+        for t in texts:
+            res = await _post_with_retries(
+                f"{self.base_url}/api/embeddings",
+                json_body={"model": selected, "prompt": t},
+                timeout=120.0,
+            )
+            vec = res.json().get("embedding", [])
+            if not vec:
+                raise ValueError("Ollama returned empty embedding vector")
+            vectors.append(vec)
         return vectors
 
 

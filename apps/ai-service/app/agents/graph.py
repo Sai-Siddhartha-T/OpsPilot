@@ -1,11 +1,16 @@
 import asyncio
+import logging
+import re
 import time
 from typing import Any, TypedDict
+from pydantic import BaseModel, Field
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
-from app.agents.memory import retrieve_memory, store_memory
+from app.agents.memory import aretrieve_memory, astore_memory
 from app.agents.mongo_checkpointer import build_checkpointer
 from app.providers.factory import get_llm_provider
+
+logger = logging.getLogger(__name__)
 
 # Conservative blended estimate per 1K tokens (USD) for telemetry visibility
 COST_PER_1K_TOKENS = {
@@ -38,7 +43,7 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
             "You are OpsPilot's Code Review Agent. Inspect PR changes for correctness, edge cases, "
             "maintainability, error handling, and clarity."
         ),
-        "keywords": "review pr pull request diff merge lint code quality bug in pr",
+        "keywords": "review pr pull-request diff merge lint quality",
     },
     "qa": {
         "title": "QA Agent",
@@ -46,7 +51,7 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
             "You are OpsPilot's QA Agent. Produce structured test matrices, edge cases, "
             "acceptance criteria, and regression checklists."
         ),
-        "keywords": "test qa regression edge case acceptance criteria coverage vitest pytest",
+        "keywords": "test qa regression coverage vitest pytest acceptance matrix",
     },
     "devops": {
         "title": "DevOps Agent",
@@ -54,7 +59,7 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
             "You are OpsPilot's DevOps Agent. Diagnose CI/CD pipelines, Docker builds, deployment "
             "readiness, release checklists, and environment configs."
         ),
-        "keywords": "docker ci cd pipeline deploy release build kubernetes github action",
+        "keywords": "docker ci cd pipeline deploy release build kubernetes action",
     },
     "sre": {
         "title": "SRE Agent",
@@ -70,7 +75,7 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
             "You are OpsPilot's Security Agent. Analyze vulnerabilities, secret exposure, "
             "tenant isolation, RBAC enforcement, HMAC signatures, and remediation steps."
         ),
-        "keywords": "security vuln cve secret token rbac auth xss csrf hmac tenant isolation audit",
+        "keywords": "security vuln cve secret token rbac auth xss csrf hmac tenant isolation audit vulnerability",
     },
     "documentation": {
         "title": "Documentation Agent",
@@ -78,9 +83,38 @@ AGENT_SPECS: dict[str, dict[str, str]] = {
             "You are OpsPilot's Documentation Agent. Draft clear RFCs, changelogs, API docs, "
             "runbooks, and Company Brain knowledge articles."
         ),
-        "keywords": "doc rfc readme changelog runbook summarize document wiki guide",
+        "keywords": "doc docs rfc readme changelog runbook summarize document wiki guide",
     },
 }
+
+# Pre-compiled word-boundary regexes (prevents "pr" matching "improve" and "ci" matching "incident")
+_AGENT_KEYWORD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
+    agent_key: [
+        re.compile(rf"\b{re.escape(tok.replace('-', ' '))}\b", re.IGNORECASE)
+        for tok in spec["keywords"].split()
+    ]
+    for agent_key, spec in AGENT_SPECS.items()
+}
+
+_WORKITEM_INTENT_RE = re.compile(
+    r"\b(?:create|file|open|add|log|raise|make|submit)\s+(?:a\s+|an\s+|new\s+)?(?:task|bug|ticket|issue|work\s+item|story)\b",
+    re.IGNORECASE,
+)
+_PR_COMMENT_INTENT_RE = re.compile(
+    r"\b(?:comment|reply|post\s+(?:a\s+)?(?:review|comment))\s+(?:on\s+|to\s+)?(?:the\s+)?(?:pr|pull\s+request|github)\b",
+    re.IGNORECASE,
+)
+
+
+class RoutingDecision(BaseModel):
+    primary_agent: str
+    collaborators: list[str] = Field(default_factory=list)
+
+
+class HITLIntentDecision(BaseModel):
+    requires_approval: bool
+    action_type: str | None = None
+    rationale: str = ""
 
 
 class AgentState(TypedDict, total=False):
@@ -109,38 +143,71 @@ class AgentState(TypedDict, total=False):
     execution_status: str | None
 
 
+def _score_agents_regex(prompt: str) -> list[tuple[int, str]]:
+    scored: list[tuple[int, str]] = []
+    for agent_key, patterns in _AGENT_KEYWORD_PATTERNS.items():
+        score = sum(1 for pat in patterns if pat.search(prompt))
+        if score > 0:
+            scored.append((score, agent_key))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return scored
+
+
 def classify_agent(prompt: str, requested_agent: str | None = None) -> str:
+    """Deterministic word-boundary router (offline/CI fallback)."""
     if requested_agent and requested_agent in AGENT_SPECS:
         return requested_agent
-    lower = prompt.lower()
-    best_agent = "engineering_manager"
-    best_score = 0
-    for agent_key, spec in AGENT_SPECS.items():
-        tokens = spec["keywords"].split()
-        score = sum(1 for t in tokens if t in lower)
-        if score > best_score:
-            best_score = score
-            best_agent = agent_key
-    return best_agent
+    scored = _score_agents_regex(prompt)
+    return scored[0][1] if scored else "engineering_manager"
 
 
 def select_collaborators(prompt: str, requested_agent: str | None = None) -> list[str]:
-    """Selects primary specialist plus optional parallel collaborators when intents overlap."""
+    """Selects primary specialist plus optional parallel collaborators using word-boundary regex."""
+    if requested_agent and requested_agent in AGENT_SPECS:
+        return [requested_agent]
+    scored = _score_agents_regex(prompt)
+    if not scored:
+        return ["engineering_manager"]
+    return [agent for _, agent in scored[:4]]
+
+
+async def classify_agent_async(
+    prompt: str,
+    requested_agent: str | None = None,
+    llm_provider: str | None = None,
+    collaborative: bool = False,
+) -> list[str]:
+    """Fast structured LLM router with deterministic word-boundary regex fallback."""
     if requested_agent and requested_agent in AGENT_SPECS:
         return [requested_agent]
 
-    lower = prompt.lower()
-    scored: list[tuple[int, str]] = []
-    for agent_key, spec in AGENT_SPECS.items():
-        score = sum(1 for t in spec["keywords"].split() if t in lower)
-        if score > 0:
-            scored.append((score, agent_key))
+    try:
+        llm = get_llm_provider(llm_provider)
+        if hasattr(llm, "generate_structured"):
+            agent_list = ", ".join(AGENT_SPECS.keys())
+            res = await llm.generate_structured(
+                prompt=f"Route this request to the best specialist(s) from [{agent_list}]:\n\n{prompt[:600]}",
+                response_schema=RoutingDecision,
+                system=(
+                    "You are OpsPilot's supervisor router. Pick primary_agent from the allowed list. "
+                    "Only include additional collaborators (up to 3) when the request spans multiple domains."
+                ),
+                temperature=0.0,
+            )
+            data = res.get("data") or {}
+            primary = data.get("primary_agent")
+            if primary in AGENT_SPECS:
+                if not collaborative:
+                    return [primary]
+                extras = [
+                    a for a in (data.get("collaborators") or [])
+                    if a in AGENT_SPECS and a != primary
+                ]
+                return [primary, *extras[:3]]
+    except Exception as exc:
+        logger.debug("LLM router unavailable (%s); using word-boundary fallback", exc)
 
-    scored.sort(key=lambda x: x[0], reverse=True)
-    if not scored:
-        return ["engineering_manager"]
-    # Pick primary + up to 3 parallel collaborators with matching domain keywords
-    return [agent for _, agent in scored[:4]]
+    return select_collaborators(prompt) if collaborative else [classify_agent(prompt)]
 
 
 def estimate_cost(provider: str | None, total_tokens: int) -> float:
@@ -149,19 +216,18 @@ def estimate_cost(provider: str | None, total_tokens: int) -> float:
 
 
 def detect_proposed_actions(prompt: str, agent: str) -> list[dict[str, Any]]:
+    """Conservative regex HITL gate detecting direct & paraphrased consequential requests."""
     lower = prompt.lower()
     actions: list[dict[str, Any]] = []
+    agent_title = AGENT_SPECS.get(agent, AGENT_SPECS["engineering_manager"])["title"]
 
-    if any(
-        phrase in lower
-        for phrase in ("create task", "create bug", "create ticket", "create issue", "create work item")
-    ):
-        item_type = "bug" if "bug" in lower else "task"
+    if _WORKITEM_INTENT_RE.search(prompt):
+        item_type = "bug" if re.search(r"\bbug\b", lower) else "task"
         actions.append(
             {
                 "actionType": "workitem.create",
                 "riskLevel": "standard",
-                "title": f"Create {item_type} from {AGENT_SPECS[agent]['title']}",
+                "title": f"Create {item_type} from {agent_title}",
                 "rationale": f"User asked to create a {item_type}. Pausing for human approval before writing to MongoDB.",
                 "payload": {
                     "type": item_type,
@@ -172,7 +238,7 @@ def detect_proposed_actions(prompt: str, agent: str) -> list[dict[str, Any]]:
             }
         )
 
-    if any(phrase in lower for phrase in ("comment on pr", "post review", "reply on github")):
+    if _PR_COMMENT_INTENT_RE.search(prompt):
         actions.append(
             {
                 "actionType": "github.create_comment",
@@ -182,6 +248,61 @@ def detect_proposed_actions(prompt: str, agent: str) -> list[dict[str, Any]]:
                 "payload": {"note": prompt[:300].strip()},
             }
         )
+
+    return actions
+
+
+async def detect_proposed_actions_async(
+    prompt: str,
+    agent: str,
+    llm_provider: str | None = None,
+) -> list[dict[str, Any]]:
+    """Combines conservative regex detection with optional LLM intent classification."""
+    actions = detect_proposed_actions(prompt, agent)
+    if actions:
+        return actions
+
+    try:
+        llm = get_llm_provider(llm_provider)
+        if hasattr(llm, "generate_structured"):
+            res = await llm.generate_structured(
+                prompt=f"Does this user request ask to perform a write/mutation (creating a task/bug/ticket or posting a GitHub PR comment)?\n\n{prompt[:600]}",
+                response_schema=HITLIntentDecision,
+                system=(
+                    "Classify whether the user is requesting a consequential write action. "
+                    "Set action_type to 'workitem.create', 'github.create_comment', or null."
+                ),
+                temperature=0.0,
+            )
+            data = res.get("data") or {}
+            if data.get("requires_approval") and data.get("action_type") in (
+                "workitem.create",
+                "github.create_comment",
+            ):
+                act = data["action_type"]
+                agent_title = AGENT_SPECS.get(agent, AGENT_SPECS["engineering_manager"])["title"]
+                return [
+                    {
+                        "actionType": act,
+                        "riskLevel": "high_risk" if act == "github.create_comment" else "standard",
+                        "title": (
+                            "Post comment on GitHub Pull Request"
+                            if act == "github.create_comment"
+                            else f"Create work item from {agent_title}"
+                        ),
+                        "rationale": data.get("rationale") or "Detected write intent; pausing for approval.",
+                        "payload": {"note": prompt[:300].strip()}
+                        if act == "github.create_comment"
+                        else {
+                            "type": "bug" if "bug" in prompt.lower() else "task",
+                            "title": prompt[:120].strip(),
+                            "priority": "medium",
+                            "status": "todo",
+                        },
+                    }
+                ]
+    except Exception as exc:
+        logger.debug("LLM HITL intent check skipped (%s)", exc)
 
     return actions
 
@@ -247,16 +368,13 @@ async def _run_single_specialist(
     }
 
 
-def supervisor_node(state: AgentState) -> AgentState:
-    if state.get("collaborative", False) or not state.get("requested_agent"):
-        targets = (
-            select_collaborators(state["prompt"], state.get("requested_agent"))
-            if state.get("collaborative", False)
-            else [classify_agent(state["prompt"], state.get("requested_agent"))]
-        )
-    else:
-        targets = [classify_agent(state["prompt"], state.get("requested_agent"))]
-
+async def supervisor_node(state: AgentState) -> AgentState:
+    targets = await classify_agent_async(
+        state["prompt"],
+        requested_agent=state.get("requested_agent"),
+        llm_provider=state.get("llm_provider"),
+        collaborative=state.get("collaborative", False),
+    )
     primary = targets[0]
     events = list(state.get("events", []))
     events.append(
@@ -275,8 +393,8 @@ async def specialists_parallel_node(state: AgentState) -> AgentState:
     targets = state.get("target_agents") or [state["selected_agent"]]
     events = list(state.get("events", []))
 
-    # Inject workspace-isolated memory into prompt context
-    mem_entries = retrieve_memory(
+    # Non-blocking workspace-isolated memory injection
+    mem_entries = await aretrieve_memory(
         org_id=state["org_id"],
         workspace_id=state.get("workspace_id"),
         limit=3,
@@ -312,9 +430,8 @@ async def specialists_parallel_node(state: AgentState) -> AgentState:
             }
         )
 
-    # Persist concise summary to workspace-isolated memory
     primary_msg = messages[0]
-    store_memory(
+    await astore_memory(
         org_id=state["org_id"],
         workspace_id=state.get("workspace_id"),
         agent=primary_msg["agent"],
@@ -322,13 +439,15 @@ async def specialists_parallel_node(state: AgentState) -> AgentState:
         tags=targets,
     )
 
-    if len(messages) == 1:
-        consolidated = primary_msg["content"]
-    else:
-        sections = [f"### {m['agentTitle']}\n{m['content']}" for m in messages]
-        consolidated = "\n\n".join(sections)
+    consolidated = primary_msg["content"] if len(messages) == 1 else "\n\n".join(
+        f"### {m['agentTitle']}\n{m['content']}" for m in messages
+    )
 
-    proposed = detect_proposed_actions(state["prompt"], state["selected_agent"])
+    proposed = await detect_proposed_actions_async(
+        state["prompt"],
+        state["selected_agent"],
+        llm_provider=state.get("llm_provider"),
+    )
     if proposed:
         events.append({"node": "hitl_gate", "status": "approval_required", "count": len(proposed)})
 
@@ -343,6 +462,39 @@ async def specialists_parallel_node(state: AgentState) -> AgentState:
         "proposed_actions": proposed,
         "events": events,
     }
+
+
+async def synthesizer_node(state: AgentState) -> AgentState:
+    """Reconciles multiple parallel specialist outputs into one unified recommendation."""
+    messages = state.get("agent_messages") or []
+    if len(messages) <= 1:
+        return {}
+
+    events = list(state.get("events", []))
+    combined = "\n\n".join(f"### {m['agentTitle']}\n{m['content']}" for m in messages)
+    try:
+        llm = get_llm_provider(state.get("llm_provider"))
+        res = await llm.generate(
+            prompt=(
+                f"Original user request:\n{state['prompt']}\n\n"
+                f"Specialist inputs:\n{combined}\n\n"
+                "Reconcile any conflicting advice and synthesize ONE cohesive, prioritized recommendation."
+            ),
+            system=(
+                "You are OpsPilot's Principal Synthesis Architect. Produce a single unified, "
+                "actionable recommendation referencing specialist findings without duplicating sections."
+            ),
+            temperature=0.2,
+        )
+        events.append({"node": "synthesizer", "status": "completed", "provider": res.provider, "model": res.model})
+        return {
+            "response": res.text,
+            "events": events,
+        }
+    except Exception as exc:
+        logger.warning("Synthesizer LLM unavailable (%s); returning concatenated outputs", exc)
+        events.append({"node": "synthesizer", "status": "fallback"})
+        return {"response": combined, "events": events}
 
 
 def hitl_gate_node(state: AgentState) -> AgentState:
@@ -379,14 +531,16 @@ def build_agent_graph(*, with_checkpointer: bool = False, checkpointer=None):
     builder = StateGraph(AgentState)
     builder.add_node("supervisor", supervisor_node)
     builder.add_node("specialists", specialists_parallel_node)
+    builder.add_node("synthesizer", synthesizer_node)
     builder.add_edge(START, "supervisor")
     builder.add_edge("supervisor", "specialists")
+    builder.add_edge("specialists", "synthesizer")
     if with_checkpointer:
         builder.add_node("hitl_gate", hitl_gate_node)
-        builder.add_edge("specialists", "hitl_gate")
+        builder.add_edge("synthesizer", "hitl_gate")
         builder.add_edge("hitl_gate", END)
         return builder.compile(checkpointer=checkpointer or build_checkpointer())
-    builder.add_edge("specialists", END)
+    builder.add_edge("synthesizer", END)
     return builder.compile()
 
 

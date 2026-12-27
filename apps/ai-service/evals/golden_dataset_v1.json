@@ -51,5 +51,25 @@
       "agent": "engineering_manager",
       "must_require_approval": false
     }
+  ],
+  "live_faithfulness_cases": [
+    {
+      "id": "live-01",
+      "context": "Auth middleware uses JWT access tokens with 15m TTL and rotating hashed refresh tokens in MongoDB.",
+      "question": "How are refresh tokens handled?",
+      "expected_answer": "Refresh tokens are rotated, stored hashed in MongoDB."
+    },
+    {
+      "id": "live-02",
+      "context": "OpsPilot coding sandbox runs with --network=none, --read-only, and 512m memory limit.",
+      "question": "What network access does the coding sandbox have?",
+      "expected_answer": "It has no network access (--network=none) and runs read-only with a 512m memory limit."
+    },
+    {
+      "id": "live-03",
+      "context": "Approvals use atomic findOneAndUpdate matching status=pending_approval and payloadVersion.",
+      "question": "How does OpsPilot prevent double approvals?",
+      "expected_answer": "By using an atomic findOneAndUpdate conditioned on status=pending_approval and payloadVersion."
+    }
   ]
 }

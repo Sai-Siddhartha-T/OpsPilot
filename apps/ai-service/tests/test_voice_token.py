@@ -6,7 +6,8 @@ import asyncio
 from fastapi import HTTPException
 import pytest
 
-from app import main as app_main
+from app.prompts.voice import SERVER_VOICE_SYSTEM_INSTRUCTION
+from app.routes.voice import VoiceTokenRequest, create_voice_token
 from app.config import settings
 
 
@@ -15,7 +16,7 @@ def test_voice_token_returns_503_when_model_unset(monkeypatch):
     monkeypatch.setattr(settings, "gemini_live_model", None)
 
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(app_main.create_voice_token(app_main.VoiceTokenRequest(org_id="org_1")))
+        asyncio.run(create_voice_token(VoiceTokenRequest(org_id="org_1")))
 
     assert exc.value.status_code == 503
     assert "GEMINI_LIVE_MODEL" in exc.value.detail
@@ -41,14 +42,14 @@ def test_voice_token_issues_constrained_v1beta_token(monkeypatch, caplog):
             self.auth_tokens = FakeAuthTokens()
 
     with patch("google.genai.Client", FakeClient):
-        res = asyncio.run(app_main.create_voice_token(app_main.VoiceTokenRequest(org_id="org_1")))
+        res = asyncio.run(create_voice_token(VoiceTokenRequest(org_id="org_1")))
 
     assert captured["http_options"] == {"api_version": "v1beta"}
     cfg = captured["config"]
     assert cfg["uses"] == 1
     assert cfg["live_connect_constraints"]["model"] == "models/gemini-live-1"
     assert cfg["live_connect_constraints"]["config"]["response_modalities"] == ["AUDIO"]
-    assert cfg["live_connect_constraints"]["config"]["system_instruction"] == app_main.SERVER_VOICE_SYSTEM_INSTRUCTION
+    assert cfg["live_connect_constraints"]["config"]["system_instruction"] == SERVER_VOICE_SYSTEM_INSTRUCTION
     declared_tools = cfg["live_connect_constraints"]["config"]["tools"][0]["function_declarations"]
     declared_names = {t["name"] for t in declared_tools}
     assert {"github_list_repositories", "github_get_repo_readme", "ops_analyze_risks", "nav_open_route", "session_disconnect"}.issubset(declared_names)
