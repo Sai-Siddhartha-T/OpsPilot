@@ -43,6 +43,16 @@ def test_build_checkpointer_ping_failure_falls_back():
             mock_ping.assert_called_once()
 
 
+def test_required_mongodb_checkpoint_mode_fails_closed_when_mongo_is_unavailable():
+    with patch("app.agents.mongo_checkpointer.settings") as mock_settings:
+        mock_settings.mongodb_uri = "mongodb://unreachable:27017"
+        mock_settings.mongodb_db_name = "opspilot"
+        mock_settings.agent_checkpoint_mode = "require_mongodb"
+        with patch("app.agents.mongo_checkpointer.ping_mongo", return_value=False):
+            with pytest.raises(RuntimeError, match="required but MongoDB is unavailable"):
+                build_checkpointer()
+
+
 def test_checkpointer_bson_binary_and_legacy_base64_decode():
     raw = b"opspilot-checkpoint-payload"
     assert _decode_bytes(Binary(raw)) == raw

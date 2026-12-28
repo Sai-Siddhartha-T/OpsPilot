@@ -40,8 +40,9 @@ describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () =>
     const ws = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'workspace.create', name: 'Platform' });
     expect(ws.status).toBe(200);
     expect(await Workspace.countDocuments({ orgId, name: 'Platform' })).toBe(1);
+    const workspaceId = ws.body.data.result.workspaceId || ws.body.data.result.id;
 
-    const proj = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'project.create', name: 'Demo Project' });
+    const proj = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'project.create', name: 'Demo Project', workspaceId });
     expect(proj.status).toBe(200);
     expect(proj.body.data.result.name).toBe('Demo Project');
     expect(await Project.countDocuments({ orgId, name: 'Demo Project' })).toBe(1);
@@ -78,7 +79,7 @@ describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () =>
     expect(await Release.countDocuments({ orgId, version: 'v2.0.0' })).toBe(1);
     expect(await Release.countDocuments({ orgId: otherOrgId, version: 'v2.0.0' })).toBe(0);
 
-    const team = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'team.create', name: 'Core Platform' });
+    const team = await voiceAction(ownerToken, 'opspilot_execute_action', { toolName: 'team.create', name: 'Core Platform', workspaceId });
     expect(team.status).toBe(200);
     expect(await Team.countDocuments({ orgId, name: 'Core Platform' })).toBe(1);
   });
@@ -142,5 +143,24 @@ describe('OpsPilot — Direct R2 Sidebar Actions via JARVIS Voice & Text', () =>
       const afterApprove = await AIActionRequest.findById(actionDoc2._id).lean();
       expect(afterApprove.status).not.toBe('pending_approval');
     }
+  });
+
+  it('rejects unresolved resource names instead of redirecting writes to the only project', async () => {
+    const before = await Project.countDocuments({ orgId });
+    const result = await voiceAction(ownerToken, 'opspilot_execute_action', {
+      toolName: 'project.create',
+      name: 'Must not be created',
+      workspaceId: '507f1f77bcf86cd799439099',
+    });
+    expect(result.status).toBe(404);
+    expect(await Project.countDocuments({ orgId })).toBe(before);
+
+    const sprint = await voiceAction(ownerToken, 'opspilot_execute_action', {
+      toolName: 'sprint.create',
+      name: 'Must not redirect',
+      projectName: 'Project that does not exist',
+    });
+    expect(sprint.status).toBe(404);
+    expect(await Sprint.countDocuments({ orgId, name: 'Must not redirect' })).toBe(0);
   });
 });

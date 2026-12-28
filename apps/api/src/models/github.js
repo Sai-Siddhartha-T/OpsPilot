@@ -22,6 +22,7 @@ installationSchema.index(
 export const GitHubInstallation = mongoose.model('GitHubInstallation', installationSchema);
 const repositorySchema = new Schema({
     orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
+    installationId: { type: Number, default: null, index: true },
     githubRepoId: { type: Number, required: true },
     fullName: { type: String, required: true },
     name: { type: String, required: true },
@@ -37,6 +38,7 @@ const repositorySchema = new Schema({
 }, { timestamps: true });
 repositorySchema.index({ orgId: 1, githubRepoId: 1 }, { unique: true });
 repositorySchema.index({ orgId: 1, fullName: 1 });
+repositorySchema.index({ orgId: 1, installationId: 1, fullName: 1 });
 export const Repository = mongoose.model('Repository', repositorySchema);
 const pullRequestSchema = new Schema({
     orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },

@@ -12,7 +12,7 @@ const toolExecutionSchema = new Schema(
     risk: { type: String, enum: ['R0', 'R1', 'R2', 'R3', 'R4'], required: true },
     status: {
       type: String,
-      enum: ['pending', 'running', 'succeeded', 'awaiting_approval', 'failed', 'denied', 'cancelled', 'timed_out'],
+      enum: ['pending', 'running', 'succeeded', 'awaiting_approval', 'failed', 'denied', 'cancelled', 'timed_out', 'ambiguous'],
       required: true,
     },
     source: { type: String, enum: ['text', 'voice', 'mcp', 'api'], default: 'api' },

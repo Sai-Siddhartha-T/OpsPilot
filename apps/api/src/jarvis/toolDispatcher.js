@@ -7,6 +7,8 @@ import { AIActionRequest } from '../models/ai.js';
 import { writeAuditLog } from '../services/audit.js';
 import { AppError, Errors } from '../utils/errors.js';
 import { computePayloadHash } from '../utils/hash.js';
+import { withDatabaseTransaction } from '../config/db.js';
+import { createOutboxEvent } from '../services/outbox.js';
 import { getToolSpec } from './toolRegistry.js';
 
 function sanitizeSummary(obj, depth = 0) {
@@ -68,7 +70,7 @@ async function reserveExecution({ key, tool, args, tenant, auth, source, workspa
   const scopedKey = `v2:${crypto.createHash('sha256').update(JSON.stringify([
     String(tenant.orgId), String(auth.userId), tool.name, tool.operation, key,
   ])).digest('hex')}`;
-  const requestHash = computePayloadHash(args);
+  const requestHash = computePayloadHash({ args, source, workspaceId: workspaceId || null, threadId: threadId || null });
   const leaseOwner = crypto.randomUUID();
   const now = new Date();
   try {
@@ -91,9 +93,16 @@ async function reserveExecution({ key, tool, args, tenant, auth, source, workspa
     if (!existing) throw err;
     if (existing.requestHash !== requestHash) throw Errors.conflict('Idempotency key was used with different arguments');
     if (['pending', 'running'].includes(existing.status) && existing.leaseExpiresAt && new Date(existing.leaseExpiresAt) <= new Date()) {
+      const ambiguous = existing.operation === 'write';
       existing = await ToolExecution.findOneAndUpdate(
         { _id: existing._id, status: { $in: ['pending', 'running'] }, leaseExpiresAt: { $lte: new Date() } },
-        { $set: { status: 'timed_out', error: 'Execution lease expired. Outcome requires reconciliation.' } },
+        {
+          $set: {
+            status: ambiguous ? 'ambiguous' : 'timed_out',
+            error: 'Execution lease expired. Outcome requires reconciliation before retry.',
+            resultSummary: ambiguous ? { outcome: 'unknown', retryAllowed: false } : null,
+          },
+        },
         { returnDocument: 'after' }
       ).lean() || await ToolExecution.findById(existing._id).lean();
     }
@@ -101,12 +110,12 @@ async function reserveExecution({ key, tool, args, tenant, auth, source, workspa
   }
 }
 
-async function finishExecution(reservation, fields) {
+async function finishExecution(reservation, fields, session = null) {
   const { idempotencyKey: _rawKey, ...resultFields } = fields;
   const result = await ToolExecution.findOneAndUpdate(
     { _id: reservation.record._id, leaseOwner: reservation.leaseOwner, status: 'running' },
     { $set: { ...resultFields, leaseOwner: null, leaseExpiresAt: null } },
-    { returnDocument: 'after' }
+    { returnDocument: 'after', ...(session ? { session } : {}) }
   );
   if (!result) throw Errors.conflict('Execution lease was lost; outcome requires reconciliation');
   return result;
@@ -175,14 +184,25 @@ export async function dispatchTool({
   }
   const validArgs = parsed.data;
 
+  // A caller key is preferred. For legacy clients, mutations receive a stable,
+  // scoped key for a short retry window so dropped responses do not replay writes.
+  const mutationIdempotencyKey = tool.operation === 'write'
+    ? (typeof idempotencyKey === 'string' && idempotencyKey.trim()
+      ? idempotencyKey.trim()
+      : `auto:${crypto.createHash('sha256').update(JSON.stringify([
+        String(tenant.orgId), String(auth.userId), tool.name, workspaceId || null, threadId || null,
+        computePayloadHash(validArgs), Math.floor(Date.now() / 60_000),
+      ])).digest('hex')}`)
+    : idempotencyKey;
+
   // 3. Reserve the scoped key before invoking any handler or creating an approval.
   let reservation = null;
-  if (idempotencyKey) {
-    reservation = await reserveExecution({ key: idempotencyKey, tool, args: validArgs, tenant, auth, source, workspaceId, threadId, requestId });
+  if (mutationIdempotencyKey) {
+    reservation = await reserveExecution({ key: mutationIdempotencyKey, tool, args: validArgs, tenant, auth, source, workspaceId, threadId, requestId });
     const existing = reservation.existing;
     if (existing) {
       return {
-        httpStatus: ['pending', 'running', 'awaiting_approval'].includes(existing.status) ? 202 : 200,
+        httpStatus: ['pending', 'running', 'awaiting_approval', 'ambiguous'].includes(existing.status) ? 202 : 200,
         deduplicated: true,
         executionId: String(existing._id),
         toolName: existing.toolName,
@@ -200,7 +220,7 @@ export async function dispatchTool({
     const riskLevel = tool.approvalRiskLevel || (tool.risk === 'R2' ? 'standard' : 'high_risk');
     const payload = { ...validArgs, source };
     const approvalTtlMs = Math.max(Number(process.env.HITL_APPROVAL_TTL_MS) || 24 * 60 * 60 * 1000, 60_000);
-    const action = await AIActionRequest.create({
+    const actionFields = {
       orgId: tenant.orgId,
       workspaceId: workspaceId || null,
       threadId: threadId || null,
@@ -219,29 +239,45 @@ export async function dispatchTool({
       payloadHash: computePayloadHash(payload),
       expiresAt: new Date(Date.now() + approvalTtlMs),
       status: 'pending_approval',
-    });
-
-    const executionFields = {
-      orgId: tenant.orgId,
-      userId: auth.userId,
-      workspaceId,
-      threadId,
-      toolName: tool.name,
-      category: tool.category,
-      operation: tool.operation,
-      risk: tool.risk,
-      status: 'awaiting_approval',
-      source,
-      idempotencyKey: idempotencyKey || null,
-      approvalRequestId: action._id,
-      argsSummary: sanitizeSummary(validArgs),
-      resultSummary: { requestId: String(action._id), status: 'pending_approval' },
-      durationMs: Date.now() - startedAt,
-      traceId: requestId,
     };
-    const execution = reservation
-      ? await finishExecution(reservation, executionFields)
-      : await ToolExecution.create(executionFields);
+    const { action, execution } = await withDatabaseTransaction(async (session) => {
+      const [createdAction] = await AIActionRequest.create([actionFields], { session });
+      const executionFields = {
+        orgId: tenant.orgId,
+        userId: auth.userId,
+        workspaceId,
+        threadId,
+        toolName: tool.name,
+        category: tool.category,
+        operation: tool.operation,
+        risk: tool.risk,
+        status: 'awaiting_approval',
+        source,
+        idempotencyKey: mutationIdempotencyKey || null,
+        approvalRequestId: createdAction._id,
+        argsSummary: sanitizeSummary(validArgs),
+        resultSummary: { requestId: String(createdAction._id), status: 'pending_approval' },
+        durationMs: Date.now() - startedAt,
+        traceId: requestId,
+      };
+      const savedExecution = reservation
+        ? await finishExecution(reservation, executionFields, session)
+        : (await ToolExecution.create([executionFields], { session }))[0];
+      await createOutboxEvent({
+          session,
+          orgId: tenant.orgId,
+          entityType: 'ai_action_request',
+          entityId: createdAction._id,
+          eventType: SOCKET_EVENTS.AI_APPROVAL_REQUESTED,
+          correlationId: requestId,
+          metadata: {
+            category: 'approvals',
+            toolName: tool.name,
+            status: 'pending_approval',
+          },
+        });
+      return { action: createdAction, execution: savedExecution };
+    });
 
     emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.AI_APPROVAL_REQUESTED, action);
     emitToRoom(`org:${tenant.orgId}`, SOCKET_EVENTS.AI_ACTION_REQUESTED, action);
@@ -317,15 +353,34 @@ export async function dispatchTool({
       risk: tool.risk,
       status: 'succeeded',
       source,
-      idempotencyKey: idempotencyKey || null,
+      idempotencyKey: mutationIdempotencyKey || null,
       argsSummary: sanitizeSummary(validArgs),
       resultSummary: { ok: true, count: data?.count ?? data?.projectCount ?? undefined },
       durationMs: Date.now() - startedAt,
       traceId: requestId,
     };
-    const execution = reservation
-      ? await finishExecution(reservation, executionFields)
-      : await ToolExecution.create(executionFields);
+    const execution = reservation && tool.operation === 'write'
+      ? await withDatabaseTransaction(async (session) => {
+        const saved = await finishExecution(reservation, executionFields, session);
+        await createOutboxEvent({
+          session,
+          orgId: tenant.orgId,
+          entityType: tool.category || 'entity',
+          entityId: data?.id || saved._id,
+          eventType: SOCKET_EVENTS.ENTITY_MUTATED,
+          correlationId: requestId,
+          metadata: {
+            category: tool.category,
+            toolName: tool.name,
+            operation: 'write',
+            projectId: data?.projectId || null,
+          },
+        });
+        return saved;
+      })
+      : reservation
+        ? await finishExecution(reservation, executionFields)
+        : await ToolExecution.create(executionFields);
     finalized = true;
 
     await writeAuditLog({
@@ -402,11 +457,16 @@ export async function dispatchTool({
       category: tool.category,
       operation: tool.operation,
       risk: tool.risk,
-      status: err?.code === 'TOOL_TIMEOUT' ? 'timed_out' : 'failed',
+      status: err?.code === 'TOOL_TIMEOUT'
+        ? (tool.operation === 'write' ? 'ambiguous' : 'timed_out')
+        : 'failed',
       source,
-      idempotencyKey: idempotencyKey || null,
+      idempotencyKey: mutationIdempotencyKey || null,
       argsSummary: sanitizeSummary(validArgs),
       error: err?.message ? String(err.message).slice(0, 240) : 'Tool execution error',
+      resultSummary: err?.code === 'TOOL_TIMEOUT' && tool.operation === 'write'
+        ? { outcome: 'unknown', retryAllowed: false, reconciliationRequired: true }
+        : undefined,
       durationMs: Date.now() - startedAt,
       traceId: requestId,
     };

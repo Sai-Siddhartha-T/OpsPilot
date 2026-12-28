@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { AIActionRequest } from './models/ai.js';
 import { CodingSession } from './models/codingSession.js';
+import { GitHubInstallation, Repository } from './models/github.js';
 import { createMemberToken, registerOrg } from './test/fixtures.js';
 import { connectIsolatedTestDb, disconnectIsolatedTestDb } from './test/mongoHelper.js';
 
@@ -92,6 +93,26 @@ describe('OpsPilot Voice API — Auth, RBAC & HITL Tool Authorization', () => {
     const owner = await registerOrg(app, 'voice-coder', 'Voice Coder Owner');
     const viewer = await createMemberToken(app, owner.orgId, 'viewer', 'voice-coder-viewer');
 
+    const installationId = Date.now();
+    await GitHubInstallation.create({
+      orgId: owner.orgId,
+      installationId,
+      accountLogin: 'acme',
+      accountType: 'Organization',
+      repositorySelection: 'selected',
+      status: 'active',
+    });
+    await Repository.create({
+      orgId: owner.orgId,
+      installationId,
+      githubRepoId: Date.now(),
+      fullName: 'acme/demo',
+      name: 'demo',
+      owner: 'acme',
+      htmlUrl: 'https://github.com/acme/demo',
+      defaultBranch: 'main',
+    });
+
     const viewerLaunch = await request(app)
       .post('/api/v1/voice/tool-call')
       .set('Authorization', `Bearer ${viewer.token}`)
@@ -111,6 +132,55 @@ describe('OpsPilot Voice API — Auth, RBAC & HITL Tool Authorization', () => {
         args: { repoFullName: 'acme/demo' },
       });
     expect(missingPrompt.status).toBe(400);
+
+    const beforeUnlinked = await CodingSession.countDocuments({ orgId: owner.orgId });
+    const unlinkedRepo = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-org-id', owner.orgId)
+      .send({
+        toolName: 'coder_launch_session',
+        args: { repoFullName: 'acme/not-connected', taskPrompt: 'Do not launch against a different repository' },
+      });
+    expect(unlinkedRepo.status).toBe(404);
+    expect(await CodingSession.countDocuments({ orgId: owner.orgId })).toBe(beforeUnlinked);
+
+    const directUnlinkedRepo = await request(app)
+      .post('/api/v1/coder/sessions')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('x-org-id', owner.orgId)
+      .send({ repoFullName: 'acme/other', taskPrompt: 'Do not launch against an unlinked repo' });
+    expect(directUnlinkedRepo.status).toBe(404);
+    expect(await CodingSession.countDocuments({ orgId: owner.orgId })).toBe(beforeUnlinked);
+
+    const installationMissingOrg = await registerOrg(app, 'voice-coder-no-install', 'No GitHub Install');
+    await Repository.create({
+      orgId: installationMissingOrg.orgId,
+      installationId: Date.now() + 1,
+      githubRepoId: Date.now() + 1,
+      fullName: 'acme/stale',
+      name: 'stale',
+      owner: 'acme',
+      htmlUrl: 'https://github.com/acme/stale',
+      defaultBranch: 'main',
+    });
+    const staleRepo = await request(app)
+      .post('/api/v1/coder/sessions')
+      .set('Authorization', `Bearer ${installationMissingOrg.token}`)
+      .set('x-org-id', installationMissingOrg.orgId)
+      .send({ repoFullName: 'acme/stale', taskPrompt: 'Do not launch without a live GitHub installation' });
+    expect(staleRepo.status).toBe(409);
+    expect(await CodingSession.countDocuments({ orgId: installationMissingOrg.orgId })).toBe(0);
+    const staleVoiceRepo = await request(app)
+      .post('/api/v1/voice/tool-call')
+      .set('Authorization', `Bearer ${installationMissingOrg.token}`)
+      .set('x-org-id', installationMissingOrg.orgId)
+      .send({
+        toolName: 'coder_launch_session',
+        args: { repoFullName: 'acme/stale', taskPrompt: 'Do not launch using a stale connection' },
+      });
+    expect(staleVoiceRepo.status).toBe(409);
+    expect(await CodingSession.countDocuments({ orgId: installationMissingOrg.orgId })).toBe(0);
 
     const launched = await request(app)
       .post('/api/v1/voice/tool-call')

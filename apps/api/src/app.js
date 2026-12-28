@@ -25,6 +25,7 @@ import { mcpRouter } from './routes/mcp.js';
 import { opsRouter } from './routes/ops.js';
 import { orgsRouter } from './routes/orgs.js';
 import { predictionsRouter } from './routes/predictions.js';
+import { realtimeRouter } from './routes/realtime.js';
 import { sandboxRouter } from './routes/sandbox.js';
 import { scimRouter } from './routes/scim.js';
 import { sreRouter } from './routes/sre.js';
@@ -79,6 +80,7 @@ export function createApp() {
     app.use('/api/v1/ai', aiRouter);
     app.use('/api/v1/coder', coderRouter);
     app.use('/api/v1/sandbox', sandboxRouter);
+    app.use('/api/v1/realtime', realtimeRouter);
     app.use('/api/v1/ops', opsRouter);
     app.use('/api/v1/predictions', predictionsRouter);
     app.use('/api/v1/sre', sreRouter);

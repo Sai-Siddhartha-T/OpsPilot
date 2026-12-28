@@ -30,6 +30,9 @@ describe('OpsPilot Stage 2 — Autonomous Developer Workforce E2E (Disposable Re
   });
 
   it('Scenarios 1, 3, 5, 6: multi-file feature -> tests -> branch/commit -> HITL PR gate', async () => {
+    await fs.writeFile(path.join(repoDir, 'user-staged.txt'), 'keep staged\n');
+    await execFileAsync('git', ['add', 'user-staged.txt'], { cwd: repoDir });
+    await fs.writeFile(path.join(repoDir, 'user-unstaged.txt'), 'keep unstaged\n');
     const result = await runAutonomousCodingLoop({
       workspaceDir: repoDir,
       repoFullName: 'acme/demo-app',
@@ -62,8 +65,18 @@ describe('OpsPilot Stage 2 — Autonomous Developer Workforce E2E (Disposable Re
     expect(result.testsPassed).toBe(true);
     expect(result.repairAttemptsUsed).toBe(0);
     expect(result.commit.committed).toBe(true);
+    expect(result.baseCommit).toMatch(/^[a-f0-9]{40}$/i);
+    expect(result.testEvidence.outputDigest).toMatch(/^[a-f0-9]{64}$/);
     expect(result.prApprovalRequest.requiresApproval).toBe(true);
     expect(result.prApprovalRequest.riskLevel).toBe('high_risk');
+    const committedFiles = (await execFileAsync('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], { cwd: repoDir })).stdout;
+    expect(committedFiles).toContain('src/math.js');
+    expect(committedFiles).toContain('test/math.test.js');
+    expect(committedFiles).not.toContain('user-staged.txt');
+    expect(committedFiles).not.toContain('user-unstaged.txt');
+    const remainingStatus = (await execFileAsync('git', ['status', '--short'], { cwd: repoDir })).stdout;
+    expect(remainingStatus).toContain('user-staged.txt');
+    expect(remainingStatus).toContain('user-unstaged.txt');
   });
 
   it('Scenarios 2 & 4: diagnoses broken function/failing test and applies bounded self-repair', async () => {
@@ -75,6 +88,8 @@ describe('OpsPilot Stage 2 — Autonomous Developer Workforce E2E (Disposable Re
       path.join(repoDir, 'math.test.js'),
       'import assert from "node:assert/strict"; import { multiply } from "./math.js"; assert.equal(multiply(3, 4), 12);\n'
     );
+    await execFileAsync('git', ['add', 'math.js', 'math.test.js'], { cwd: repoDir });
+    await execFileAsync('git', ['commit', '-m', 'test: seed broken implementation'], { cwd: repoDir });
 
     const result = await runAutonomousCodingLoop({
       workspaceDir: repoDir,
@@ -105,6 +120,24 @@ describe('OpsPilot Stage 2 — Autonomous Developer Workforce E2E (Disposable Re
     expect(result.repairAttemptsUsed).toBe(1);
     const fixed = await executeRepoTool(repoDir, 'read_file', { filePath: 'math.js' });
     expect(fixed.content).toContain('return a * b;');
+  });
+
+  it('does not create a commit or PR request when required verification fails', async () => {
+    const before = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: repoDir })).stdout.trim();
+    const result = await runAutonomousCodingLoop({
+      workspaceDir: repoDir,
+      repoFullName: 'acme/demo-app',
+      branchName: 'opspilot/blocked-on-tests',
+      taskTitle: 'Add an unverified feature',
+      edits: [{ action: 'create', filePath: 'src/unverified.js', content: 'export const value = 1;\n' }],
+      testRunner: async () => ({ passed: false, exitCode: 1, logs: 'FAIL test suite' }),
+      maxRepairAttempts: 0,
+    });
+    expect(result.testsPassed).toBe(false);
+    expect(result.commit).toBeNull();
+    expect(result.prApprovalRequest).toBeNull();
+    expect(result.testEvidence.verificationStatus).toBe('unverified');
+    expect((await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: repoDir })).stdout.trim()).toBe(before);
   });
 
   it('Sandbox Security: blocks .env, .env.production, .pem, and .key access', () => {

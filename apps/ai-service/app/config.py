@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     default_llm_provider: ProviderName = "gemini"
     default_embedding_provider: ProviderName = "gemini"
     agent_memory_embedding_provider: ProviderName | None = None
+    agent_checkpoint_mode: Literal["require_mongodb", "allow_memory_fallback"] | None = None
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -53,7 +54,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _enforce_production_secrets(self) -> "Settings":
+        if self.agent_checkpoint_mode is None:
+            self.agent_checkpoint_mode = (
+                "require_mongodb" if self.ai_service_env.lower() == "production" else "allow_memory_fallback"
+            )
         if self.ai_service_env.lower() == "production":
+            if self.agent_checkpoint_mode != "require_mongodb":
+                raise ValueError("Production requires AGENT_CHECKPOINT_MODE=require_mongodb")
             token = self.ai_service_token.get_secret_value().strip()
             if not token or token == _DEFAULT_DEV_TOKEN:
                 raise ValueError(

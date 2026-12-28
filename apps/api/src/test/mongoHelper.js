@@ -1,19 +1,23 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { disconnectDatabase } from '../config/db.js';
 
 let fallbackServer = null;
 
 /**
- * Connects Mongoose to a strictly isolated database inside the shared globalSetup MongoMemoryServer.
+ * Connects Mongoose to a strictly isolated database inside a single-node replica set.
  * Explicitly passes `dbName` to mongoose.connect() so `env.MONGODB_DB_NAME` cannot override it.
  */
 export async function connectIsolatedTestDb(suitePrefix = 'suite') {
   let baseUri = process.env.OPSPILOT_TEST_MONGO_URI;
-  if (!baseUri) {
-    fallbackServer = await MongoMemoryServer.create({
+  if (baseUri) {
+    const standalone = /(?:^|[/?&])directConnection=true(?:$|[&])/i.test(baseUri);
+    if (standalone) throw new Error('OPSPILOT_TEST_MONGO_URI must point to a MongoDB replica set for transaction tests');
+  } else {
+    fallbackServer = await MongoMemoryReplSet.create({
       binary: { version: process.env.MONGOMS_VERSION || '7.0.24' },
+      replSet: { count: 1, storageEngine: 'wiredTiger' },
     });
     baseUri = fallbackServer.getUri();
   }
@@ -27,6 +31,7 @@ export async function connectIsolatedTestDb(suitePrefix = 'suite') {
     dbName,
     autoIndex: true,
     serverSelectionTimeoutMS: 10000,
+    maxPoolSize: 5,
   });
   return dbName;
 }

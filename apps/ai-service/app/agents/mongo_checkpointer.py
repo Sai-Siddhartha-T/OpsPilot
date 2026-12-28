@@ -1,10 +1,10 @@
-"""Durable LangGraph checkpointer backed by MongoDB (with MemorySaver fallback).
+"""LangGraph checkpointer backed by MongoDB with an explicit fallback policy.
 
 Features:
 - Non-blocking async wrappers via `asyncio.to_thread()` so sync pymongo never blocks
   the FastAPI event loop.
-- Eager startup connectivity probe (`client.admin.command("ping")`) in
-  `build_checkpointer()` so unreachable MongoDB falls back cleanly to `MemorySaver()`.
+- Eager startup connectivity probe in `build_checkpointer()`; production can
+  require MongoDB and fail closed while development may explicitly use `MemorySaver()`.
 - Safe `put_writes()` upsert with `$setOnInsert` setting `createdAt` + `expireAt`
   (no TTL-less skeleton documents) and defensive `_doc_to_tuple()` guard.
 - Native `bson.Binary` storage for checkpoint & write payloads (~33% smaller than
@@ -277,18 +277,40 @@ class MongoCheckpointer(BaseCheckpointSaver):
 
 
 def build_checkpointer(*, force_memory: bool = False) -> BaseCheckpointSaver:
-    """Returns a durable MongoDB checkpointer when MONGODB_URI is reachable, else MemorySaver."""
-    if force_memory or not get_secret(settings.mongodb_uri):
+    """Build the configured checkpoint backend and never hide a production durability failure."""
+    if force_memory:
+        return MemorySaver()
+    mode = getattr(settings, "agent_checkpoint_mode", None)
+    if mode not in {"require_mongodb", "allow_memory_fallback"}:
+        env_name = str(getattr(settings, "ai_service_env", "development")).lower()
+        mode = "require_mongodb" if env_name == "production" else "allow_memory_fallback"
+    if not get_secret(settings.mongodb_uri):
+        if mode == "require_mongodb":
+            raise RuntimeError("MongoDB checkpointing is required but MONGODB_URI is not configured")
         return MemorySaver()
     try:
-        if not ping_mongo(timeout_ms=3000):
-            logger.warning("MongoDB checkpointer ping failed; falling back to MemorySaver")
-            return MemorySaver()
+        mongo_up = ping_mongo(timeout_ms=3000)
+    except Exception as exc:
+        if mode == "require_mongodb":
+            raise RuntimeError("MongoDB checkpoint initialization failed while durable checkpoints are required") from exc
+        logger.warning("MongoDB checkpointer ping failed (%s); falling back to MemorySaver", exc)
+        return MemorySaver()
+    if not mongo_up:
+        if mode == "require_mongodb":
+            raise RuntimeError("MongoDB checkpointing is required but MongoDB is unavailable")
+        logger.warning("MongoDB checkpointer ping failed; falling back to MemorySaver")
+        return MemorySaver()
+
+    try:
         db = get_db(server_selection_timeout_ms=3000)
         if db is None:
+            if mode == "require_mongodb":
+                raise RuntimeError("MongoDB checkpointing is required but the database client is unavailable")
             return MemorySaver()
         return MongoCheckpointer(db["langgraph_checkpoints"])
     except Exception as exc:
+        if mode == "require_mongodb":
+            raise RuntimeError("MongoDB checkpoint initialization failed while durable checkpoints are required") from exc
         logger.warning(
             "MongoDB checkpointer unavailable (%s); falling back to MemorySaver", exc
         )

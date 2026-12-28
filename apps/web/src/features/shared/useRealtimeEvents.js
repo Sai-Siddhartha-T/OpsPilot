@@ -6,7 +6,7 @@ import { SOCKET_EVENTS } from '@opspilot/shared';
 import { useJarvisStore } from '@/features/jarvis/JarvisStore.js';
 import { useAuthStore } from '@/store/useAuthStore';
 import { invalidateMutationQueries } from './queryInvalidation.js';
-import { refreshAccessToken } from '@/lib/api';
+import { api, refreshAccessToken } from '@/lib/api';
 
 /**
  * Single Socket.IO listener syncing TanStack Query approval & engineering caches.
@@ -19,6 +19,8 @@ export function useRealtimeEvents() {
   const setSocketStatus = useAuthStore((s) => s.setSocketStatus);
   const queryClient = useQueryClient();
   const socketRef = useRef(null);
+  const replayCursorRef = useRef(null);
+  const replayOrgIdRef = useRef(orgId);
   const activeProjectIdRef = useRef(activeProjectId);
   activeProjectIdRef.current = activeProjectId;
 
@@ -68,6 +70,53 @@ export function useRealtimeEvents() {
       void queryClient.invalidateQueries({ queryKey: ['ai'] });
     };
 
+    const seenEventIds = new Set();
+    const applyOutboxEvent = (event) => {
+      if (event?.eventId) {
+        if (seenEventIds.has(event.eventId)) return;
+        seenEventIds.add(event.eventId);
+        if (seenEventIds.size > 1000) seenEventIds.delete(seenEventIds.values().next().value);
+      }
+      if (event?.eventType === SOCKET_EVENTS.ENTITY_MUTATED) {
+        invalidateMutationQueries(queryClient, {
+          category: event.category,
+          toolName: event.toolName,
+          operation: event.operation || 'write',
+        });
+      } else if ([SOCKET_EVENTS.AI_APPROVAL_UPDATED, SOCKET_EVENTS.AI_ACTION_UPDATED, SOCKET_EVENTS.AI_APPROVAL_REQUESTED].includes(event?.eventType)) {
+        upsertApproval(event);
+      }
+    };
+    const recoverOutbox = async () => {
+      if (typeof window === 'undefined') return;
+      if (replayOrgIdRef.current !== orgId) {
+        replayOrgIdRef.current = orgId;
+        replayCursorRef.current = null;
+      }
+      const storageKey = `opspilot:outbox-cursor:${orgId}`;
+      try {
+        replayCursorRef.current ||= window.sessionStorage.getItem(storageKey);
+      } catch {
+        // Recovery still works within this mounted session when storage is unavailable.
+      }
+      for (let page = 0; page < 10; page += 1) {
+        const cursor = replayCursorRef.current;
+        const query = new URLSearchParams({ limit: '100' });
+        if (cursor) query.set('cursor', cursor);
+        try {
+          const response = await api.get(`/api/v1/realtime/events?${query.toString()}`);
+          const events = response?.data?.events || [];
+          for (const event of events) applyOutboxEvent(event);
+          const nextCursor = response?.data?.cursor || cursor;
+          replayCursorRef.current = nextCursor;
+          try { if (nextCursor) window.sessionStorage.setItem(storageKey, nextCursor); } catch { /* storage is optional */ }
+          if (events.length < 100 || !nextCursor || nextCursor === cursor) break;
+        } catch {
+          break;
+        }
+      }
+    };
+
     socket.on('connect', () => {
       setSocketStatus('connected');
       if (activeProjectIdRef.current) {
@@ -76,6 +125,7 @@ export function useRealtimeEvents() {
       // Recover authoritative state after reconnect (including inline JARVIS approval cards)
       void queryClient.invalidateQueries({ queryKey: ['approvals'] });
       void queryClient.invalidateQueries({ queryKey: ['approval'] });
+      void recoverOutbox();
     });
 
     socket.on('disconnect', () => setSocketStatus('disconnected'));
@@ -100,11 +150,7 @@ export function useRealtimeEvents() {
     socket.on(SOCKET_EVENTS.GITHUB_PR_UPDATED, invalidateGithub);
     socket.on(SOCKET_EVENTS.ENTITY_MUTATED, (evt) => {
       const cat = String(evt?.category || '').toLowerCase();
-      invalidateMutationQueries(queryClient, {
-        category: cat,
-        toolName: evt?.toolName,
-        operation: 'write',
-      });
+      applyOutboxEvent({ ...evt, eventType: SOCKET_EVENTS.ENTITY_MUTATED });
       if (evt?.projectId && ['engineering', 'sprints', 'projects'].includes(cat)) {
         useAuthStore.getState().setActiveProjectId(String(evt.projectId));
       }

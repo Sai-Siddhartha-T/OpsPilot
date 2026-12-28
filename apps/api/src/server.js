@@ -1,15 +1,20 @@
 import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { ensureDatabaseIndexes } from './config/indexes.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { closeGitHubQueue, initGitHubQueue } from './queues/githubQueue.js';
 import { closeSocketServer, initSocketServer } from './realtime/socket.js';
+import { startSandboxLeaseReaper, stopSandboxLeaseReaper } from './services/sandboxReaper.js';
+import { startOutboxPublisher, stopOutboxPublisher } from './services/outbox.js';
 
 const SHUTDOWN_TIMEOUT_MS = Number(process.env.SHUTDOWN_TIMEOUT_MS || 10_000);
 
 async function main() {
   await connectDatabase();
+  await ensureDatabaseIndexes();
+  await startSandboxLeaseReaper();
   await initGitHubQueue();
 
   const app = createApp();
@@ -22,6 +27,7 @@ async function main() {
   } else {
     logger.info('Socket.IO server disabled via DISABLE_SOCKETS=true');
   }
+  startOutboxPublisher();
 
   server.on('error', (err) => {
     logger.fatal({ err, code: err.code, port: env.API_PORT }, 'HTTP server failed to bind or errored');
@@ -51,6 +57,12 @@ async function main() {
     server.close(async (closeErr) => {
       if (closeErr) {
         logger.error({ err: closeErr }, 'Error while closing HTTP server');
+      }
+      try {
+        stopSandboxLeaseReaper();
+        stopOutboxPublisher();
+      } catch (err) {
+        logger.error({ err }, 'Error stopping sandbox lease reaper during shutdown');
       }
       try {
         await closeSocketServer();

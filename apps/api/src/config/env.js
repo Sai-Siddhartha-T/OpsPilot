@@ -40,6 +40,10 @@ const envSchema = z
     GITHUB_WEBHOOK_SECRET: z.string().optional(),
     GITHUB_CALLBACK_URL: z.string().optional(),
     GITHUB_INSTALLATION_ID: z.string().optional(),
+    OIDC_CLIENT_ID: z.string().optional(),
+    OIDC_CLIENT_SECRET: z.string().optional(),
+    OIDC_CALLBACK_URL: z.string().optional(),
+    OIDC_JWKS_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(5000),
     GEMINI_API_KEY: z.string().optional(),
     OPENAI_API_KEY: z.string().optional(),
     ANTHROPIC_API_KEY: z.string().optional(),
@@ -72,6 +76,13 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['AI_SERVICE_TOKEN'],
           message: 'Must not use default development AI_SERVICE_TOKEN in production',
+        });
+      }
+      if (!data.COOKIE_SECURE) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['COOKIE_SECURE'],
+          message: 'COOKIE_SECURE must be true in production',
         });
       }
     }

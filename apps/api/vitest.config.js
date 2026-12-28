@@ -45,6 +45,7 @@ export default defineConfig({
     // isolated DB name via `src/test/mongoHelper.js`, so forked workers never contend on ports.
     pool: 'forks',
     fileParallelism: true,
+    maxWorkers: 4,
     testTimeout: 60000,
     hookTimeout: 300000,
     env: {

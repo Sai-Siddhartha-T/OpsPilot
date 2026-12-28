@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "lint": "node --check src/server.js && node --check src/app.js",
-    "typecheck": "node -e \"console.log('JavaScript/JSX workspace (no TypeScript migration per AGENTS.md)')\"",
+    "lint": "node ../../scripts/api-lint.mjs",
+    "typecheck": "node ../../scripts/api-lint.mjs --static",
     "test": "vitest run",
     "test:security": "vitest run src/security.stage5.test.js src/jarvis.hardening.test.js src/coder.policy.test.js",
     "test:coverage": "vitest run --coverage",

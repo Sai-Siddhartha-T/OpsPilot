@@ -6,7 +6,7 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { requireAuth, requirePermission, requireTenant } from '../middleware/auth.js';
 import { CodingSession } from '../models/codingSession.js';
-import { Repository } from '../models/github.js';
+import { GitHubInstallation, Repository } from '../models/github.js';
 import { AIActionRequest } from '../models/ai.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -155,14 +155,20 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
       );
     }
 
-    // Warn/log if repository isn't synced under tenant yet (non-breaking for test fixtures)
-    const connectedRepo = await Repository.exists({
+    const escapedRepoName = repoFullName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const activeInstallations = await GitHubInstallation.find({ orgId: req.tenant.orgId, status: 'active' })
+      .select('installationId')
+      .lean();
+    const activeInstallationIds = activeInstallations.map((item) => item.installationId);
+    if (!activeInstallationIds.length) throw Errors.conflict('An active GitHub App installation is required for coding sessions.');
+    const linkedRepos = await Repository.find({
       orgId: req.tenant.orgId,
-      fullName: repoFullName,
-    });
-    if (!connectedRepo) {
-      logger.warn({ orgId: req.tenant.orgId, repoFullName }, 'Coder session requested for unlinked repository');
-    }
+      installationId: { $in: activeInstallationIds },
+      fullName: new RegExp(`^${escapedRepoName}$`, 'i'),
+    }).limit(2).select('fullName defaultBranch').lean();
+    if (!linkedRepos.length) throw Errors.notFound('Connected repository in the active organization');
+    if (linkedRepos.length > 1) throw Errors.badRequest('Repository name is ambiguous; use its exact connected name.');
+    const selectedRepo = linkedRepos[0];
 
     const branchSlug = taskPrompt
       .toLowerCase()
@@ -192,7 +198,7 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
         headers,
         body: JSON.stringify({
           org_id: req.tenant.orgId,
-          repo_full_name: repoFullName,
+          repo_full_name: selectedRepo.fullName,
           task_prompt: taskPrompt,
           base_branch: baseBranch,
           llm_provider: llmProvider,
@@ -203,10 +209,10 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
       if (aiRes.ok) {
         aiPlan = await aiRes.json();
       } else {
-        logger.warn({ status: aiRes.status, repoFullName }, 'AI coder planner returned non-OK status');
+        logger.warn({ status: aiRes.status, repoFullName: selectedRepo.fullName }, 'AI coder planner returned non-OK status');
       }
     } catch (aiErr) {
-      logger.warn({ err: aiErr?.message || aiErr, repoFullName }, 'AI coder planner unreachable; using fallback plan');
+      logger.warn({ err: aiErr?.message || aiErr, repoFullName: selectedRepo.fullName }, 'AI coder planner unreachable; using fallback plan');
     }
 
     const policyReport = evaluateCoderPolicy(aiPlan.proposedEdits || []);
@@ -226,7 +232,7 @@ coderRouter.post('/sessions', requirePermission('ai:invoke'), async (req, res, n
     const session = await CodingSession.create({
       orgId: req.tenant.orgId,
       createdBy: req.auth.userId,
-      repoFullName: String(repoFullName).trim(),
+      repoFullName: selectedRepo.fullName,
       baseBranch: String(baseBranch),
       branchName,
       taskPrompt: String(taskPrompt).trim(),

@@ -36,12 +36,15 @@ function makeProjectKey(name) {
 }
 
 async function resolveWorkspace(orgId, userId, requestedWorkspaceId) {
-  if (requestedWorkspaceId && mongoose.isValidObjectId(requestedWorkspaceId)) {
+  if (requestedWorkspaceId) {
+    if (!mongoose.isValidObjectId(requestedWorkspaceId)) throw Errors.badRequest('Invalid workspace ID');
     const found = await Workspace.findOne({ _id: requestedWorkspaceId, orgId }).lean();
-    if (found) return found;
+    if (!found) throw Errors.notFound('Workspace in the active organization');
+    return found;
   }
-  const existing = await Workspace.findOne({ orgId }).sort({ createdAt: 1 }).lean();
-  if (existing) return existing;
+  const existing = await Workspace.find({ orgId }).sort({ createdAt: 1 }).limit(2).lean();
+  if (existing.length === 1) return existing[0];
+  if (existing.length > 1) throw Errors.badRequest('Workspace is ambiguous; provide workspaceId.');
   return Workspace.create({
     orgId,
     name: 'Default Workspace',
@@ -52,18 +55,31 @@ async function resolveWorkspace(orgId, userId, requestedWorkspaceId) {
 }
 
 async function resolveProject(orgId, projectId, projectName) {
-  if (projectId && mongoose.isValidObjectId(projectId)) {
+  if (projectId) {
+    if (!mongoose.isValidObjectId(projectId)) throw Errors.badRequest('Invalid project ID');
     const found = await Project.findOne({ _id: projectId, orgId }).lean();
-    if (found) return found;
+    if (!found) throw Errors.notFound('Project in the active organization');
+    return found;
   }
   if (projectName) {
-    const byName = await Project.findOne({
+    const byName = await Project.find({
       orgId,
       name: new RegExp(`^${String(projectName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-    }).lean();
-    if (byName) return byName;
+    }).limit(2).lean();
+    if (byName.length > 1) throw Errors.badRequest('Project name is ambiguous; provide projectId.');
+    if (!byName.length) throw Errors.notFound('Project');
+    return byName[0];
   }
-  return Project.findOne({ orgId, status: 'active' }).sort({ createdAt: -1 }).lean();
+  const active = await Project.find({ orgId, status: 'active' }).sort({ createdAt: -1 }).limit(2).lean();
+  if (active.length > 1) throw Errors.badRequest('Project is ambiguous; provide projectId or projectName.');
+  return active[0] || null;
+}
+
+async function resolveNamedResource(Model, query, label) {
+  const matches = await Model.find(query).limit(2).lean();
+  if (matches.length > 1) throw Errors.badRequest(`${label} is ambiguous; provide its ID.`);
+  if (!matches.length) throw Errors.notFound(label);
+  return matches[0];
 }
 
 /**
@@ -310,11 +326,19 @@ export const ACTION_TOOLS = [
       if (args.storyPoints !== undefined) update.storyPoints = args.storyPoints;
       if (args.sprintName) {
         const escaped = args.sprintName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const sprint = await Sprint.findOne({
+        const matches = await Sprint.find({
           orgId: context.orgId,
           name: new RegExp(`^${escaped}$`, 'i'),
-        }).lean();
-        if (sprint) update.sprintId = sprint._id;
+        }).limit(2).lean();
+        if (matches.length > 1) throw Errors.badRequest('Sprint name is ambiguous; provide a unique sprint name.');
+        const sprint = matches[0];
+        if (!sprint) throw Errors.notFound('Sprint');
+        const targetItem = await WorkItem.findOne({ orgId: context.orgId, issueKey: args.issueKey.toUpperCase() }).select('projectId').lean();
+        if (!targetItem) throw Errors.notFound(`WorkItem ${args.issueKey}`);
+        if (String(sprint.projectId) !== String(targetItem.projectId)) {
+          throw Errors.badRequest('Sprint must belong to the work item project.');
+        }
+        update.sprintId = sprint._id;
       }
       if (Object.keys(update).length === 0) {
         throw Errors.badRequest('Provide at least one field to update.');
@@ -358,16 +382,16 @@ export const ACTION_TOOLS = [
     }),
     async handler({ args, context }) {
       let query = null;
-      if (args.sprintId && mongoose.isValidObjectId(args.sprintId)) {
+      if (args.sprintId) {
+        if (!mongoose.isValidObjectId(args.sprintId)) throw Errors.badRequest('Invalid sprint ID');
         query = { _id: args.sprintId, orgId: context.orgId };
       } else if (args.sprintName || args.name) {
         const lookup = String(args.sprintName || args.name).trim();
         const escaped = lookup.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        query = { orgId: context.orgId, name: new RegExp(`^${escaped}$`, 'i') };
+        const sprint = await resolveNamedResource(Sprint, { orgId: context.orgId, name: new RegExp(`^${escaped}$`, 'i') }, 'Sprint');
+        query = { _id: sprint._id, orgId: context.orgId };
       } else {
-        const latest = await Sprint.findOne({ orgId: context.orgId }).sort({ createdAt: -1 }).lean();
-        if (!latest) throw Errors.notFound('Sprint');
-        query = { _id: latest._id, orgId: context.orgId };
+        throw Errors.badRequest('Provide sprintId or sprintName to select a sprint.');
       }
       const update = {};
       if (args.name !== undefined && args.sprintName !== undefined) update.name = args.name.trim();
@@ -445,15 +469,15 @@ export const ACTION_TOOLS = [
       const Incident = getModel('Incident');
       if (!Incident) throw Errors.notFound('Incident model');
       let query;
-      if (args.incidentId && mongoose.isValidObjectId(args.incidentId)) {
+      if (args.incidentId) {
+        if (!mongoose.isValidObjectId(args.incidentId)) throw Errors.badRequest('Invalid incident ID');
         query = { _id: args.incidentId, orgId: context.orgId };
       } else if (args.title) {
         const escaped = args.title.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        query = { orgId: context.orgId, title: new RegExp(escaped, 'i') };
+        const incident = await resolveNamedResource(Incident, { orgId: context.orgId, title: new RegExp(`^${escaped}$`, 'i') }, 'Incident');
+        query = { _id: incident._id, orgId: context.orgId };
       } else {
-        const latest = await Incident.findOne({ orgId: context.orgId, status: { $ne: 'resolved' } }).sort({ createdAt: -1 }).lean();
-        if (!latest) throw Errors.notFound('Open incident');
-        query = { _id: latest._id, orgId: context.orgId };
+        throw Errors.badRequest('Provide incidentId or exact title to select an incident.');
       }
       const update = {};
       if (args.status) {
@@ -494,14 +518,13 @@ export const ACTION_TOOLS = [
       const Release = getModel('Release');
       if (!Release) throw Errors.notFound('Release model');
       let query;
-      if (args.releaseId && mongoose.isValidObjectId(args.releaseId)) {
+      if (args.releaseId) {
+        if (!mongoose.isValidObjectId(args.releaseId)) throw Errors.badRequest('Invalid release ID');
         query = { _id: args.releaseId, orgId: context.orgId };
       } else if (args.version) {
         query = { orgId: context.orgId, version: args.version.trim() };
       } else {
-        const latest = await Release.findOne({ orgId: context.orgId }).sort({ createdAt: -1 }).lean();
-        if (!latest) throw Errors.notFound('Release');
-        query = { _id: latest._id, orgId: context.orgId };
+        throw Errors.badRequest('Provide releaseId or version to select a release.');
       }
       const update = {};
       if (args.environment) update.environment = args.environment;
@@ -885,15 +908,21 @@ export const ACTION_TOOLS = [
     async handler({ args, context }) {
       const requested = String(args.repoFullName).trim();
       const escaped = requested.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const repos = await Repository.find({ orgId: context.orgId })
-        .select('fullName name defaultBranch')
+      const activeInstallations = await GitHubInstallation.find({ orgId: context.orgId, status: 'active' })
+        .select('installationId')
         .lean();
-      let matched =
-        repos.find((r) => r.fullName.toLowerCase() === requested.toLowerCase()) ||
-        repos.find((r) => r.name.toLowerCase() === requested.split('/').pop().toLowerCase()) ||
-        repos.find((r) => new RegExp(escaped, 'i').test(r.fullName));
-      const repoFullName = matched?.fullName || requested;
-      const baseBranch = args.baseBranch || matched?.defaultBranch || 'main';
+      const activeInstallationIds = activeInstallations.map((item) => item.installationId);
+      if (!activeInstallationIds.length) throw Errors.conflict('An active GitHub App installation is required for coding sessions.');
+      const matches = await Repository.find({
+        orgId: context.orgId,
+        installationId: { $in: activeInstallationIds },
+        fullName: new RegExp(`^${escaped}$`, 'i'),
+      }).limit(2).select('fullName defaultBranch').lean();
+      if (!matches.length) throw Errors.notFound('Connected repository in the active organization');
+      if (matches.length > 1) throw Errors.badRequest('Repository name is ambiguous; use its exact connected name.');
+      const matched = matches[0];
+      const repoFullName = matched.fullName;
+      const baseBranch = args.baseBranch || matched.defaultBranch || 'main';
       const taskPrompt = args.taskPrompt.trim();
       const llmProvider = args.llmProvider || 'gemini';
       const llmModel = args.llmModel ? String(args.llmModel).trim() : undefined;

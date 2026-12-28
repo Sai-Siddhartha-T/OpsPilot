@@ -16,6 +16,7 @@ describe('OpsPilot Phase 9 — Controlled Repo Tools & Security Boundaries', () 
     await execFileAsync('git', ['init'], { cwd: tmpDir });
     await execFileAsync('git', ['config', 'user.email', 'test@opspilot.local'], { cwd: tmpDir });
     await execFileAsync('git', ['config', 'user.name', 'Test'], { cwd: tmpDir });
+    await execFileAsync('git', ['commit', '--allow-empty', '-m', 'test: initialize disposable repo'], { cwd: tmpDir });
   });
 
   afterAll(async () => {
@@ -62,11 +63,16 @@ describe('OpsPilot Phase 9 — Controlled Repo Tools & Security Boundaries', () 
 
     const commit = await executeRepoTool(tmpDir, 'create_commit', {
       message: 'feat: update greeting',
+      files: ['src/hello.js'],
     });
     expect(commit.committed).toBe(true);
 
     const status = await executeRepoTool(tmpDir, 'git_status', {});
     expect(status.status).toContain('opspilot/test-branch');
+    await expect(executeRepoTool(tmpDir, 'create_branch', { branchName: 'opspilot/test-branch' }))
+      .rejects.toThrow(/already exists/i);
+    await expect(executeRepoTool(tmpDir, 'create_commit', { message: 'unsafe implicit stage' }))
+      .rejects.toThrow(/explicit list/i);
   });
 
   it('extracts structured errors and forces HITL approval for PR creation', async () => {

@@ -210,7 +210,7 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
     case 'create_file': {
       const filePath = await resolveSafePathReal(workspaceDir, args.filePath);
       await fs.mkdir(path.dirname(filePath), { recursive: true });
-      await fs.writeFile(filePath, String(args.content ?? ''), 'utf8');
+      await fs.writeFile(filePath, String(args.content ?? ''), { encoding: 'utf8', flag: 'wx' });
       return { created: true, filePath: args.filePath };
     }
 
@@ -251,11 +251,19 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
 
     case 'create_branch': {
       const branch = String(args.branchName || '').trim();
-      if (!/^[a-zA-Z0-9._/-]{2,80}$/.test(branch) || branch.includes('..')) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]{1,79}$/.test(branch) || branch.includes('..') || branch.endsWith('.') || branch.includes('//') || branch.includes('@{')) {
         throw new Error(`Invalid branch name: ${branch}`);
       }
-      await runGit(workspaceDir, ['checkout', '-B', branch]);
-      return { branch };
+      const current = await runGit(workspaceDir, ['rev-parse', 'HEAD']);
+      if (args.baseCommit && current.stdout !== String(args.baseCommit)) {
+        throw new Error('Repository HEAD changed since the expected base commit was captured');
+      }
+      const refs = await runGit(workspaceDir, ['branch', '--format=%(refname:short)']);
+      if (refs.stdout.split(/\r?\n/).some((ref) => ref.trim() === branch)) {
+        throw new Error(`Branch already exists: ${branch}`);
+      }
+      await runGit(workspaceDir, ['switch', '--create', branch, current.stdout]);
+      return { branch, baseCommit: current.stdout };
     }
 
     case 'create_commit': {
@@ -263,28 +271,19 @@ export async function executeRepoTool(workspaceDir, toolName, args = {}) {
       if (!message) throw new Error('Commit message is required');
       // Stage only explicit non-sensitive files when provided; otherwise exclude sensitive paths
       const explicitFiles = Array.isArray(args.files) ? args.files.filter((f) => typeof f === 'string') : [];
-      if (explicitFiles.length > 0) {
-        const safeFiles = [];
-        for (const f of explicitFiles) {
-          await resolveSafePathReal(workspaceDir, f);
-          safeFiles.push(f);
-        }
-        await runGit(workspaceDir, ['add', '--', ...safeFiles]);
-      } else {
-        await runGit(workspaceDir, [
-          'add',
-          '--all',
-          '--',
-          '.',
-          ':(exclude).env*',
-          ':(exclude)*.pem',
-          ':(exclude)*.key',
-          ':(exclude)*.p12',
-          ':(exclude)*.pfx',
-        ]);
+      if (explicitFiles.length === 0) {
+        throw new Error('Commit requires an explicit list of session-owned files');
       }
-      const { stdout } = await runGit(workspaceDir, ['commit', '-m', message]);
-      return { committed: true, message, output: stdout };
+      const safeFiles = [];
+      for (const f of [...new Set(explicitFiles)]) {
+        await resolveSafePathReal(workspaceDir, f);
+        if (isSensitivePath(f)) throw new Error(`Sensitive file cannot be committed: ${f}`);
+        safeFiles.push(f);
+      }
+      await runGit(workspaceDir, ['add', '--', ...safeFiles]);
+      const { stdout } = await runGit(workspaceDir, ['commit', '--only', '-m', message, '--', ...safeFiles]);
+      const head = await runGit(workspaceDir, ['rev-parse', 'HEAD']);
+      return { committed: true, message, commitSha: head.stdout, output: stdout };
     }
 
     case 'create_pull_request': {

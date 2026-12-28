@@ -38,6 +38,7 @@ export async function processWebhookEvent(jobData, options = {}) {
             const ownerObj = repo.owner;
             const savedRepo = await Repository.findOneAndUpdate({ orgId, githubRepoId: Number(repo.id) }, {
                 $set: {
+                    installationId: Number(installationId),
                     fullName: String(repo.full_name),
                     name: String(repo.name),
                     owner: String(ownerObj?.login ?? ''),
@@ -72,6 +73,7 @@ export async function processWebhookEvent(jobData, options = {}) {
                 { orgId, githubRepoId: Number(repo.id) },
                 {
                     $set: {
+                        installationId: Number(installationId),
                         fullName: String(repo.full_name),
                         name: String(repo.name),
                         owner: String(repo.owner?.login ?? repo.owner?.name ?? ''),
@@ -135,6 +137,7 @@ export async function processWebhookEvent(jobData, options = {}) {
                     { orgId, githubRepoId: Number(r.id) },
                     {
                         $set: {
+                            installationId: Number(installationId),
                             fullName: String(r.full_name),
                             name: String(r.name),
                             owner: String(String(r.full_name || '').split('/')[0] || ''),
@@ -263,6 +266,7 @@ export async function syncInstallationForOrg(orgId, installationId) {
     for (const r of repos) {
         const savedRepo = await Repository.findOneAndUpdate({ orgId, githubRepoId: r.id }, {
             $set: {
+                installationId: Number(installationId),
                 fullName: r.full_name,
                 name: r.name,
                 owner: r.owner.login,

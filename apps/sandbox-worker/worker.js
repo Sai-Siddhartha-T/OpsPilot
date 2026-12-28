@@ -43,17 +43,23 @@ const ALLOWED_COMMANDS = new Set(['inspect', 'diff', 'lint', 'static_analysis', 
  * Executes a strictly allowlisted sandbox command inside an isolated workspace dir
  * with a scrubbed environment (zero host secrets leaked to child processes).
  */
-export async function executeAllowlistedCommand({ command, workDir, timeoutSeconds = 60 }) {
+export async function executeAllowlistedCommand({ command, workDir, timeoutSeconds = 60, signal }) {
   if (!ALLOWED_COMMANDS.has(command)) {
     return { exitCode: 126, status: 'failed', output: `Command "${command}" is not allowlisted.` };
   }
-  const safeEnv = {
-    PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
-    HOME: workDir,
-    TMPDIR: workDir,
-    NODE_ENV: 'test',
-    CI: 'true',
-  };
+    const safeEnv = {
+      PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+      HOME: workDir,
+      TMPDIR: workDir,
+      NODE_ENV: 'test',
+      CI: 'true',
+      NO_PROXY: '*',
+    };
+    // Explicitly guarantee zero proxy or host-secret leakage to child processes
+    delete safeEnv.HTTP_PROXY;
+    delete safeEnv.HTTPS_PROXY;
+    delete safeEnv.ALL_PROXY;
+    delete safeEnv.NODE_OPTIONS;
   const timeoutMs = Math.min(Math.max(Number(timeoutSeconds) || 60, 5), 600) * 1000;
 
   // Run the repository's own scripts. Missing scripts are failures, never passes.
@@ -69,10 +75,14 @@ export async function executeAllowlistedCommand({ command, workDir, timeoutSecon
     }
     try {
       const windowsNpm = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-      const executable = process.platform === 'win32' ? process.execPath : 'npm';
-      const args = process.platform === 'win32' ? [windowsNpm, 'run', command] : ['run', command];
+      const resolvedNpmCli = process.env.npm_execpath;
+      const npmCli = resolvedNpmCli && fs.existsSync(resolvedNpmCli)
+        ? resolvedNpmCli
+        : (process.platform === 'win32' && fs.existsSync(windowsNpm) ? windowsNpm : null);
+      const executable = npmCli ? process.execPath : 'npm';
+      const args = npmCli ? [npmCli, 'run', command] : ['run', command];
       const { stdout, stderr } = await execFileAsync(executable, args, {
-        cwd: workDir, env: safeEnv, timeout: timeoutMs, maxBuffer: 1024 * 1024,
+        cwd: workDir, env: safeEnv, timeout: timeoutMs, maxBuffer: 1024 * 1024, signal,
       });
       return { exitCode: 0, status: 'succeeded', output: `${stdout || ''}\n${stderr || ''}`.trim() };
     } catch (err) {
@@ -114,6 +124,7 @@ export async function executeAllowlistedCommand({ command, workDir, timeoutSecon
       env: safeEnv,
       timeout: timeoutMs,
       maxBuffer: 1024 * 1024,
+      signal,
     });
     return {
       exitCode: 0,
@@ -154,19 +165,42 @@ export async function runSingleJobCycle({
   const { data: job } = await claimRes.json();
   const jobWorkDir = path.join(workRoot, String(job._id));
   fs.mkdirSync(jobWorkDir, { recursive: true });
+  const controller = new AbortController();
+  let cancelPollInFlight = false;
+  const pollCancellation = async () => {
+    if (cancelPollInFlight || controller.signal.aborted) return;
+    cancelPollInFlight = true;
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/v1/sandbox/worker/jobs/${job._id}/cancel-status?leaseId=${encodeURIComponent(job.leaseId)}`, {
+        headers: { 'x-worker-token': workerToken },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.ok) {
+        const result = await response.json();
+        if (result?.data?.cancelRequested) controller.abort();
+      }
+    } catch {
+      // A transient control-plane network failure does not imply cancellation.
+    } finally {
+      cancelPollInFlight = false;
+    }
+  };
+  const cancelPoll = setInterval(() => { void pollCancellation(); }, 500);
+  cancelPoll.unref?.();
 
   try {
     let execResult;
     const startedAt = new Date().toISOString();
     try {
       if (!repoResolver) throw new Error('Repository source is not configured.');
-      const resolved = await repoResolver(job, jobWorkDir);
+      const resolved = await repoResolver(job, jobWorkDir, { signal: controller.signal });
       if (!resolved?.directory || !/^[a-f0-9]{40,64}$/i.test(resolved.baseCommit || '')) {
         throw new Error('Repository resolver did not return a directory and base commit.');
       }
       execResult = await executeAllowlistedCommand({
         command: job.command, workDir: resolved.directory,
         timeoutSeconds: job.limits?.timeoutSeconds || 60,
+        signal: controller.signal,
       });
       if (['test', 'lint', 'build'].includes(job.command)) {
         const metadata = {
@@ -179,6 +213,27 @@ export async function runSingleJobCycle({
       }
     } catch (err) {
       execResult = { exitCode: 1, status: 'failed', output: `Repository execution failed: ${err.message}` };
+    }
+
+    if (controller.signal.aborted) {
+      const envelope = {
+        jobId: String(job._id),
+        workerId,
+        leaseId: job.leaseId,
+        nonce: job.completionNonce,
+        result: 'terminated',
+      };
+      const ackRes = await fetch(`${apiBaseUrl}/api/v1/sandbox/worker/jobs/${job._id}/cancel-ack`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-worker-token': workerToken },
+        body: JSON.stringify({
+          leaseId: job.leaseId,
+          nonce: job.completionNonce,
+          signature: signEnvelope(envelope, completionKeyHex),
+        }),
+      });
+      if (!ackRes.ok) throw new Error(`Cancellation acknowledgment failed with HTTP ${ackRes.status}`);
+      return { claimed: true, cancelled: true, job: (await ackRes.json()).data };
     }
 
     const executedAt = new Date().toISOString();
@@ -220,6 +275,7 @@ export async function runSingleJobCycle({
     const done = await completeRes.json();
     return { claimed: true, job: done.data };
   } finally {
+    clearInterval(cancelPoll);
     fs.rmSync(jobWorkDir, { recursive: true, force: true });
   }
 }
@@ -227,19 +283,19 @@ export async function runSingleJobCycle({
 // Optional operator-provisioned local repositories for reproducible demonstrations.
 // Each entry maps a repository name to a local Git directory and an optional ref.
 export function createLocalRepoResolver(sources) {
-  return async (job, workDir) => {
+  return async (job, workDir, { signal } = {}) => {
     const source = sources?.[job.repoFullName];
     if (!source?.path || !path.isAbsolute(source.path)) throw new Error('Repository source is not configured.');
     const directory = path.join(workDir, 'repository');
     const options = { timeout: 60_000, maxBuffer: 1024 * 1024 };
-    await execFileAsync('git', ['clone', '--no-hardlinks', '--no-checkout', '--', source.path, directory], options);
+    await execFileAsync('git', ['clone', '--no-hardlinks', '--no-checkout', '--', source.path, directory], { ...options, signal });
     const ref = source.ref || 'HEAD';
     if (!/^[A-Za-z0-9_./-]+$/.test(ref) || ref.startsWith('-') || ref.includes('..')) {
       throw new Error('Invalid repository reference.');
     }
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { ...options, cwd: directory });
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { ...options, cwd: directory, signal });
     const baseCommit = stdout.trim();
-    await execFileAsync('git', ['checkout', '--detach', baseCommit], { ...options, cwd: directory });
+    await execFileAsync('git', ['checkout', '--detach', baseCommit], { ...options, cwd: directory, signal });
     return { directory, baseCommit };
   };
 }
@@ -259,6 +315,18 @@ async function main() {
     process.exit(1);
   }
   console.info(`[sandbox-worker] Online as ${workerId} (runtime=hardened-docker-local, egress=none, rootfs=ro)`);
+
+  const heartbeat = setInterval(() => {
+    void fetch(`${apiBaseUrl}/api/v1/sandbox/worker/heartbeat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-worker-token': workerToken },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(5000),
+    }).catch((err) => {
+      console.error('[sandbox-worker] Heartbeat failed:', err?.message || err);
+    });
+  }, 15_000);
+  heartbeat.unref?.();
 
   while (true) {
     try {

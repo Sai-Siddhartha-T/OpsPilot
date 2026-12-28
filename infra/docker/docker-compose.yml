@@ -55,10 +55,14 @@ services:
       - ../../.env
     environment:
       - NODE_ENV=production
+      - COOKIE_SECURE=true
       - API_PORT=4000
       - REDIS_URL=redis://redis:6379
       - AI_SERVICE_URL=http://ai-service:8000
       - GITHUB_PRIVATE_KEY_PATH=/app/secrets/github-app.pem
+    networks:
+      - default
+      - sandbox_internal
     volumes:
       - ../../opspilot-integration.2026-12-24.private-key.pem:/app/secrets/github-app.pem:ro
     ports:
@@ -144,12 +148,20 @@ services:
       - /tmp/work:size=256m,mode=1700
     mem_limit: 512m
     cpus: 1.0
+    pids_limit: 128
+    networks:
+      - sandbox_internal
     environment:
       - SANDBOX_API_URL=${SANDBOX_API_URL:-http://api:4000}
       - SANDBOX_WORKER_ID=${SANDBOX_WORKER_ID:-sbx-hardened-local-1}
       - SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN:-}
       - SANDBOX_COMPLETION_KEY_HEX=${SANDBOX_COMPLETION_KEY_HEX:-}
       - SANDBOX_WORK_ROOT=/tmp/work
+      - SANDBOX_EGRESS_POLICY=none
+
+networks:
+  sandbox_internal:
+    internal: true
 
 volumes:
   redis_data:

@@ -25,6 +25,7 @@ const sandboxWorkerSchema = new mongoose.Schema(
     capabilities: [{ type: String }],
     maxConcurrency: { type: Number, default: 2, min: 1, max: 32 },
     activeJobs: { type: Number, default: 0, min: 0 },
+    lastScheduledOrgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', default: null },
     lastHeartbeatAt: { type: Date, default: Date.now },
   },
   { timestamps: true }

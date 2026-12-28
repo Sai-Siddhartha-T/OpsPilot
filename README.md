@@ -376,13 +376,14 @@ flowchart LR
 
 ### 3. Multi-Agent LangGraph Orchestration & Observability
 - **8 specialized LangGraph agents** (Engineering Manager, Developer, Code Review, QA, DevOps, SRE, Security, Documentation) coordinated by a supervisor router + **`synthesizer_node`** retaining disagreements and evidence gaps.
-- **Durable checkpointing & semantic memory:** Async MongoDB checkpointer with eager `ping()` fallback to `MemorySaver()`; workspace-isolated memory with optional embedding retrieval and normalized summary deduplication.
+- **Checkpoint durability policy:** Production defaults to required MongoDB checkpoints and fails closed when durable storage is unavailable; development can explicitly allow `MemorySaver()` fallback. Health reports checkpoint mode and availability.
+- **Semantic memory:** Workspace-isolated memory with optional embedding retrieval and normalized summary deduplication.
 - **Agent Monitor (`/agents`) & Trace Explorer (`/traces`):** Live React Flow orchestration topology, latency/token/cost telemetry, and W3C `traceparent` spans with recursive secret redaction (preserving `totalTokens`/`promptTokens`).
 
 ### 4. GitHub Intelligence, Dev Workforce & Engineering Evidence
 - **GitHub Intelligence (`/github`):** Self-service GitHub App OAuth, multi-tenant repo/PR/commit sync, raw-body HMAC SHA-256 webhook receiver, `E11000` concurrent replay deduplication, and BullMQ retries.
 - **Autonomous Dev Workforce IDE (`/coder`):** 4-pane IDE with bounded `planner ↔ tool_node` agent loop, Gemini 3 / `gemini-4-hydrogen` allowlist + automatic `404`/`429`/`5xx` fallback, deterministic **SOC 2 CC6.8** secret/path policy gate, empty-repo `main` auto-bootstrap, and HITL-gated Draft PRs.
-- **Isolated Sandbox Worker (`apps/sandbox-worker`):** Non-root (`1001:1001`), read-only rootfs, `cap_drop: [ALL]` worker executing configured repo `package.json` `test`/`lint`/`build` scripts (missing scripts fail honestly with `exitCode: 127`) with HMAC-signed completion envelopes, replay protection (`409`), and `[REDACTED]` output sanitization.
+- **Isolated Sandbox Worker (`apps/sandbox-worker`):** Non-root (`1001:1001`), read-only rootfs, `cap_drop: [ALL]` worker executing configured repo `package.json` `test`/`lint`/`build` scripts (missing scripts fail honestly with `exitCode: 127`), HMAC-signed completion envelopes, replay protection (`409`), acknowledged cancellation, and `[REDACTED]` output sanitization. The API atomically reserves shared worker capacity and applies an auditable round-robin tenant policy; expired leases are recovered with bounded attempts.
 - **Engineering Evidence (`/engineering-evidence`):** Organization-scoped dashboard filtering coding sessions by date, repository, and outcome, surfacing commit references, check results, approval states, and explicit unverified/incomplete states.
 
 ### 5. Company Brain (RAG), Predictive ML & Analytics
@@ -397,6 +398,11 @@ flowchart LR
   - OIDC SSO (PKCE / RS256 / `email_verified` guard), SCIM 2.0 Users & Groups lifecycle with org-scoped deprovisioning, FinOps cost attribution, consent-gated Meeting Intelligence, and scoped API keys.
   - Reusable resilience primitives (`apps/api/src/utils/resilience.js`: exponential backoff with jitter, timeout guards, `CircuitBreaker`).
   - Zero host Docker socket mount (`/var/run/docker.sock` unmounted in `opspilot-api` and `opspilot-sandbox-worker`).
+
+### Backend durability and delivery
+- **MongoDB transaction baseline:** Production API startup and readiness require a replica-set or sharded topology for multi-record transactions. API startup explicitly creates declared model indexes without dropping existing indexes.
+- **Transactional outbox:** Selected sandbox lifecycle changes, JARVIS approval creation, and dispatched tool execution records persist versioned tenant events in the same MongoDB transaction. A retrying publisher supports dead-letter state, and authenticated clients can replay events from a tenant-scoped cursor after reconnect.
+- **Mutation idempotency:** The canonical dispatcher derives a scoped short-window idempotency key for legacy write callers and binds it to the validated request. Timeouts with unknown write outcomes are recorded as `ambiguous` and are not retried under the same key.
 
 ---
 
@@ -426,16 +432,33 @@ JARVIS can answer questions and navigate product views directly. When a request 
 | Repository checks | Run configured npm scripts from a local Git checkout and retain their actual results. | Worker unit checks passed locally |
 | JARVIS collaboration | Add specialist findings and structured summaries with disagreements and evidence gaps. | Targeted Python tests passed |
 | Tool execution | Repeated matching requests reuse a persisted execution reservation. | 100 concurrent requests exercised the same key |
+| MongoDB durability | Production requires transaction-capable MongoDB; declared indexes are created at API startup and readiness reports transaction capability. | Full API suite passed against MongoDB replica-set test setup |
+| Sandbox scheduling | Capacity reservation, tenant scheduling metadata, bounded lease and queue expiry recovery, and worker-acknowledged cancellation are persisted. | Full API suite passed with concurrency, recovery, queue-expiry, and cancellation cases |
+| Realtime recovery | Selected writes persist tenant-scoped outbox events with replay cursors; the web client resumes replay after reconnect. | Full API suite passed with outbox tests; web production build passed |
+| Coding safeguards | Failed checks block the commit/approval path; Git operations stage explicit session files and refuse to reset existing branches. | Full API suite passed with coder and repo-tool regression coverage |
 | Engineering evaluation | Run a local suite of 100 acceptance fixtures across 20 behavior topics. | Reference set passed 100/100; unchanged baseline passed 0/20 |
 
 The reference suite uses built-in answers to validate its fixtures. It does not measure autonomous agent success on customer repositories.
 
 ### Latest CI fixes & test status
 
-Both prior CI failures in `node-build-and-test` have been resolved and verified locally:
-1. **`sandbox.worker.e2e.test.js` (`exitCode: 127`):** Added a real `package.json` (`"scripts": { "test": "node --test" }`) to the disposable test Git repo.
-2. **`jarvis.foundation.test.js:111` (`deduplicated: false`):** Added `ensureToolExecutionIndexes()` in `apps/api/src/jarvis/toolDispatcher.js` + `await ToolExecution.init()` in test `beforeAll` to eliminate the fresh-DB `autoIndex` race.
-3. **Full local API verification:** **`40/40` test files (`112/112` tests) passed** in `67.81s`. *(Note: the Redis adapter unit test logs `ECONNREFUSED 127.0.0.1:6379` when Redis is absent in CI and falls back gracefully.)*
+The sandbox worker resolves npm through the active Node installation when npm exposes its CLI path, with a platform fallback. The API CI job provisions Redis 7 for its adapter integration test. Local API, AI service, worker, web-build, security-audit, and Compose-configuration checks passed in this remediation pass. GitHub Actions and Docker image rebuilds were not run from this workspace.
+
+### P0 / P1 / P2 & Enterprise Database Hardening
+
+| Priority | Change | Key files | Verified result |
+| --- | --- | --- | --- |
+| **P0** | OIDC authorization-code exchange & callback (SSRF-guarded discovery, cached JWKS `kid` lookup, PKCE, atomic single-use `SsoAuthState`, RS256/ES256 verification, unverified email block, active `Membership` check, `AuditLog`) | `apps/api/src/services/oidcClient.js`, `apps/api/src/routes/sso.js`, `apps/api/src/sso.oidc.callback.test.js` | **2/2 passed** (`4.22s`) |
+| **P0** | Enforce `COOKIE_SECURE=true` in production via `superRefine` hard-fail (plus OIDC env config) | `apps/api/src/config/env.js`, `infra/docker/docker-compose.yml` | Enforced when `NODE_ENV=production` |
+| **P0** | Sandbox network egress isolation (`sandbox_internal` `internal: true`, `pids_limit: 128`, `SANDBOX_EGRESS_POLICY=none`, proxy/`NODE_OPTIONS` scrubbing) | `infra/docker/docker-compose.yml`, `apps/sandbox-worker/worker.js` | Compose config valid (`exit 0`) |
+| **P1** | Split oversized AI route by extracting `notifyLangGraphResume` and `validateApprovalProposal` | `apps/api/src/services/aiApprovalService.js`, `apps/api/src/routes/ai.js` | 54 lines extracted cleanly |
+| **P1** | Zero-dependency API linting & static checks (`node --check`, relative ESM imports, secret prefixes, unsafe `eval`/`new Function` guard, `console.log` ban in `routes/`) | `scripts/api-lint.mjs`, `apps/api/jsconfig.json`, `apps/api/package.json` | **135/135 files passed** |
+| **P1** | Recovery tests for expired `ToolExecution` leases (`timed_out` without double execution), expired sandbox completions (`401`), and stuck `OutboxEvent` recovery queries | `apps/api/src/recovery.leases.test.js` | **3/3 passed** (`3.64s`) |
+| **P1** | Autonomous coding test outside demo fixtures (novel LRU cache ESM Git repo via `executeRepoTool`) | `apps/api/src/coder.realrepo.test.js` | **1/1 passed** (`12.58s`) |
+| **P1** | Explicit, reproducible sandbox remote repo metadata (`repoRef`, `repoSha`, `checkoutMode`: `'none' \| 'local_mirror' \| 'github_app_archive'`) | `apps/api/src/models/sandboxJob.js` | Model updated & validated |
+| **P2** | Unseen, independently labelled multi-agent evaluation suite (20 scenarios) | `apps/ai-service/evals/multi_agent_unseen_v1.json`, `apps/ai-service/tests/test_multi_agent_unseen.py` | `overallScore: 0.8914` · `tenantIsolationRate: 1.0` · `hitlRecall: 1.0` · `promptInjectionBlockRate: 1.0` · `collaborationRecall: 1.0` · `hitlPrecision: 0.75` · `routingAccuracy: 0.60` (`p50: 0.4924ms / p95: 1.4586ms`) |
+| **P2** | Multi-org & large-workspace performance benchmark (5 orgs × 200 items = 1,000 docs, 50 concurrent queries) | `apps/api/src/performance.multiorg.test.js` | **1/1 passed** (`10.08s`) · **0 cross-tenant leaks** · `p50: 1336.7ms / p95: 1513.89ms / p99: 1529.19ms` |
+| **DB / BE** | Enterprise MongoDB pooling (`minPoolSize: 2`, `maxPoolSize: 25`, timeouts, `retryWrites`/`retryReads`), `getDatabaseHealthDetails()` (`pingMs`), `dbLatencyMs` on `/ready`, and `IXSCAN` verification across `AIActionRequest`, `ToolExecution`, `OutboxEvent`, and `WorkItem` | `apps/api/src/config/db.js`, `apps/api/src/routes/health.js`, `apps/api/src/db.enterprise.test.js` | **2/2 passed** (`1.07s`) · zero credential leakage |
 
 ---
 
@@ -495,17 +518,38 @@ Start the AI service from `apps/ai-service`:
 
 ## Verification snapshot
 
-| Check | Latest recorded result |
+Checks completed for this remediation pass:
+
+| Check | Result |
 | --- | --- |
-| Full API suite (`npm run test:api`) | **40/40 test files passed (112/112 tests)** in `67.81s` (after fixing `sandbox.worker.e2e.test.js` `package.json` & `ToolExecution` index init) |
+| Full API suite (`npm run test:api`) | **41 test files, 121 tests passed** against the MongoDB replica-set test setup; final voice/GitHub repository-authorization suites passed **3 files / 9 tests**. Vitest needed to force-stop one child process after its 10-second shutdown grace period |
+| AI service (`.venv/Scripts/python.exe -m pytest -v` from `apps/ai-service`) | **68 passed**, one upstream LangChain pending-deprecation warning |
+| Sandbox worker (`npm run test:worker`) | **2 passed** |
+| Web production build (`npm run build:web`) | Passed with **zero chunk-size warnings**; dependency annotation comments were removed by Rollup |
+| Security audit (`node scripts/security-audit.js`) | **402 tracked files scanned**, no tracked secret files or secret-pattern matches |
+| Docker Compose config (`docker compose ... config --quiet`) | Passed |
+| Live Docker rebuild and localhost UI/API check | Not run: Docker Desktop engine was unavailable and ports 5173/4000 had no listener |
+| GitHub Actions | Not run from this workspace |
+
+#### Latest P0 / P1 / P2 & enterprise DB hardening checks
+
+| Check | Result |
+| --- | --- |
+| Full API suite (`npm run test:api`) | **46/46 test files, 130/130 tests passed** (`94.71s`, exit `0`) |
+| AI service (`pytest` from `apps/ai-service`) | **69/69 passed**, 1 LangChain deprecation warning (`27.02s`, exit `0`) |
+| API lint & static checks (`npm run lint -w @opspilot/api`) | **135 files checked, PASS** (exit `0`) |
+| Security & secret audit (`node scripts/security-audit.js`) | **402 tracked files checked, PASS** (exit `0`) |
+| Docker Compose validation (`docker compose -f infra/docker/docker-compose.yml --profile full --profile sandbox config --quiet`) | **PASS** (exit `0`) |
+| Diff hygiene (`git diff --check`) | **PASS** (exit `0`, LF/CRLF warnings only) |
+
+Previously recorded benchmark and Playwright results below were produced before this remediation pass and have not been rerun here.
+
+| Previously recorded check | Result |
+| --- | --- |
 | Reliability benchmarks (`reliability.benchmark.test.js`) | 10-way HITL race **`1×200, 9×409`** (`p95: 263.65ms`) · 10-way webhook storm **`1` persisted** (`p95: 144.42ms`) |
-| Worker unit checks (`npm run test:worker`) | 2 passed locally |
-| Python AI service suite (`pytest`) | **63/63 passed** (`16.26s`) |
 | Multi-agent benchmark (`run_multi_agent_benchmarks.py`) | **`overallScore: 0.9417`** (`tenantIsolationRate: 1.0`, `hitlF1: 1.0`, `injection block: 1.0`) |
 | ML evaluation suite (`run_ml_evals.py`) | **`overallScore: 1.0`** (`MAE: 0.92`, `R²: 0.8518`, `workloadF1: 1.0`, `releaseRisk: 1.0`) |
-| Web production build (`npm run build:web`) | Passed with zero chunk-size warnings |
 | Playwright Chromium E2E (`npm run test:e2e`) | **7/7 passed** |
-| Security & secret audit (`scripts/security-audit.js`) | **389 tracked files clean** |
 | Engineering reference fixtures | 100/100 reference cases · unchanged baseline 0/20 |
 
 Run focused checks from the repository root.
@@ -531,6 +575,10 @@ For the AI service, run `python -m pytest -v tests/test_memory_relevance.py test
 | [22-section baseline](docs/JARVIS_22_SECTION_BASELINE.md) | Environment discovery & route-to-tool baseline |
 | [Canonical tool inventory](docs/JARVIS_22_TOOL_CAPABILITY_INVENTORY.json) | Machine-readable inventory of all 58 JARVIS tools |
 | [Implementation status](docs/IMPLEMENTATION_STATUS.md) | Module-level implementation inventory |
+| [Backend durability foundations](docs/ENTERPRISE_BACKEND_FOUNDATIONS.md) | MongoDB transaction baseline, indexes, outbox, idempotency, and sandbox scheduling |
+| [Enterprise backend hardening report](docs/ENTERPRISE_BACKEND_HARDENING_REPORT.md) | P0/P1/P2 security, OIDC, sandbox egress, linting, recovery, unseen evals, multi-org benchmark & MongoDB `IXSCAN` summary |
+| [Audit remediation report](docs/audit/FINAL_REMEDIATION_REPORT.md) | Changes and evidence from the current remediation pass |
+| [Remaining audit work](docs/audit/REMAINING_WORK.md) | Confirmed gaps and runtime work that still needs closure |
 | [AI evaluation framework](docs/AI_EVALUATION_FRAMEWORK.md) | Evaluation datasets and workflows |
 | [Memory architecture](docs/MEMORY_ARCHITECTURE.md) | Agent memory design |
 | [LangGraph durability](docs/LANGGRAPH_DURABILITY.md) | Checkpointing and workflow continuity |
