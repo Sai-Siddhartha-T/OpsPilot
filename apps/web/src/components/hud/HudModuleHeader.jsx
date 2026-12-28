@@ -12,7 +12,7 @@ export function HudModuleHeader({
     <header className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <span className="font-mono text-[12px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+          <span className="font-mono text-[13px] font-medium uppercase tracking-[0.08em] text-ink-muted">
             {sector}
           </span>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink-primary">
@@ -29,7 +29,7 @@ export function HudModuleHeader({
               key={m.label}
               className="flex items-center gap-2 rounded-full border border-line-subtle bg-void/90 px-3 py-1 shadow-specular"
             >
-              <span className="font-mono text-[12px] uppercase tracking-[0.06em] text-ink-muted">
+              <span className="font-mono text-[13px] uppercase tracking-[0.06em] text-ink-muted">
                 {m.label}
               </span>
               <span

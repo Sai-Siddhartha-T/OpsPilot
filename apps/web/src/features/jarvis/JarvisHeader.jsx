@@ -67,7 +67,7 @@ export function JarvisHeader({ onClose }) {
               key={c.id}
               type="button"
               onClick={() => selectConversation(c.id)}
-              className={`whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[12px] border transition-colors ${
+              className={`whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[13px] border transition-colors ${
                 c.id === activeConversationId
                   ? 'border-accent-cyan/40 bg-accent-cyan/10 text-accent-cyan'
                   : 'border-border-subtle text-slate-400 hover:text-white'

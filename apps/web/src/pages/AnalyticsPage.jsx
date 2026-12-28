@@ -48,7 +48,7 @@ export function AnalyticsPage() {
           ['Synced PRs', totals.pullRequests ?? 0],
         ].map(([label, val]) => (
           <Card key={label} className="p-4">
-            <p className="text-[12px] text-slate-400">{label}</p>
+            <p className="text-[13px] text-slate-400">{label}</p>
             <p className="mt-2 font-mono text-2xl font-bold text-white">{val}</p>
           </Card>
         ))}

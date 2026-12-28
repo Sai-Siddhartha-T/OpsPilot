@@ -16,6 +16,7 @@ import { requireAuth, requirePermission, requireTenant } from '../middleware/aut
 import { safeRateLimitKeyGenerator } from '../middleware/clientIp.js';
 import { ToolExecution } from '../models/toolExecution.js';
 import { WorkflowRun } from '../models/workflowRun.js';
+import { reconcileAmbiguousExecution } from '../services/reconciliation.js';
 import { Errors } from '../utils/errors.js';
 
 export const jarvisRouter = Router();
@@ -196,6 +197,45 @@ jarvisRouter.get('/executions', requirePermission('project:read'), async (req, r
       .lean();
 
     res.json({ data: executions });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.get('/executions/ambiguous', requirePermission('ai:approve_standard'), async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+    const executions = await ToolExecution.find({ orgId: req.tenant.orgId, status: 'ambiguous' })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+    res.json({ data: executions });
+  } catch (err) {
+    next(err);
+  }
+});
+
+jarvisRouter.post('/executions/:executionId/reconcile', requirePermission('ai:approve_standard'), async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.executionId)) {
+      throw Errors.badRequest('Invalid execution ID');
+    }
+    const manualResolution = req.body?.outcome
+      ? {
+          outcome: req.body.outcome,
+          externalRef: req.body.externalRef || null,
+          note: req.body.note || null,
+        }
+      : null;
+    const updated = await reconcileAmbiguousExecution({
+      orgId: req.tenant.orgId,
+      executionId: req.params.executionId,
+      actorId: req.auth.userId,
+      requestId: req.requestId,
+      ip: req.ip,
+      manualResolution,
+    });
+    res.json({ data: updated });
   } catch (err) {
     next(err);
   }

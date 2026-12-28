@@ -94,7 +94,7 @@ export function ServiceMapPage() {
             <span className="text-sm font-semibold text-accent-cyan">
               AI Incident Commander Correlation
             </span>
-            <Badge className="font-mono text-[12px]">
+            <Badge className="font-mono text-[13px]">
               productionChangesApplied: false
             </Badge>
           </div>
@@ -106,7 +106,7 @@ export function ServiceMapPage() {
                     {rec.action} → <span className="font-mono text-accent-cyan">{rec.target}</span>
                   </span>
                   {rec.requiresApproval && (
-                    <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-300 font-mono text-[12px]">
+                    <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-300 font-mono text-[13px]">
                       approval required
                     </Badge>
                   )}
@@ -131,14 +131,14 @@ export function ServiceMapPage() {
             <Card key={s._id} className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-white">{s.name}</span>
-                <Badge className="font-mono text-[12px] uppercase">{s.tier}</Badge>
+                <Badge className="font-mono text-[13px] uppercase">{s.tier}</Badge>
               </div>
-              <p className="text-[12px] text-slate-400">
+              <p className="text-[13px] text-slate-400">
                 Owner: <span className="text-slate-200">{s.owner}</span> • Health:{' '}
                 <span className="text-emerald-400">{s.health}</span>
               </p>
               <div>
-                <div className="mb-1 flex justify-between font-mono text-[12px] text-slate-400">
+                <div className="mb-1 flex justify-between font-mono text-[13px] text-slate-400">
                   <span>SLO {s.sloTargetPct}% (avail {s.currentAvailabilityPct}%)</span>
                   <span>Budget {s.errorBudgetRemainingPct}%</span>
                 </div>
@@ -154,7 +154,7 @@ export function ServiceMapPage() {
               {s.dependencies?.length > 0 && (
                 <div className="flex flex-wrap gap-1 pt-1">
                   {s.dependencies.map((d) => (
-                    <Badge key={d} className="font-mono text-[12px]">→ {d}</Badge>
+                    <Badge key={d} className="font-mono text-[13px]">→ {d}</Badge>
                   ))}
                 </div>
               )}
@@ -176,11 +176,11 @@ export function ServiceMapPage() {
             {alerts.map((a) => (
               <Card key={a._id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
                 <div className="flex items-center gap-2">
-                  <Badge className="font-mono uppercase text-[12px]">{a.severity}</Badge>
+                  <Badge className="font-mono uppercase text-[13px]">{a.severity}</Badge>
                   <span className="font-mono text-accent-cyan">{a.serviceName}</span>
                   <span className="text-slate-300">{a.message}</span>
                 </div>
-                <div className="flex items-center gap-3 font-mono text-[12px] text-slate-500">
+                <div className="flex items-center gap-3 font-mono text-[13px] text-slate-500">
                   <span>x{a.occurrences}</span>
                   <span>{formatRelativeTime(a.lastSeenAt)}</span>
                 </div>
@@ -226,7 +226,7 @@ export function ServiceMapPage() {
 function Kpi({ label, value }) {
   return (
     <Card className="p-4">
-      <div className="flex items-center justify-between text-[12px] text-slate-400">
+      <div className="flex items-center justify-between text-[13px] text-slate-400">
         <span>{label}</span>
         <Activity className="h-3.5 w-3.5 text-slate-500" />
       </div>

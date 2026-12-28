@@ -5,9 +5,12 @@ import { requireAuth, requirePermission, requireTenant } from '../middleware/aut
 import { validateBody } from '../middleware/validate.js';
 import { Comment, Notification, Project, Sprint, WorkItem } from '../models/engineering.js';
 import { Membership, Workspace } from '../models/identity.js';
+import { withDatabaseTransaction } from '../config/db.js';
 import { emitToRoom } from '../realtime/socket.js';
 import { writeAuditLog } from '../services/audit.js';
+import { createOutboxEvent } from '../services/outbox.js';
 import { Errors } from '../utils/errors.js';
+import { buildCursorFilter, decodeListCursor, encodeListCursor, parsePageLimit } from '../utils/pagination.js';
 
 function assertObjectId(id, label = 'ID') {
   if (!id || !mongoose.isValidObjectId(id)) {
@@ -19,11 +22,23 @@ engineeringRouter.use(requireAuth, requireTenant);
 // --- Projects ---
 engineeringRouter.get('/projects', requirePermission('project:read'), async (req, res, next) => {
     try {
-        const filter = { orgId: req.tenant.orgId };
+        const baseFilter = { orgId: req.tenant.orgId };
         if (req.query.workspaceId)
-            filter.workspaceId = req.query.workspaceId;
-        const projects = await Project.find(filter).sort({ createdAt: -1 }).lean();
-        res.json({ data: projects });
+            baseFilter.workspaceId = req.query.workspaceId;
+        const limit = parsePageLimit(req.query.limit, 50, 100);
+        const cursor = req.query.cursor ? decodeListCursor(String(req.query.cursor)) : null;
+        if (req.query.cursor && !cursor) {
+            throw Errors.badRequest('Invalid project pagination cursor');
+        }
+        const filter = buildCursorFilter(baseFilter, cursor);
+        const docs = await Project.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit + 1)
+            .lean();
+        const hasMore = docs.length > limit;
+        const projects = hasMore ? docs.slice(0, limit) : docs;
+        const nextCursor = hasMore ? encodeListCursor(projects[projects.length - 1]) : null;
+        res.json({ data: projects, pageInfo: { nextCursor, hasMore, limit } });
     }
     catch (err) {
         next(err);
@@ -34,10 +49,22 @@ engineeringRouter.post('/projects', requirePermission('project:manage'), validat
         const ws = await Workspace.exists({ _id: req.body.workspaceId, orgId: req.tenant.orgId });
         if (!ws)
             throw Errors.notFound('Workspace');
-        const project = await Project.create({
-            ...req.body,
-            orgId: req.tenant.orgId,
-            createdBy: req.auth.userId,
+        const project = await withDatabaseTransaction(async (session) => {
+            const [created] = await Project.create([{
+                    ...req.body,
+                    orgId: req.tenant.orgId,
+                    createdBy: req.auth.userId,
+                }], { session });
+            await createOutboxEvent({
+                session,
+                orgId: req.tenant.orgId,
+                entityType: 'project',
+                entityId: created._id,
+                eventType: SOCKET_EVENTS.ENTITY_MUTATED,
+                correlationId: req.requestId || null,
+                metadata: { category: 'projects', toolName: 'project.create', operation: 'write', key: created.key },
+            });
+            return created;
         });
         await writeAuditLog({
             orgId: req.tenant.orgId,
@@ -58,9 +85,25 @@ engineeringRouter.post('/projects', requirePermission('project:manage'), validat
 });
 engineeringRouter.patch('/projects/:projectId', requirePermission('project:manage'), validateBody(updateProjectSchema), async (req, res, next) => {
     try {
-        const project = await Project.findOneAndUpdate({ _id: req.params.projectId, orgId: req.tenant.orgId }, { $set: req.body }, { returnDocument: 'after' });
-        if (!project)
-            throw Errors.notFound('Project');
+        const project = await withDatabaseTransaction(async (session) => {
+            const updated = await Project.findOneAndUpdate(
+                { _id: req.params.projectId, orgId: req.tenant.orgId },
+                { $set: req.body },
+                { returnDocument: 'after', session }
+            );
+            if (!updated)
+                throw Errors.notFound('Project');
+            await createOutboxEvent({
+                session,
+                orgId: req.tenant.orgId,
+                entityType: 'project',
+                entityId: updated._id,
+                eventType: SOCKET_EVENTS.ENTITY_MUTATED,
+                correlationId: req.requestId || null,
+                metadata: { category: 'projects', toolName: 'project.update', operation: 'write', key: updated.key },
+            });
+            return updated;
+        });
         res.json({ data: project });
     }
     catch (err) {
@@ -70,11 +113,23 @@ engineeringRouter.patch('/projects/:projectId', requirePermission('project:manag
 // --- Sprints ---
 engineeringRouter.get('/sprints', requirePermission('project:read'), async (req, res, next) => {
     try {
-        const filter = { orgId: req.tenant.orgId };
+        const baseFilter = { orgId: req.tenant.orgId };
         if (req.query.projectId)
-            filter.projectId = req.query.projectId;
-        const sprints = await Sprint.find(filter).sort({ createdAt: -1 }).lean();
-        res.json({ data: sprints });
+            baseFilter.projectId = req.query.projectId;
+        const limit = parsePageLimit(req.query.limit, 50, 100);
+        const cursor = req.query.cursor ? decodeListCursor(String(req.query.cursor)) : null;
+        if (req.query.cursor && !cursor) {
+            throw Errors.badRequest('Invalid sprint pagination cursor');
+        }
+        const filter = buildCursorFilter(baseFilter, cursor);
+        const docs = await Sprint.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit + 1)
+            .lean();
+        const hasMore = docs.length > limit;
+        const sprints = hasMore ? docs.slice(0, limit) : docs;
+        const nextCursor = hasMore ? encodeListCursor(sprints[sprints.length - 1]) : null;
+        res.json({ data: sprints, pageInfo: { nextCursor, hasMore, limit } });
     }
     catch (err) {
         next(err);
@@ -88,11 +143,23 @@ engineeringRouter.post('/sprints', requirePermission('sprint:manage'), validateB
         }).lean();
         if (!project)
             throw Errors.notFound('Project');
-        const sprint = await Sprint.create({
-            ...req.body,
-            orgId: req.tenant.orgId,
-            workspaceId: project.workspaceId,
-            createdBy: req.auth.userId,
+        const sprint = await withDatabaseTransaction(async (session) => {
+            const [created] = await Sprint.create([{
+                    ...req.body,
+                    orgId: req.tenant.orgId,
+                    workspaceId: project.workspaceId,
+                    createdBy: req.auth.userId,
+                }], { session });
+            await createOutboxEvent({
+                session,
+                orgId: req.tenant.orgId,
+                entityType: 'sprint',
+                entityId: created._id,
+                eventType: SOCKET_EVENTS.SPRINT_UPDATED,
+                correlationId: req.requestId || null,
+                metadata: { category: 'sprints', toolName: 'sprint.create', operation: 'write', projectId: String(project._id) },
+            });
+            return created;
         });
         emitToRoom(`project:${project._id}`, SOCKET_EVENTS.SPRINT_UPDATED, sprint);
         res.status(201).json({ data: sprint });
@@ -103,9 +170,25 @@ engineeringRouter.post('/sprints', requirePermission('sprint:manage'), validateB
 });
 engineeringRouter.patch('/sprints/:sprintId', requirePermission('sprint:manage'), validateBody(updateSprintSchema), async (req, res, next) => {
     try {
-        const sprint = await Sprint.findOneAndUpdate({ _id: req.params.sprintId, orgId: req.tenant.orgId }, { $set: req.body }, { returnDocument: 'after' });
-        if (!sprint)
-            throw Errors.notFound('Sprint');
+        const sprint = await withDatabaseTransaction(async (session) => {
+            const updated = await Sprint.findOneAndUpdate(
+                { _id: req.params.sprintId, orgId: req.tenant.orgId },
+                { $set: req.body },
+                { returnDocument: 'after', session }
+            );
+            if (!updated)
+                throw Errors.notFound('Sprint');
+            await createOutboxEvent({
+                session,
+                orgId: req.tenant.orgId,
+                entityType: 'sprint',
+                entityId: updated._id,
+                eventType: SOCKET_EVENTS.SPRINT_UPDATED,
+                correlationId: req.requestId || null,
+                metadata: { category: 'sprints', toolName: 'sprint.update', operation: 'write', projectId: String(updated.projectId) },
+            });
+            return updated;
+        });
         emitToRoom(`project:${sprint.projectId}`, SOCKET_EVENTS.SPRINT_UPDATED, sprint);
         res.json({ data: sprint });
     }

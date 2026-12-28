@@ -122,7 +122,7 @@ export function BoardPage() {
                   <span className={cn('h-2.5 w-2.5 rounded-full', meta.dot)}/>
                   {meta.label}
                 </span>
-                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[12px] font-medium text-[#CBD5E1]">
+                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[13px] font-medium text-[#CBD5E1]">
                   {colItems.length}
                 </span>
               </div>
@@ -130,15 +130,15 @@ export function BoardPage() {
               <div className="flex-1 space-y-3 overflow-y-auto pr-0.5">
                 {colItems.map((item) => (<motion.div layout key={item._id} draggable onDragStart={() => setDraggedId(item._id)} onClick={() => setSelectedItem(item)} className={cn('cursor-pointer rounded-xl border border-white/[0.09] bg-[#141A26] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-all hover:border-sky-400/40 hover:-translate-y-0.5', draggedId === item._id && 'opacity-50')}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[12px] font-medium text-[#94A3B8]">{item.issueKey}</span>
-                      <Badge className={cn('text-[12px] py-0', PRIORITY_META[item.priority].badge)}>
+                      <span className="font-mono text-[13px] font-medium text-[#94A3B8]">{item.issueKey}</span>
+                      <Badge className={cn('text-[13px] py-0', PRIORITY_META[item.priority].badge)}>
                         {PRIORITY_META[item.priority].label}
                       </Badge>
                     </div>
                     <p className="mt-2.5 text-[14px] font-medium leading-snug text-[#F4F7FB]">
                       {item.title}
                     </p>
-                    <div className="mt-3.5 flex items-center justify-between text-[12px]">
+                    <div className="mt-3.5 flex items-center justify-between text-[13px]">
                       <span className={cn('font-semibold uppercase', TYPE_META[item.type].color)}>
                         {TYPE_META[item.type].label}
                       </span>
@@ -240,7 +240,7 @@ export function BoardPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-[12px] font-medium uppercase tracking-wider text-[#94A3B8]">
+                  <label className="mb-1.5 block text-[13px] font-medium uppercase tracking-wider text-[#94A3B8]">
                     Workflow Status
                   </label>
                   <Select value={selectedItem.status} onChange={(e) => moveItem.mutate({
@@ -260,7 +260,7 @@ export function BoardPage() {
                   </div>
                   <div className="space-y-3">
                     {comments.map((c) => (<div key={c._id} className="rounded-lg border border-border-subtle bg-canvas/60 p-3">
-                        <div className="flex items-center justify-between text-[12px]">
+                        <div className="flex items-center justify-between text-[13px]">
                           <span className="font-medium text-[#E2E8F0]">{c.authorId?.name}</span>
                           <span className="font-mono text-[#94A3B8]">
                             {formatRelativeTime(c.createdAt)}

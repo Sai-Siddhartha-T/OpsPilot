@@ -60,7 +60,7 @@ export function ReleasesPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-base font-bold text-accent-cyan">{r.version}</span>
-                  <Badge className="uppercase font-mono text-[12px]">{r.environment}</Badge>
+                  <Badge className="uppercase font-mono text-[13px]">{r.environment}</Badge>
                 </div>
                 <Select
                   className="w-36"
@@ -74,7 +74,7 @@ export function ReleasesPage() {
                 </Select>
               </div>
               <p className="text-xs text-slate-400">{r.notes || 'No release notes.'}</p>
-              <p className="font-mono text-[12px] text-slate-500">
+              <p className="font-mono text-[13px] text-slate-500">
                 Created {formatRelativeTime(r.createdAt)}
                 {r.deployedAt ? ` • Deployed ${formatRelativeTime(r.deployedAt)}` : ''}
               </p>

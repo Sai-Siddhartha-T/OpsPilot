@@ -100,7 +100,7 @@ function StatusPill({ label, state }) {
   const isDown = state === 'down' || state === false;
   return (
     <span
-      className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[12px] font-medium uppercase tracking-[0.04em] text-[#E2E8F0]"
+      className="crystal-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[13px] font-medium uppercase tracking-[0.04em] text-[#E2E8F0]"
       title={`${label}: ${isUp ? 'operational' : isDown ? 'down' : 'unknown'}`}
     >
       <span
@@ -180,7 +180,7 @@ export function AppShell() {
             {!collapsed && (
               <div className="truncate leading-tight">
                 <p className="text-[15px] font-semibold tracking-tight text-[#F4F7FB]">OpsPilot</p>
-                <p className="truncate text-[12px] font-medium text-[#94A3B8]">
+                <p className="truncate text-[13px] font-medium text-[#94A3B8]">
                   {org?.name ?? 'Workspace'}
                 </p>
               </div>
@@ -202,7 +202,7 @@ export function AppShell() {
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="space-y-0.5">
               {!collapsed && (
-                <p className="px-2.5 pb-1 text-[12px] font-semibold tracking-tight text-[#7C8B9F]">
+                <p className="px-2.5 pb-1 text-[13px] font-semibold tracking-tight text-[#7C8B9F]">
                   {group.label}
                 </p>
               )}
@@ -265,7 +265,7 @@ export function AppShell() {
                     <p className="truncate text-[13.5px] font-semibold text-white">
                       {user?.name}
                     </p>
-                    <p className="truncate font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-emerald-300">
+                    <p className="truncate font-mono text-[13px] font-medium uppercase tracking-[0.06em] text-emerald-300">
                       {role}
                     </p>
                   </div>
@@ -328,7 +328,7 @@ export function AppShell() {
           >
             <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             <span className="truncate">Search or jump to...</span>
-            <kbd className="ml-auto hidden rounded-md border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[12px] text-[#CBD5E1] sm:inline-flex">
+            <kbd className="ml-auto hidden rounded-md border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[13px] text-[#CBD5E1] sm:inline-flex">
               ⌘K
             </kbd>
           </button>
@@ -384,7 +384,7 @@ export function AppShell() {
                 <OpsPilotLogo size={28} idPrefix="mobile-opspilot" />
                 <div className="leading-tight">
                   <p className="text-[14px] font-semibold text-white">OpsPilot</p>
-                  <p className="text-[12px] text-[#91A0B4]">{org?.name ?? 'Workspace'}</p>
+                  <p className="text-[13px] text-[#91A0B4]">{org?.name ?? 'Workspace'}</p>
                 </div>
               </div>
               <button
@@ -399,7 +399,7 @@ export function AppShell() {
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
               {NAV_GROUPS.map((group) => (
                 <div key={group.label} className="mb-5 space-y-1">
-                  <p className="px-2.5 pb-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-[#8EA0B8]">
+                  <p className="px-2.5 pb-1 text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8EA0B8]">
                     {group.label}
                   </p>
                   {group.items.map((item) => {

@@ -17,7 +17,7 @@ export function ApprovalSummary({ actions = [] }) {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {stats.map((s) => (
         <Card key={s.label} className="p-4">
-          <p className="text-[12px] text-slate-400">{s.label}</p>
+          <p className="text-[13px] text-slate-400">{s.label}</p>
           <p className={`mt-1.5 font-mono text-2xl font-bold ${s.tone}`}>{s.value}</p>
         </Card>
       ))}

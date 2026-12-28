@@ -122,6 +122,7 @@ services:
     restart: unless-stopped
     volumes:
       - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "9091:9090"
     healthcheck:

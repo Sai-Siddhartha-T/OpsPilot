@@ -61,7 +61,7 @@ export function AuthPage() {
           </div>
           <div>
             <p className="font-display text-sm font-bold tracking-[0.16em] text-ink-primary">OPSPILOT</p>
-            <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-core-cyan">
+            <p className="font-mono text-[13px] uppercase tracking-[0.2em] text-core-cyan">
               JARVIS Intelligence Core
             </p>
           </div>
@@ -88,7 +88,7 @@ export function AuthPage() {
           </div>
         </div>
 
-        <p className="relative z-10 font-mono text-[12px] uppercase tracking-[0.14em] text-ink-muted">
+        <p className="relative z-10 font-mono text-[13px] uppercase tracking-[0.14em] text-ink-muted">
           OPSPILOT // MERN + FASTAPI + LANGGRAPH + GEMINI LIVE
         </p>
       </div>

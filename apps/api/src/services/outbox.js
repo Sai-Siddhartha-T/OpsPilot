@@ -7,6 +7,10 @@ const PUBLISH_LEASE_MS = 30_000;
 const MAX_ATTEMPTS = 10;
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
+let publishedTotal = 0;
+let failedTotal = 0;
+let deadLetterTotal = 0;
+
 function safeMetadata(input = {}) {
   const safe = {};
   for (const [key, value] of Object.entries(input || {})) {
@@ -93,9 +97,14 @@ export async function publishOutboxBatch({ limit = 50, now = new Date() } = {}) 
           },
         }
       );
-      if (result.modifiedCount) published += 1;
+      if (result.modifiedCount) {
+        published += 1;
+        publishedTotal += 1;
+      }
     } catch (err) {
       const exhausted = event.attempts >= MAX_ATTEMPTS;
+      failedTotal += 1;
+      if (exhausted) deadLetterTotal += 1;
       const delayMs = Math.min(60_000, 500 * (2 ** Math.max(0, event.attempts - 1)));
       await OutboxEvent.updateOne(
         { _id: event._id, status: 'publishing', leaseOwner: owner },
@@ -145,4 +154,21 @@ export function decodeOutboxCursor(value) {
   } catch {
     return null;
   }
+}
+
+export async function getOutboxHealthMetrics({ now = new Date() } = {}) {
+  const [pendingCount, deadLetterCount, oldestPending] = await Promise.all([
+    OutboxEvent.countDocuments({ status: 'pending' }),
+    OutboxEvent.countDocuments({ status: 'dead_letter' }),
+    OutboxEvent.findOne({ status: 'pending' }).sort({ occurredAt: 1 }).select('occurredAt').lean(),
+  ]);
+  const oldestPendingAgeSeconds = oldestPending?.occurredAt
+    ? Math.max(0, (now.getTime() - new Date(oldestPending.occurredAt).getTime()) / 1000)
+    : 0;
+  return {
+    pendingCount,
+    deadLetterCount,
+    oldestPendingAgeSeconds: Number(oldestPendingAgeSeconds.toFixed(2)),
+    counters: { publishedTotal, failedTotal, deadLetterTotal },
+  };
 }

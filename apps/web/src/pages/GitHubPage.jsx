@@ -319,7 +319,7 @@ export function GitHubPage() {
                       {r.fullName}
                       <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#7C8B9F] group-hover:text-sky-300" />
                     </a>
-                    <Badge className="font-mono text-[12px]">
+                    <Badge className="font-mono text-[13px]">
                       {r.isPrivate ? 'private' : 'public'}
                     </Badge>
                   </div>
@@ -349,7 +349,7 @@ export function GitHubPage() {
         ) : (
           <Card className="overflow-x-auto p-0">
             <table className="w-full text-left text-[13.5px]">
-              <thead className="border-b border-white/[0.08] bg-white/[0.025] text-[12px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+              <thead className="border-b border-white/[0.08] bg-white/[0.025] text-[13px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 <tr>
                   <th className="px-5 py-3.5">PR</th>
                   <th className="px-5 py-3.5">Repository</th>
@@ -411,7 +411,7 @@ export function GitHubPage() {
         ) : (
           <Card className="overflow-x-auto p-0">
             <table className="w-full text-left text-[13.5px]">
-              <thead className="border-b border-white/[0.08] bg-white/[0.025] text-[12px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+              <thead className="border-b border-white/[0.08] bg-white/[0.025] text-[13px] font-semibold uppercase tracking-wider text-[#94A3B8]">
                 <tr>
                   <th className="px-5 py-3.5">Event</th>
                   <th className="px-5 py-3.5">Delivery ID</th>

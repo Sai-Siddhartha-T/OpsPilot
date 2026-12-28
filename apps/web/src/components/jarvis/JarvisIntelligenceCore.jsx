@@ -325,7 +325,7 @@ export function JarvisIntelligenceCore({
       {/* Crisp telemetry readout */}
       <div className="mt-3 flex flex-col items-center text-center">
         <span
-          className="font-mono text-[12px] font-semibold tracking-[0.18em] uppercase"
+          className="font-mono text-[13px] font-semibold tracking-[0.18em] uppercase"
           style={{ color: cfg.color }}
         >
           {cfg.label}

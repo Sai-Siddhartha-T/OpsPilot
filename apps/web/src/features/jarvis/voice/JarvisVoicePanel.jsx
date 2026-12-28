@@ -162,12 +162,12 @@ export function JarvisVoicePanel({ onTranscript }) {
             Voice: {status}
           </Badge>
           {isActive && (
-            <span className="font-mono text-[12px] text-slate-400">
+            <span className="font-mono text-[13px] text-slate-400">
               {formatTime(sessionSeconds)}
             </span>
           )}
           {sessionInfo?.model && (
-            <span className="hidden sm:inline font-mono text-[12px] text-slate-500">
+            <span className="hidden sm:inline font-mono text-[13px] text-slate-500">
               {sessionInfo.model}
             </span>
           )}
@@ -208,12 +208,12 @@ export function JarvisVoicePanel({ onTranscript }) {
       </div>
 
       {error && (
-        <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[12px] text-rose-300">
+        <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[13px] text-rose-300">
           {error}
         </p>
       )}
       {transcript && isActive && (
-        <p className="truncate text-[12px] text-slate-400 italic">{transcript}</p>
+        <p className="truncate text-[13px] text-slate-400 italic">{transcript}</p>
       )}
     </div>
   );

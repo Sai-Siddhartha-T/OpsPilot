@@ -1,0 +1,81 @@
+groups:
+  - name: opspilot_slo_and_reliability
+    interval: 15s
+    rules:
+      - alert: OpsPilotErrorBudgetFastBurn
+        expr: |
+          (
+            sum(rate(opspilot_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(opspilot_http_requests_total[5m])), 1)
+          ) > 0.0144
+        for: 2m
+        labels:
+          severity: critical
+          slo: api-availability
+        annotations:
+          summary: "Fast error-budget burn (>14.4x for 99.9% SLO)"
+          description: "HTTP 5xx ratio exceeded 1.44% over the last 5 minutes."
+
+      - alert: OpsPilotErrorBudgetSlowBurn
+        expr: |
+          (
+            sum(rate(opspilot_http_requests_total{status=~"5.."}[1h]))
+            / clamp_min(sum(rate(opspilot_http_requests_total[1h])), 1)
+          ) > 0.003
+        for: 15m
+        labels:
+          severity: warning
+          slo: api-availability
+        annotations:
+          summary: "Slow error-budget burn (>3x for 99.9% SLO)"
+          description: "HTTP 5xx ratio exceeded 0.3% over the last hour."
+
+      - alert: OpsPilotOutboxBacklogHigh
+        expr: opspilot_outbox_pending_total > 50 or opspilot_outbox_oldest_pending_age_seconds > 60
+        for: 2m
+        labels:
+          severity: warning
+          component: outbox
+        annotations:
+          summary: "Transactional outbox backlog growing"
+          description: "Pending outbox count > 50 or oldest pending event age > 60s."
+
+      - alert: OpsPilotOutboxDeadLetters
+        expr: opspilot_outbox_dead_letter_total > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: outbox
+        annotations:
+          summary: "Outbox events entered dead_letter state"
+          description: "Inspect dead-lettered OutboxEvent records and replay after resolving root cause."
+
+      - alert: OpsPilotSandboxQueueAgeHigh
+        expr: opspilot_sandbox_queue_oldest_age_seconds > 120
+        for: 2m
+        labels:
+          severity: warning
+          component: sandbox
+        annotations:
+          summary: "Sandbox job queue age exceeded 120s"
+          description: "Verify sandbox-worker capacity and health."
+
+      - alert: OpsPilotSandboxExpiredLeases
+        expr: opspilot_sandbox_expired_leases_total > 0
+        for: 2m
+        labels:
+          severity: warning
+          component: sandbox
+        annotations:
+          summary: "Expired sandbox worker leases detected"
+          description: "Sandbox lease reaper has not yet cleared expired leases."
+
+      - alert: OpsPilotAmbiguousWritesPending
+        expr: opspilot_tool_executions_ambiguous_total > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: jarvis-reconciliation
+        annotations:
+          summary: "Ambiguous external writes awaiting reconciliation"
+          description: "Review GET /api/v1/jarvis/executions/ambiguous and reconcile outcomes."

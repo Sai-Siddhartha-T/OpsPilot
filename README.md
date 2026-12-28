@@ -460,6 +460,24 @@ The sandbox worker resolves npm through the active Node installation when npm ex
 | **P2** | Multi-org & large-workspace performance benchmark (5 orgs × 200 items = 1,000 docs, 50 concurrent queries) | `apps/api/src/performance.multiorg.test.js` | **1/1 passed** (`10.08s`) · **0 cross-tenant leaks** · `p50: 1336.7ms / p95: 1513.89ms / p99: 1529.19ms` |
 | **DB / BE** | Enterprise MongoDB pooling (`minPoolSize: 2`, `maxPoolSize: 25`, timeouts, `retryWrites`/`retryReads`), `getDatabaseHealthDetails()` (`pingMs`), `dbLatencyMs` on `/ready`, and `IXSCAN` verification across `AIActionRequest`, `ToolExecution`, `OutboxEvent`, and `WorkItem` | `apps/api/src/config/db.js`, `apps/api/src/routes/health.js`, `apps/api/src/db.enterprise.test.js` | **2/2 passed** (`1.07s`) · zero credential leakage |
 
+### Correctness, Live Stack Proof & Operating Model (Priority 1–3)
+
+| Priority | Change | Key files | Verified result |
+| --- | --- | --- | --- |
+| **Priority 1** | Atomic outbox events across `POST/PATCH /projects` and `POST/PATCH /sprints` inside `withDatabaseTransaction`, plus `getOutboxHealthMetrics()` & counters | `apps/api/src/routes/engineering.js`, `apps/api/src/services/outbox.js`, `apps/api/src/outbox.atomicity.test.js` | **3/3 passed** (crash rollback, cursor replay, concurrent publish + expired lease reclaim) |
+| **Priority 1** | Per-operation reconciliation for `ambiguous` external writes (`applied` → `succeeded`, `not_applied` → `failed` + `retryAllowed: true`, `indeterminate` → stays `ambiguous`), `reconciliation` sub-doc, and `GET /api/v1/jarvis/executions/ambiguous` + `POST /api/v1/jarvis/executions/:executionId/reconcile` | `apps/api/src/services/reconciliation.js`, `apps/api/src/models/toolExecution.js`, `apps/api/src/routes/jarvis.js`, `apps/api/src/reconciliation.test.js` | **1/1 passed** (cross-tenant `404` & `AuditLog`) |
+| **Priority 1** | Sandbox reliability matrix: retry exhaustion, real child process kill on `AbortSignal` cancel, multi-instance concurrent reaping, and lost-acknowledgment `409` replay rejection | `apps/api/src/sandbox.reliability.matrix.test.js` | **4/4 passed** |
+| **Priority 1** | MongoDB transaction rollback & `/ready` degradation tests (`200` on replica set, `503` degraded when transactions unavailable) | `apps/api/src/db.transactions.test.js` | **2/2 passed** |
+| **Priority 1** | Isolated test database guard: switched all 5 new suites to `connectIsolatedTestDb()` / `disconnectIsolatedTestDb()` so tests never touch `.env` Atlas URI | `apps/api/src/test/mongoHelper.js` + 5 new test files | **51/51 files, 141/141 tests passed** |
+| **Priority 2** | CI workflow alignment (added `lint`, `typecheck`, and `--profile sandbox` Compose config validation) | `.github/workflows/ci.yml` | Local checks pass · remote GitHub-hosted Linux run **pending push** |
+| **Priority 2** | Rebuilt Docker Compose full stack (`ai-service`, `api`, `web`, `redis`, `prometheus`) with `alerts.yml` mounted; verified live auth, atomic project/sprint outbox, cursor pagination + `400`, HITL propose → reject, sandbox queue → duplicate replay → cancel, reconnect cursor replay (`5` events, `0` duplicates post-cursor), and tenant-isolated ambiguous list | `infra/docker/docker-compose.yml` | All **5/5 healthy** · `/ready` `200` (`replica-set`, `mongoTransactions: supported`, `dbLatencyMs: 99.01`, `redis: up`, `socketAdapter: redis`) · no `docker.sock` mount |
+| **Priority 2** | MongoDB Atlas failover & backup restoration runbook | `docs/SECURITY_THREAT_MODEL_AND_SSDF.md` | **Pending operator execution** (requires cloud/Atlas credentials) |
+| **Priority 2** | Isolated **3-node MongoDB `7.0` failover & backup-restore drill** (`rs.stepDown(60, 10)` + `mongodump`/`mongorestore` + `IXSCAN` check; temp containers cleaned up) | `docs/SECURITY_THREAT_MODEL_AND_SSDF.md` | **PASSED** (`m1→m2` in **`1,867 ms`**, dump **`391 ms` / `2,057 B`**, restore **`983 ms`**, `115/115` docs, `0` failures, `IXSCAN_VERIFIED=true`) |
+| **UI Polish** | Cleaner matte-obsidian surfaces & larger readable typography (`html` `16px → 17px`, 41 files `text-[12px] → text-[13px]`, brighter muted ink, larger controls) | `apps/web/src/index.css`, `apps/web/src/components/ui/primitives.jsx`, `apps/web/src/**/*.{js,jsx}` | Rebuilt `opspilot-web` (**0 chunk warnings**, healthy) |
+| **Priority 3** | Bounded cursor pagination on `GET /projects` and `GET /sprints` (`limit` clamped `1..100`, deterministic `(createdAt, _id)` cursor, `pageInfo` envelope) | `apps/api/src/utils/pagination.js`, `apps/api/src/routes/engineering.js`, `apps/api/src/pagination.cursor.test.js` | **1/1 passed** (no gaps/duplicates, org-isolated, bad cursor `400`) |
+| **Priority 3** | User-facing SLIs, SLOs, error-budget burn rates, cached `/metrics` gauges (`opspilot_outbox_*`, `opspilot_sandbox_*`, `opspilot_tool_executions_ambiguous_total`), and 7 Prometheus alert rules | `apps/api/src/middleware/metrics.js`, `infra/observability/alerts.yml`, `infra/observability/prometheus.yml`, `docs/SLI_SLO_AND_ALERTING.md` | Live Prometheus target **`health=up`** · **7/7 alert rules `health=ok`** (`OpsPilotAmbiguousWritesPending` live `state=pending`) |
+| **Priority 3** | STRIDE threat-model review & NIST SSDF (SP 800-218) supply-chain evidence with zero-dependency CycloneDX 1.5 SBOM generator | `scripts/generate-sbom.mjs`, `docs/supply-chain/sbom.cdx.json`, `docs/SECURITY_THREAT_MODEL_AND_SSDF.md` | **762 components** (`sha256:adc4f8a2ba8d2e3a...`) |
+
 ---
 
 ## Quick start
@@ -542,6 +560,25 @@ Checks completed for this remediation pass:
 | Docker Compose validation (`docker compose -f infra/docker/docker-compose.yml --profile full --profile sandbox config --quiet`) | **PASS** (exit `0`) |
 | Diff hygiene (`git diff --check`) | **PASS** (exit `0`, LF/CRLF warnings only) |
 
+#### Latest Priority 1–3 full-suite & live Docker Compose checks
+
+| Check | Result |
+| --- | --- |
+| Full API suite (`npm run test:api`) | **51/51 test files, 141/141 tests passed** (`62.71s`, exit `0`) |
+| AI service (`pytest` from `apps/ai-service`) | **69/69 passed**, 1 LangChain deprecation warning (`22.81s`, exit `0`) |
+| Sandbox worker (`npm run test:worker`) | **2/2 passed** (`2.34s`, exit `0`) |
+| Web production build (`npm run build:web`) | **PASS** (`19.61s`, 0 chunk-size warnings) |
+| API lint & static checks (`lint` + `typecheck` on `@opspilot/api`) | **143/143 files checked, PASS** (exit `0`) |
+| Security & secret audit (`node scripts/security-audit.js`) | **424 tracked files checked, PASS** (exit `0`) |
+| CycloneDX SBOM (`node scripts/generate-sbom.mjs`) | **762 components generated** (exit `0`) |
+| Docker Compose validation (`--profile full --profile sandbox`) | **PASS** (exit `0`) |
+| Live Docker Compose stack (`ai-service`, `api`, `web`, `redis`, `prometheus`) | All **5/5 healthy**; `/ready` `200` (`replica-set`, `mongoTransactions: supported`, `dbLatencyMs: 99.01`, `redis: up`, `socketAdapter: redis`); `docker_sandbox_internal` `Internal: true`; no `docker.sock` mount |
+| Live Prometheus scrape & alert rules | Target `http://api:4000/metrics` **`health=up`**; **7/7 alert rules `health=ok`** (`OpsPilotAmbiguousWritesPending` live `state=pending` for 2 real DB rows) |
+| Live E2E smoke flows (`http://localhost:4000`) | 401 guards (`4/4`), atomic project+sprint outbox, cursor pagination + bad cursor `400`, HITL propose → reject, sandbox queue → duplicate replay → cancel, cursor replay (`5` events, `0` duplicates post-cursor), tenant-isolated ambiguous list (`0` vs `2` global) |
+| Diff hygiene (`git diff --check`) | **PASS** (exit `0`, LF/CRLF warnings only) |
+| GitHub-hosted Linux CI & Atlas failover/restore drill | **Pending push** (`.github/workflows/ci.yml`) and **Pending operator execution** (documented runbook) |
+| 3-node MongoDB `7.0` failover & backup-restore drill | **PASSED** (`m1 → m2` election **`1,867 ms`**, `retryWrites` post-failover **`51`** docs, `mongodump` **`391 ms`**, `mongorestore` **`983 ms`**, `115/115` docs, `IXSCAN_VERIFIED=true`) |
+
 Previously recorded benchmark and Playwright results below were produced before this remediation pass and have not been rerun here.
 
 | Previously recorded check | Result |
@@ -577,6 +614,9 @@ For the AI service, run `python -m pytest -v tests/test_memory_relevance.py test
 | [Implementation status](docs/IMPLEMENTATION_STATUS.md) | Module-level implementation inventory |
 | [Backend durability foundations](docs/ENTERPRISE_BACKEND_FOUNDATIONS.md) | MongoDB transaction baseline, indexes, outbox, idempotency, and sandbox scheduling |
 | [Enterprise backend hardening report](docs/ENTERPRISE_BACKEND_HARDENING_REPORT.md) | P0/P1/P2 security, OIDC, sandbox egress, linting, recovery, unseen evals, multi-org benchmark & MongoDB `IXSCAN` summary |
+| [SLIs, SLOs & alerting model](docs/SLI_SLO_AND_ALERTING.md) | User-facing SLIs, 30-day SLO targets, error-budget burn rates, and Prometheus alert rules |
+| [Threat model & NIST SSDF evidence](docs/SECURITY_THREAT_MODEL_AND_SSDF.md) | STRIDE review, NIST SSDF (SP 800-218) mapping, and Atlas failover/backup restore runbook |
+| [CycloneDX 1.5 SBOM](docs/supply-chain/sbom.cdx.json) | Generated supply-chain inventory (762 npm + PyPI components) |
 | [Audit remediation report](docs/audit/FINAL_REMEDIATION_REPORT.md) | Changes and evidence from the current remediation pass |
 | [Remaining audit work](docs/audit/REMAINING_WORK.md) | Confirmed gaps and runtime work that still needs closure |
 | [AI evaluation framework](docs/AI_EVALUATION_FRAMEWORK.md) | Evaluation datasets and workflows |

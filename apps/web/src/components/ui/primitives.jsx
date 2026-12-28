@@ -23,10 +23,10 @@ const buttonVariants = cva(
           'bg-rose-500/12 text-rose-200 border border-rose-400/35 hover:bg-rose-500/22 hover:border-rose-300/55',
       },
       size: {
-        sm: 'h-8 px-3 text-[13px]',
-        md: 'h-9 px-4 text-sm',
+        sm: 'h-9 px-3.5 text-sm',
+        md: 'h-10 px-4 text-sm',
         lg: 'h-11 px-5 text-[15px]',
-        icon: 'h-9 w-9',
+        icon: 'h-10 w-10',
       },
     },
     defaultVariants: {
@@ -49,7 +49,7 @@ export function Badge({ className, ...props }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border border-white/[0.11] bg-white/[0.05] px-2.5 py-0.5 font-mono text-[12px] font-medium tabular-nums text-[#CBD5E1]',
+        'inline-flex items-center gap-1.5 rounded-full border border-white/[0.13] bg-white/[0.06] px-2.5 py-1 font-mono text-[13px] font-medium tabular-nums text-[#DDE6F2]',
         className
       )}
       {...props}
@@ -61,7 +61,7 @@ export const Input = React.forwardRef(({ className, ...props }, ref) => (
   <input
     ref={ref}
     className={cn(
-      'flex h-10 w-full rounded-lg border border-white/[0.11] bg-[#0B0F17] px-3.5 py-2 text-sm text-[#F4F7FB] placeholder:text-[#7C8B9F] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] focus:border-sky-400/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20 transition-colors',
+      'flex h-11 w-full rounded-lg border border-white/[0.12] bg-[#0B0F17] px-3.5 py-2 text-sm text-[#F4F7FB] placeholder:text-[#94A3B8] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] focus:border-sky-400/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20 transition-colors',
       className
     )}
     {...props}
@@ -85,7 +85,7 @@ export const Select = React.forwardRef(({ className, children, ...props }, ref) 
   <select
     ref={ref}
     className={cn(
-      'flex h-10 w-full rounded-lg border border-white/[0.11] bg-[#131823] px-3 py-1.5 text-sm text-[#F4F7FB] focus:border-sky-400/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20 transition-colors',
+      'flex h-11 w-full rounded-lg border border-white/[0.12] bg-[#131823] px-3 py-1.5 text-sm text-[#F4F7FB] focus:border-sky-400/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20 transition-colors',
       className
     )}
     {...props}
@@ -117,7 +117,7 @@ export function Modal({ open, onClose, title, description, children }) {
           >
             <div className="mb-5 flex items-start justify-between gap-4 border-b border-white/[0.08] pb-3.5">
               <div>
-                <h2 className="text-base font-semibold text-[#F4F7FB]">{title}</h2>
+                <h2 className="text-lg font-semibold text-[#F4F7FB]">{title}</h2>
                 {description && <p className="mt-1 text-sm text-[#94A3B8]">{description}</p>}
               </div>
               <button

@@ -12,7 +12,7 @@ function UserMessage() {
       <div className="max-w-[85%] space-y-1">
         {meta.source === 'voice' && (
           <div className="flex justify-end">
-            <Badge className="font-mono text-[12px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
+            <Badge className="font-mono text-[13px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
               Voice
             </Badge>
           </div>
@@ -46,21 +46,21 @@ function AssistantMessage() {
         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-accent-cyan/30 bg-accent-cyan/15 text-accent-cyan">
           <Bot className="h-3.5 w-3.5" />
         </div>
-        <span className="text-[12px] font-semibold text-slate-200">
+        <span className="text-[13px] font-semibold text-slate-200">
           {meta.agentTitle || 'JARVIS'}
         </span>
         {meta.source === 'voice' && (
-          <Badge className="font-mono text-[12px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
+          <Badge className="font-mono text-[13px] border-accent-cyan/30 bg-accent-cyan/10 text-accent-cyan">
             Voice
           </Badge>
         )}
         {meta.interrupted && (
-          <Badge className="font-mono text-[12px] border-amber-500/30 bg-amber-500/10 text-amber-300">
+          <Badge className="font-mono text-[13px] border-amber-500/30 bg-amber-500/10 text-amber-300">
             Interrupted
           </Badge>
         )}
         {meta.provider && (
-          <Badge className="font-mono text-[12px]">
+          <Badge className="font-mono text-[13px]">
             {meta.provider}/{meta.model}
           </Badge>
         )}

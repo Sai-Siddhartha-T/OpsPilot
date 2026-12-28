@@ -31,6 +31,8 @@ jobs:
       - run: npm ci
       - run: node scripts/security-audit.js
       - run: node scripts/validate-env.js
+      - run: npm run lint -w @opspilot/api
+      - run: npm run typecheck -w @opspilot/api
       - run: npm run build:web
       - run: npm run test:worker
       - run: node examples/engineering-demo/run.js --mode reference --limit 5
@@ -61,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Create temporary CI env file from example
         run: cp .env.example .env
-      - run: docker compose -f infra/docker/docker-compose.yml --profile full config --quiet
+      - run: docker compose -f infra/docker/docker-compose.yml --profile full --profile sandbox config --quiet
 
   playwright-e2e:
     runs-on: ubuntu-latest

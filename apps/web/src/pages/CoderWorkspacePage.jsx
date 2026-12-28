@@ -259,7 +259,7 @@ export function CoderWorkspacePage() {
       {/* 1. IDE Top Workbench Bar */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0C1018] px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-sky-300">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[13px] font-semibold uppercase tracking-[0.08em] text-sky-300">
             <Sparkles className="h-3.5 w-3.5" />
             Workforce IDE
           </span>
@@ -274,7 +274,7 @@ export function CoderWorkspacePage() {
                 type="button"
                 onClick={() => void copyText(activeSession.branchName, setBranchCopied)}
                 title="Copy branch name"
-                className="hidden sm:inline-flex items-center gap-1.5 truncate rounded-full border border-white/[0.1] bg-[#141A26] px-2.5 py-0.5 font-mono text-[12px] text-[#CBD5E1] hover:border-white/[0.22] hover:text-white transition-colors"
+                className="hidden sm:inline-flex items-center gap-1.5 truncate rounded-full border border-white/[0.1] bg-[#141A26] px-2.5 py-0.5 font-mono text-[13px] text-[#CBD5E1] hover:border-white/[0.22] hover:text-white transition-colors"
               >
                 {branchCopied ? (
                   <Check className="h-3 w-3 text-emerald-400" />
@@ -284,7 +284,7 @@ export function CoderWorkspacePage() {
                 {activeSession.branchName}
               </button>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[12px] uppercase tracking-wide ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[13px] uppercase tracking-wide ${
                   STATUS_TEXT[activeSession.status] || ''
                 }`}
               >
@@ -296,7 +296,7 @@ export function CoderWorkspacePage() {
                   href={activeSession.pullRequestUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[12px] text-emerald-300 hover:bg-emerald-500/20"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[13px] text-emerald-300 hover:bg-emerald-500/20"
                 >
                   <GitPullRequest className="h-3.5 w-3.5" />
                   PR #{activeSession.pullRequestNumber}
@@ -305,7 +305,7 @@ export function CoderWorkspacePage() {
               )}
             </>
           ) : (
-            <span className="font-mono text-[12px] text-[#94A3B8]">No session open</span>
+            <span className="font-mono text-[13px] text-[#94A3B8]">No session open</span>
           )}
         </div>
 
@@ -361,7 +361,7 @@ export function CoderWorkspacePage() {
               </Button>
               <Link
                 to="/approvals"
-                className="hidden xl:inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#131823] px-2.5 py-1 font-mono text-[12px] text-[#CBD5E1] hover:text-white"
+                className="hidden xl:inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#131823] px-2.5 py-1 font-mono text-[13px] text-[#CBD5E1] hover:text-white"
               >
                 Approvals <ExternalLink className="h-3 w-3" />
               </Link>
@@ -387,12 +387,12 @@ export function CoderWorkspacePage() {
           {/* Active Session Files Tree */}
           <div className="border-b border-white/[0.08]">
             <div className="flex h-8 items-center justify-between px-3.5">
-              <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.06em] text-[#CBD5E1]">
+              <span className="font-mono text-[13px] font-semibold uppercase tracking-[0.06em] text-[#CBD5E1]">
                 Explorer ({edits.length})
               </span>
               {activePolicy && (
                 <span
-                  className={`font-mono text-[12px] font-medium ${
+                  className={`font-mono text-[13px] font-medium ${
                     activePolicy.passed ? 'text-emerald-400' : 'text-rose-400'
                   }`}
                 >
@@ -422,7 +422,7 @@ export function CoderWorkspacePage() {
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ${LANG_DOT[lang] || 'bg-slate-400'}`} />
                       <span className="truncate flex-1">{edit.filePath}</span>
-                      <span className="text-[12px] uppercase text-[#94A3B8]">
+                      <span className="text-[13px] uppercase text-[#94A3B8]">
                         {edit.action === 'create' ? 'U' : 'M'}
                       </span>
                     </button>
@@ -435,7 +435,7 @@ export function CoderWorkspacePage() {
           {/* Sessions History List */}
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-8 shrink-0 items-center justify-between px-3.5">
-              <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.06em] text-[#CBD5E1]">
+              <span className="font-mono text-[13px] font-semibold uppercase tracking-[0.06em] text-[#CBD5E1]">
                 Sessions ({sessions.length})
               </span>
             </div>
@@ -456,16 +456,16 @@ export function CoderWorkspacePage() {
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[s.status] || 'bg-ink-muted'}`} />
-                        <span className="truncate font-mono text-[12px] font-medium text-sky-300">
+                        <span className="truncate font-mono text-[13px] font-medium text-sky-300">
                           {String(s.repoFullName || '').split('/').pop()}
                         </span>
                       </span>
                       {s.pullRequestNumber ? (
-                        <span className="font-mono text-[12px] text-emerald-400">
+                        <span className="font-mono text-[13px] text-emerald-400">
                           #{s.pullRequestNumber}
                         </span>
                       ) : (
-                        <span className="font-mono text-[12px] text-[#94A3B8]">
+                        <span className="font-mono text-[13px] text-[#94A3B8]">
                           {formatRelativeTime(s.createdAt)}
                         </span>
                       )}
@@ -507,7 +507,7 @@ export function CoderWorkspacePage() {
                     >
                       <span className={`h-2 w-2 rounded-full ${LANG_DOT[lang] || 'bg-slate-400'}`} />
                       {edit.filePath}
-                      <span className="text-[12px] text-[#7C8B9F]">{edit.action}</span>
+                      <span className="text-[13px] text-[#7C8B9F]">{edit.action}</span>
                       {isActive && (
                         <motion.span
                           layoutId="editor-tab"
@@ -522,14 +522,14 @@ export function CoderWorkspacePage() {
             </div>
             {codeContent && (
               <div className="flex shrink-0 items-center gap-2.5 px-3.5">
-                <span className="font-mono text-[12px] text-[#94A3B8]">
+                <span className="font-mono text-[13px] text-[#94A3B8]">
                   {codeLines.length} lines
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
                   title="Copy file content"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#131823] px-2.5 py-1 font-mono text-[12px] text-[#CBD5E1] hover:border-white/[0.25] hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#131823] px-2.5 py-1 font-mono text-[13px] text-[#CBD5E1] hover:border-white/[0.25] hover:text-white"
                 >
                   {copied ? (
                     <>
@@ -572,7 +572,7 @@ export function CoderWorkspacePage() {
                 <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-sky-400/35 bg-sky-500/10 text-sky-300">
                   <FileCode2 className="h-6 w-6" />
                 </div>
-                <p className="font-mono text-[12px] uppercase tracking-[0.14em] text-sky-300">
+                <p className="font-mono text-[13px] uppercase tracking-[0.14em] text-sky-300">
                   {activeEdit ? 'PLANNER-ONLY SESSION' : 'OPSPILOT WORKFORCE IDE'}
                 </p>
                 <p className="mt-2 max-w-md text-sm text-[#94A3B8]">
@@ -600,7 +600,7 @@ export function CoderWorkspacePage() {
                       setBottomTab(id);
                       setBottomOpen(true);
                     }}
-                    className={`flex h-9 items-center gap-1.5 border-b-2 font-mono text-[12px] font-medium uppercase tracking-[0.05em] transition-colors ${
+                    className={`flex h-9 items-center gap-1.5 border-b-2 font-mono text-[13px] font-medium uppercase tracking-[0.05em] transition-colors ${
                       bottomTab === id && bottomOpen
                         ? 'border-sky-400 text-white'
                         : 'border-transparent text-[#94A3B8] hover:text-white'
@@ -640,7 +640,7 @@ export function CoderWorkspacePage() {
                         />
                         <span className="w-44 shrink-0 text-sky-300">{step.tool}</span>
                         <span className="flex-1 text-[#CBD5E1]">{step.resultSummary}</span>
-                        <span className="shrink-0 text-[12px] uppercase text-[#94A3B8]">
+                        <span className="shrink-0 text-[13px] uppercase text-[#94A3B8]">
                           {step.status}
                         </span>
                       </div>
@@ -679,7 +679,7 @@ export function CoderWorkspacePage() {
                         type="button"
                         onClick={() => void copyText(activePolicy.sha256Digest, setShaCopied)}
                         title="Copy full SHA-256 digest"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#141A26] px-2.5 py-0.5 text-[12px] tabular-nums text-[#CBD5E1] hover:border-white/[0.25] hover:text-white transition-colors"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#141A26] px-2.5 py-0.5 text-[13px] tabular-nums text-[#CBD5E1] hover:border-white/[0.25] hover:text-white transition-colors"
                       >
                         {shaCopied ? (
                           <Check className="h-3 w-3 text-emerald-400" />
@@ -697,7 +697,7 @@ export function CoderWorkspacePage() {
                             }}
                           />
                         </div>
-                        <span className="tabular-nums text-[12px] text-[#94A3B8]">
+                        <span className="tabular-nums text-[13px] text-[#94A3B8]">
                           {activePolicy.filesWithContent}/{activePolicy.checkedFiles} files with code
                         </span>
                       </div>
@@ -713,7 +713,7 @@ export function CoderWorkspacePage() {
                         {w.message}
                       </p>
                     ))}
-                    <p className="text-[12px] text-[#94A3B8]">
+                    <p className="text-[13px] text-[#94A3B8]">
                       {status?.sandboxNote ||
                         'SOC 2 CC6.1/CC6.8/CC8.1: zero host credentials, secret-scanned edits, payload-hashed HITL draft PRs.'}
                     </p>
@@ -729,10 +729,10 @@ export function CoderWorkspacePage() {
         {/* RIGHT PANE — Agent Composer */}
         <aside className="flex w-[304px] xl:w-[336px] shrink-0 flex-col border-l border-white/[0.08] bg-[#0C1018]">
           <div className="flex h-10 items-center justify-between border-b border-white/[0.08] px-4">
-            <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.06em] text-sky-300">
+            <span className="font-mono text-[13px] font-semibold uppercase tracking-[0.06em] text-sky-300">
               Agent Composer
             </span>
-            <span className="font-mono text-[12px] text-[#94A3B8]">
+            <span className="font-mono text-[13px] text-[#94A3B8]">
               {status?.allowedTools?.length ?? 12} tools
             </span>
           </div>
@@ -745,7 +745,7 @@ export function CoderWorkspacePage() {
             className="flex flex-col gap-3.5 border-b border-white/[0.08] p-4"
           >
             <div>
-              <label htmlFor="coder-repo" className="mb-1.5 block font-mono text-[12px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
+              <label htmlFor="coder-repo" className="mb-1.5 block font-mono text-[13px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
                 Target Repository
               </label>
               <Select
@@ -767,7 +767,7 @@ export function CoderWorkspacePage() {
             </div>
 
             <div>
-              <label htmlFor="coder-provider" className="mb-1.5 block font-mono text-[12px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
+              <label htmlFor="coder-provider" className="mb-1.5 block font-mono text-[13px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
                 Model Provider
               </label>
               <Select
@@ -785,7 +785,7 @@ export function CoderWorkspacePage() {
 
             {llmProvider === 'gemini' && (
               <div>
-                <label htmlFor="coder-model" className="mb-1.5 block font-mono text-[12px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
+                <label htmlFor="coder-model" className="mb-1.5 block font-mono text-[13px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
                   Gemini Model
                 </label>
                 <Select
@@ -804,7 +804,7 @@ export function CoderWorkspacePage() {
             )}
 
             <div>
-              <label htmlFor="coder-prompt" className="mb-1.5 block font-mono text-[12px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
+              <label htmlFor="coder-prompt" className="mb-1.5 block font-mono text-[13px] font-medium uppercase tracking-[0.05em] text-[#94A3B8]">
                 Engineering Directive
               </label>
               <Textarea
@@ -835,7 +835,7 @@ export function CoderWorkspacePage() {
             </Button>
 
             {error && (
-              <div className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-2 font-mono text-[12px] text-rose-200">
+              <div className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-2 font-mono text-[13px] text-rose-200">
                 {error}
               </div>
             )}
@@ -845,7 +845,7 @@ export function CoderWorkspacePage() {
           {activeSession && (
             <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
               <div>
-                <p className="font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-[#94A3B8]">
+                <p className="font-mono text-[13px] font-medium uppercase tracking-[0.06em] text-[#94A3B8]">
                   Active Task
                 </p>
                 <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#F1F5F9]">
@@ -854,7 +854,7 @@ export function CoderWorkspacePage() {
               </div>
               {activeSession.summary && (
                 <div>
-                  <p className="font-mono text-[12px] font-medium uppercase tracking-[0.06em] text-[#94A3B8]">
+                  <p className="font-mono text-[13px] font-medium uppercase tracking-[0.06em] text-[#94A3B8]">
                     Agent Summary
                   </p>
                   <p className="mt-1.5 text-[13px] leading-relaxed text-[#CBD5E1]">
@@ -884,7 +884,7 @@ export function CoderWorkspacePage() {
       </div>
 
       {/* 3. IDE Bottom Status Bar (Cleanly Unclipped) */}
-      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/[0.08] bg-[#080B10] px-4 font-mono text-[12px] text-[#94A3B8]">
+      <footer className="flex h-7 shrink-0 items-center justify-between border-t border-white/[0.08] bg-[#080B10] px-4 font-mono text-[13px] text-[#94A3B8]">
         <div className="flex items-center gap-4 truncate">
           <span className="inline-flex items-center gap-1.5 text-sky-300">
             <GitBranch className="h-3 w-3" />

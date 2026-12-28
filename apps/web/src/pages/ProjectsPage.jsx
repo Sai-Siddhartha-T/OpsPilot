@@ -81,7 +81,7 @@ export function ProjectsPage() {
         <span className="text-[13px] font-medium text-[#94A3B8] mr-1">Workspaces:</span>
         {workspaces.map((ws) => (<Badge key={ws._id} className="border-indigo-400/30 bg-indigo-500/12 px-3 py-1 text-[12.5px] text-indigo-200">
             {ws.name}
-            <span className="font-mono text-[12px] text-[#94A3B8]">/{ws.slug}</span>
+            <span className="font-mono text-[13px] text-[#94A3B8]">/{ws.slug}</span>
           </Badge>))}
       </div>
 
@@ -93,10 +93,10 @@ export function ProjectsPage() {
                     navigate('/board');
                 }}>
               <div className="flex items-center justify-between">
-                <Badge className="font-mono text-[12px] border-sky-400/35 bg-sky-500/12 text-sky-300">
+                <Badge className="font-mono text-[13px] border-sky-400/35 bg-sky-500/12 text-sky-300">
                   {p.key}
                 </Badge>
-                <span className="font-mono text-[12px] uppercase text-[#94A3B8]">{p.status}</span>
+                <span className="font-mono text-[13px] uppercase text-[#94A3B8]">{p.status}</span>
               </div>
               <h3 className="mt-3.5 text-[17px] font-semibold text-[#F4F7FB] group-hover:text-sky-300 transition-colors">
                 {p.name}

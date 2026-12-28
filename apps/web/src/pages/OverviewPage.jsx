@@ -151,7 +151,7 @@ export function OverviewPage() {
             <div aria-hidden="true" className="overview-hero-scrim" />
             <div className="relative z-10 grid min-h-[470px] grid-cols-1 gap-5 p-5 sm:p-7 xl:grid-cols-[minmax(0,1.15fr)_minmax(260px,0.85fr)] xl:gap-2 xl:p-8">
               <div className="flex min-w-0 flex-col items-start justify-center py-2">
-                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/[0.07] px-3 py-1.5 font-mono text-[12px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
+                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/[0.07] px-3 py-1.5 font-mono text-[13px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(110,231,183,0.8)]" />
                   Engineering systems live
                 </div>
@@ -166,7 +166,7 @@ export function OverviewPage() {
                   <span className="rounded-lg border border-white/[0.12] bg-[#0B0F17]/80 px-3 py-1.5 text-[12.5px] font-medium text-[#E2E8F0] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-md">
                     {org?.name ?? 'Workspace'}
                   </span>
-                  <span className="rounded-lg border border-white/[0.12] bg-[#0B0F17]/80 px-3 py-1.5 font-mono text-[12px] font-medium text-[#B8C6D8] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-md">
+                  <span className="rounded-lg border border-white/[0.12] bg-[#0B0F17]/80 px-3 py-1.5 font-mono text-[13px] font-medium text-[#B8C6D8] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-md">
                     {String(llmProvider || 'gemini').toUpperCase()} PROVIDER
                   </span>
                 </div>
@@ -240,7 +240,7 @@ export function OverviewPage() {
                   size={248}
                   onClick={() => setJarvisOpen(true)}
                 />
-                <div className="-mt-1 rounded-full border border-white/[0.12] bg-[#080C14]/70 px-3 py-1.5 text-center font-mono text-[12px] font-semibold uppercase tracking-[0.16em] text-sky-100/85 backdrop-blur-md">
+                <div className="-mt-1 rounded-full border border-white/[0.12] bg-[#080C14]/70 px-3 py-1.5 text-center font-mono text-[13px] font-semibold uppercase tracking-[0.16em] text-sky-100/85 backdrop-blur-md">
                   JARVIS Intelligence Core
                 </div>
               </div>
@@ -395,7 +395,7 @@ export function OverviewPage() {
             <dl className="relative z-10 mt-3.5 space-y-3 text-[14px]">
               <div className="flex items-center justify-between">
                 <dt className="text-[#94A3B8]">JARVIS State</dt>
-                <dd className="rounded-md border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#F4F7FB]">
+                <dd className="rounded-md border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 font-mono text-[13px] font-semibold text-[#F4F7FB]">
                   {coreState}
                 </dd>
               </div>
@@ -469,14 +469,14 @@ export function OverviewPage() {
               <p className="relative z-10 mt-3.5 text-[14px] leading-relaxed text-[#94A3B8]">
                 No recent messages. Use the command bar or press{' '}
                 <span className="whitespace-nowrap">
-                  <kbd className="rounded border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[12px] text-[#CBD5E1]">Ctrl+J</kbd>.
+                  <kbd className="rounded border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[13px] text-[#CBD5E1]">Ctrl+J</kbd>.
                 </span>
               </p>
             ) : (
               <div className="relative z-10 mt-2.5 divide-y divide-white/[0.07]">
                 {recentTransmissions.map((m) => (
                   <div key={m.id} className="py-2.5 text-[13.5px]">
-                    <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.06em] text-sky-300">
+                    <span className="font-mono text-[13px] font-semibold uppercase tracking-[0.06em] text-sky-300">
                       {m.role === 'user' ? 'You' : m.agentTitle || 'JARVIS'}
                     </span>
                     <p className="mt-1 line-clamp-2 text-[13.5px] leading-snug text-[#E2E8F0]">
@@ -521,7 +521,7 @@ export function OverviewPage() {
                         {log.action}
                       </span>
                     </div>
-                    <span className="shrink-0 text-[12px] tabular-nums text-[#94A3B8]">
+                    <span className="shrink-0 text-[13px] tabular-nums text-[#94A3B8]">
                       {formatRelativeTime(log.createdAt)}
                     </span>
                   </div>

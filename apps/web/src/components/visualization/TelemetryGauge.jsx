@@ -64,7 +64,7 @@ export function TelemetryGauge({
         {label}
       </span>
       {sublabel && (
-        <span className="mt-0.5 text-[12px] tabular-nums text-[#94A3B8]">
+        <span className="mt-0.5 text-[13px] tabular-nums text-[#94A3B8]">
           {sublabel}
         </span>
       )}

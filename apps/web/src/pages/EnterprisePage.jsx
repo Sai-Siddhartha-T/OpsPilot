@@ -191,7 +191,7 @@ export function EnterprisePage() {
             <Card key={m._id} className="space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-white">{m.title}</span>
-                <span className="font-mono text-[12px] text-slate-500">{formatRelativeTime(m.createdAt)}</span>
+                <span className="font-mono text-[13px] text-slate-500">{formatRelativeTime(m.createdAt)}</span>
               </div>
               <p className="text-slate-400">{m.summary}</p>
               {m.decisions?.length > 0 && (
@@ -244,8 +244,8 @@ export function EnterprisePage() {
               {(gov?.apiKeys ?? []).map((k) => (
                 <div key={k._id} className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas/60 px-3 py-2 text-xs">
                   <span className="font-medium text-white">{k.name}</span>
-                  <Badge className="font-mono text-[12px]">{k.prefix}...</Badge>
-                  <Badge className="font-mono text-[12px]">{k.revokedAt ? 'revoked' : 'active'}</Badge>
+                  <Badge className="font-mono text-[13px]">{k.prefix}...</Badge>
+                  <Badge className="font-mono text-[13px]">{k.revokedAt ? 'revoked' : 'active'}</Badge>
                 </div>
               ))}
             </div>

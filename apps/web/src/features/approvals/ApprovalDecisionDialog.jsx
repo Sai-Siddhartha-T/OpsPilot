@@ -42,7 +42,7 @@ export function ApprovalDecisionDialog({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-slate-300">
+            <label className="text-[13px] font-medium text-slate-300">
               {isReject ? 'Rejection reason (optional)' : 'Approval note (optional)'}
             </label>
             <Textarea
