@@ -14,10 +14,98 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
+
+function killProcessTree(child) {
+  if (!child || !child.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    } catch {
+      try { child.kill('SIGKILL'); } catch { /* already exited */ }
+    }
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    try { child.kill('SIGKILL'); } catch { /* already exited */ }
+  }
+}
+
+function runCommandWithTreeKill(executable, args, { cwd, env, timeoutMs, maxBuffer = 1024 * 1024, signal }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const err = new Error('The operation was aborted');
+      err.code = 'ABORT_ERR';
+      err.killed = true;
+      reject(err);
+      return;
+    }
+
+    const child = spawn(executable, args, {
+      cwd,
+      env,
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    let killed = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    };
+
+    const finish = (err, code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (err) {
+        err.stdout = stdout;
+        err.stderr = stderr;
+        err.killed = killed || err.killed;
+        reject(err);
+        return;
+      }
+      if (code === 0 && !killed) {
+        resolve({ stdout, stderr });
+        return;
+      }
+      const exitErr = new Error(killed ? 'Command killed (timeout or cancelled)' : `Command failed with exit code ${code}`);
+      exitErr.code = killed ? -1 : (typeof code === 'number' ? code : 1);
+      exitErr.killed = killed;
+      exitErr.stdout = stdout;
+      exitErr.stderr = stderr;
+      reject(exitErr);
+    };
+
+    const triggerKill = () => {
+      if (killed) return;
+      killed = true;
+      killProcessTree(child);
+    };
+
+    const onAbort = () => triggerKill();
+    const timer = setTimeout(triggerKill, timeoutMs);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+
+    child.stdout?.on('data', (chunk) => {
+      if (stdout.length < maxBuffer) stdout += chunk.toString('utf8');
+    });
+    child.stderr?.on('data', (chunk) => {
+      if (stderr.length < maxBuffer) stderr += chunk.toString('utf8');
+    });
+    child.on('error', (err) => finish(err, null));
+    child.on('close', (code) => finish(null, code));
+  });
+}
 
 export function canonicalJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -52,6 +140,7 @@ export async function executeAllowlistedCommand({ command, workDir, timeoutSecon
       HOME: workDir,
       TMPDIR: workDir,
       NODE_ENV: 'test',
+      NODE_DISABLE_COMPILE_CACHE: '1',
       CI: 'true',
       NO_PROXY: '*',
     };
@@ -81,8 +170,8 @@ export async function executeAllowlistedCommand({ command, workDir, timeoutSecon
         : (process.platform === 'win32' && fs.existsSync(windowsNpm) ? windowsNpm : null);
       const executable = npmCli ? process.execPath : 'npm';
       const args = npmCli ? [npmCli, 'run', command] : ['run', command];
-      const { stdout, stderr } = await execFileAsync(executable, args, {
-        cwd: workDir, env: safeEnv, timeout: timeoutMs, maxBuffer: 1024 * 1024, signal,
+      const { stdout, stderr } = await runCommandWithTreeKill(executable, args, {
+        cwd: workDir, env: safeEnv, timeoutMs, maxBuffer: 1024 * 1024, signal,
       });
       return { exitCode: 0, status: 'succeeded', output: `${stdout || ''}\n${stderr || ''}`.trim() };
     } catch (err) {

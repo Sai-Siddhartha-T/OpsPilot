@@ -76,33 +76,66 @@ describe('Sandbox Reliability Matrix (Exhaustion, Cancel Kill, Lost Ack, Multi-I
 
   it('kills a real child process cleanly when AbortSignal triggers cancel', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opspilot-cancel-kill-'));
+    const pidFile = path.join(tmpDir, 'grandchild.pid');
     try {
+      const sleeperScript = path.join(tmpDir, 'sleep.js');
+      fs.writeFileSync(
+        sleeperScript,
+        `const fs = require('node:fs'); fs.writeFileSync('grandchild.pid', String(process.pid)); setTimeout(() => process.exit(0), 30000);`,
+        'utf8'
+      );
       fs.writeFileSync(
         path.join(tmpDir, 'package.json'),
         JSON.stringify({
           name: 'cancel-test',
           scripts: {
-            test: `${JSON.stringify(process.execPath)} -e "setTimeout(() => process.exit(0), 30000)"`,
+            test: 'node sleep.js',
           },
         }),
         'utf8'
       );
       const controller = new AbortController();
       const started = Date.now();
-      setTimeout(() => controller.abort(), 300);
-
-      const result = await executeAllowlistedCommand({
+      const runPromise = executeAllowlistedCommand({
         command: 'test',
         workDir: tmpDir,
         timeoutSeconds: 30,
         signal: controller.signal,
       });
 
-      const elapsed = Date.now() - started;
-      expect(elapsed).toBeLessThan(10_000);
-      expect(['timed_out', 'failed']).toContain(result.status);
+      try {
+        // Wait until the grandchild node process has spawned before cancelling
+        const deadline = Date.now() + 8000;
+        while (!fs.existsSync(pidFile) && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        expect(fs.existsSync(pidFile)).toBe(true);
+        const grandchildPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+        controller.abort();
+
+        const result = await runPromise;
+        const elapsed = Date.now() - started;
+        expect(elapsed).toBeLessThan(10_000);
+        expect(['timed_out', 'failed']).toContain(result.status);
+
+        // Verify the grandchild process itself is gone (not just npm)
+        let stillAlive = true;
+        for (let i = 0; i < 20; i += 1) {
+          try {
+            process.kill(grandchildPid, 0);
+            await new Promise((r) => setTimeout(r, 50));
+          } catch {
+            stillAlive = false;
+            break;
+          }
+        }
+        expect(stillAlive).toBe(false);
+      } finally {
+        controller.abort();
+        await runPromise.catch(() => {});
+      }
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 
