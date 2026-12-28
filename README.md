@@ -7,6 +7,7 @@
 *Plan delivery, inspect repositories, coordinate AI specialists, review proposed work, and follow operational changes from one live workspace.*
 
 <p>
+  <a href="#jarvis--autonomous-software-engineering">Autonomous SE</a> ·
   <a href="#live-video-showcase">Live Demo</a> ·
   <a href="#visual-product-tour">Screenshots</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -86,6 +87,79 @@ Unlike conventional chatbots that only generate responses, JARVIS can interpret 
 These capabilities were manually tested in the running local OpsPilot application using both voice and text commands. Successful multi-step operations and resulting application changes were independently checked.
 
 JARVIS represents OpsPilot's vision of an AI-native engineering operations platform where users can interact with application capabilities through natural language instead of manually navigating every workflow.
+
+---
+
+## JARVIS — Autonomous Software Engineering
+
+OpsPilot JARVIS is an AI-native engineering operations agent that can orchestrate real software engineering workflows through natural-language voice and text interaction.
+
+Unlike a chatbot that only prints code snippets inside a conversation, JARVIS interacts with connected OpsPilot modules and integrations — navigating to **Dev Workforce** (`/coder`), selecting a connected GitHub repository, initiating a coding session, and driving the GitHub pull-request workflow through OpsPilot's governed approval and execution pipeline.
+
+### End-to-End Workflow (Manually Verified)
+
+```mermaid
+flowchart LR
+    A["Natural-Language Command (Voice / Text)"] --> B["JARVIS Intent Understanding"]
+    B --> C["Dev Workforce Navigation (/coder)"]
+    C --> D["GitHub Repository Selection"]
+    D --> E["Coding Session Launch"]
+    E --> F["C++ Linear Search Implementation"]
+    F --> G["GitHub Pull Request Creation (HITL-Gated)"]
+    G --> H["Independent GitHub Verification"]
+```
+
+1. **Natural-Language Command:** The developer issued a natural-language instruction asking JARVIS to open Dev Workforce, target a specific connected repository, implement a C++ Linear Search program, and create a pull request.
+2. **JARVIS Intent Understanding:** The request was mapped to governed OpsPilot tools (`nav.open_route`, `github.list_repositories` when resolving repository context, and `coder.launch_session`).
+3. **Dev Workforce Navigation:** JARVIS dispatched `nav.open_route` to open the **Dev Workforce** module (`/coder`) via the frontend navigation bridge.
+4. **GitHub Repository Selection:** The requested repository was resolved against the organization's connected GitHub App repositories (`Repository`, scoped strictly by `orgId`).
+5. **Coding Session Launch:** `coder.launch_session` created a tenant-scoped `CodingSession` and requested a coding plan and file edits from `apps/ai-service` (`POST /v1/coder/plan`).
+6. **C++ Linear Search Implementation:** The session produced the requested C++ Linear Search implementation and ran the deterministic `evaluateCoderPolicy()` check (`soc2_policy_gate`).
+7. **GitHub Pull Request Creation:** With pull-request creation requested, the workflow queued a `high_risk` `AIActionRequest` (`github.create_pr`, `payloadHash` + `payloadVersion`). Upon authorized human approval, `apps/api/src/routes/ai.js` re-ran `evaluateCoderPolicy()` and called the GitHub App helpers (`createGitBranch`, `upsertRepoFile`, `createGitHubPullRequest`) to open the pull request.
+8. **Independent GitHub Verification:** The developer independently opened GitHub and confirmed that the actual pull request had been created in the selected repository. *(This verifies PR creation only — it does not claim the PR was merged, reviewed/approved on GitHub, or passed external CI checks.)*
+
+### Voice and Text — Same Autonomous Workflow
+
+Both interaction modes were manually demonstrated end to end against the running local application and share the same governed Node.js execution authority (`toolRegistry.js` → `toolDispatcher.js`):
+
+- **Voice (`apps/api/src/routes/voice.js`):** Uses ephemeral Gemini Live `v1beta` tokens (`POST /api/v1/voice/session`, keeping permanent API keys server-side). Incoming Live tool calls (`nav_open_route`, `github_list_repositories`, `coder_launch_session`) pass through `POST /api/v1/voice/tool-call` into `dispatchTool`.
+- **Text (`apps/web/src/features/jarvis/hooks/useJarvisStream.js`):** Dispatches `nav.open_route` and `coder.launch_session` (with `requestPr: true` when a PR is requested) through `POST /api/v1/jarvis/tools/execute` into the same `dispatchTool`.
+
+Both paths enforce identical RBAC checks, Zod input validation, tenant-scoped `orgId` isolation, `ToolExecution` / `AuditLog` persistence, and HITL approval gates for `github.create_pr`.
+
+### Underlying Technical Components
+
+| Component | Repository Path | Role |
+| --- | --- | --- |
+| **Gemini Live Voice API** | `apps/api/src/routes/voice.js`, `apps/ai-service/app/prompts/voice.py` | Ephemeral Live tokens & typed tool declarations mapped to canonical tools |
+| **JARVIS Text Command Router** | `apps/web/src/features/jarvis/hooks/useJarvisStream.js` | Dispatches navigation and `coder.launch_session` requests via `/api/v1/jarvis/tools/execute` |
+| **Canonical Tool Registry & Dispatcher** | `apps/api/src/jarvis/toolRegistry.js`, `apps/api/src/jarvis/toolDispatcher.js` | Single RBAC, Zod, tenant-scoping, idempotency, R0–R4 policy, and audit boundary |
+| **Dev Workforce & Coding Sessions** | `apps/api/src/jarvis/actionTools.js`, `apps/api/src/routes/coder.js` | Connected repository resolution, `/v1/coder/plan` call, policy gate, and `CodingSession` persistence |
+| **GitHub App Integration & PR Execution** | `apps/api/src/routes/ai.js`, `apps/api/src/services/github.js` | Re-runs `evaluateCoderPolicy()` on human approval, creates branch, commits file(s), opens PR |
+
+> **Scope note:** JARVIS operates strictly through registered, permission-checked tools scoped to the organization's connected GitHub App repositories. It does not hold unrestricted repository or shell access, and this documentation does not claim that every coding session runs automated tests or code reviews.
+
+### Example Instruction (Manually Verified Workflow)
+
+> *Representative example of the manually verified workflow (not a verbatim session transcript):*
+>
+> `"JARVIS, navigate to Dev Workforce, select my specified GitHub repository, launch a coding session to implement a C++ Linear Search program, and create a pull request for the implementation."`
+
+### Live Verification
+
+**User-verified demonstration results** (manually executed against the running local OpsPilot application):
+
+- [x] Workflow initiated via natural-language **voice** interaction.
+- [x] JARVIS navigated to the **Dev Workforce** (`/coder`) section.
+- [x] The requested connected GitHub repository was selected.
+- [x] The coding session was launched for the C++ Linear Search implementation.
+- [x] A real pull request was created in the selected GitHub repository.
+- [x] The developer independently checked GitHub and confirmed the pull request exists.
+- [x] The same workflow was repeated successfully through **text** commands.
+
+*Note: External PR merge status, GitHub review approval, and external CI check results are not claimed here.*
+
+> **Demo media placeholder:** No dedicated screenshot or screen recording of this C++ Linear Search PR run is currently checked into `docs/assets/`. Add a recording or GitHub PR screenshot here once captured (e.g., `docs/assets/jarvis-linear-search-pr-demo.mp4`).
 
 ---
 
