@@ -102,7 +102,7 @@ describe('Sandbox Reliability Matrix (Exhaustion, Cancel Kill, Lost Ack, Multi-I
       expect(elapsed).toBeLessThan(10_000);
       expect(['timed_out', 'failed']).toContain(result.status);
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
     }
   });
 

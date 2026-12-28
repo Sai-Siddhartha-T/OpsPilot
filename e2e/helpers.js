@@ -49,6 +49,9 @@ export async function createProjectViaApi(page, { name = 'E2E Core', key = 'E2E'
         body: JSON.stringify({ workspaceId: wsId, name: projectName, key: projectKey }),
       });
       const proj = await projRes.json();
+      if (!projRes.ok) {
+        throw new Error(`createProjectViaApi failed (${projRes.status}): ${JSON.stringify(proj)}`);
+      }
       return { auth: { accessToken, orgId }, wsId, project: proj.data };
     },
     { projectName: name, projectKey: key }

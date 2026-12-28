@@ -1,7 +1,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 
 /**
  * Self-contained E2E backend harness:
@@ -144,9 +144,13 @@ async function startMockAiService() {
 }
 
 async function main() {
-  const mongod = await MongoMemoryServer.create({
+  const mongod = await MongoMemoryReplSet.create({
     binary: {
       version: process.env.MONGOMS_VERSION || '7.0.24',
+    },
+    replSet: {
+      count: 1,
+      storageEngine: 'wiredTiger',
     },
   });
   const mockAi = await startMockAiService();
