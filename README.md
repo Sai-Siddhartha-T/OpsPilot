@@ -58,6 +58,37 @@ Changes appear in connected views through realtime events and query updates, so 
 
 ---
 
+### JARVIS — Autonomous Multi-Step AI Engineering Assistant
+
+OpsPilot features JARVIS, an AI-powered engineering operations assistant supporting natural-language voice and text interaction.
+
+Unlike conventional chatbots that only generate responses, JARVIS can interpret user instructions, execute multiple related application operations, retrieve information from connected integrations, and report the results.
+
+**Manually verified capabilities:**
+
+1. **Multi-step autonomous execution:** Executes sequences of related application operations from a single natural-language instruction.
+2. **Voice-controlled project management:** Creates projects and performs project-related operations using voice commands.
+3. **Voice-controlled Kanban management:** Performs task and board operations through natural-language voice instructions.
+4. **GitHub repository intelligence:** Accesses connected GitHub repositories and provides repository overviews and relevant information.
+5. **Text-based autonomous execution:** Supports the same categories of multi-step application workflows through natural-language text commands.
+
+**Technical foundation:**
+
+- Gemini Live voice interaction.
+- Natural-language text interaction.
+- Governed application tool execution.
+- Backend API integration.
+- GitHub App integration.
+- Project and Kanban management capabilities.
+- Role-based access control and tenant-aware execution.
+- Human-in-the-loop approval mechanisms for consequential operations.
+
+These capabilities were manually tested in the running local OpsPilot application using both voice and text commands. Successful multi-step operations and resulting application changes were independently checked.
+
+JARVIS represents OpsPilot's vision of an AI-native engineering operations platform where users can interact with application capabilities through natural language instead of manually navigating every workflow.
+
+---
+
 ## Live video showcase
 
 Watch a full **real-time `1280×800` screen recording** captured directly against the live Docker Compose stack (`http://localhost:5173`, `0` console errors, `0` failed requests) demonstrating JARVIS creating a project, sprint, task, bug, incident, and release, analyzing live operational risks, navigating the Kanban board with **zero manual refresh**, and touring Agent Monitor, Trace Explorer, Workflows, AI Approvals, Security, Enterprise, Services & SLOs, and System Status:
